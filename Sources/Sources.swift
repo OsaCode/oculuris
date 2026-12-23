@@ -257,12 +257,14 @@ actor Bibliotheque {
     // MARK: Décisions des bases locales
 
     /// Les arrêts publiés d'abord, puis les inédits, s'ils sont installés.
-    private func arretsLocaux(numero: String? = nil, date: String? = nil) -> [Decision] {
-        [BaseDecisions.cassation, .inedits].flatMap { $0.decisions("CASS", numero: numero, date: date) }.map { d in
-            Decision(id: d.id, number: d.num.isEmpty ? nil : d.num, chamber: d.formation, decision_date: d.date, solution: d.solution.isEmpty ? nil : d.solution,
-                     summary: d.resume.isEmpty ? nil : d.resume, text: d.texte, publication: d.mentionPublication.map { [$0] },
-                     themes: d.themes.isEmpty ? nil : Souple(d.themes.components(separatedBy: "\n")))
-        }
+    private func arretsLocaux(numero: String) -> [Decision] {
+        [BaseDecisions.cassation, .inedits].flatMap { $0.decisions("CASS", numero: numero) }.map(decision)
+    }
+
+    private func decision(_ d: DecisionLocale) -> Decision {
+        Decision(id: d.id, number: d.num.isEmpty ? nil : d.num, chamber: d.formation, decision_date: d.date, solution: d.solution.isEmpty ? nil : d.solution,
+                 summary: d.resume.isEmpty ? nil : d.resume, text: d.texte, publication: d.mentionPublication.map { [$0] },
+                 themes: d.themes.isEmpty ? nil : Souple(d.themes.components(separatedBy: "\n")))
     }
 
     private func arretLocal(_ r: Reference, _ pourvoi: String) -> Contenu? {
@@ -672,66 +674,94 @@ actor Bibliotheque {
             c.candidats = (try? await arretsPossibles(r))?.arrets.map(candidat).filter { $0.numero != n }
             return c
         }
-        let (arrets, elargie) = try await arretsPossibles(r)
-        // Rien dans la copie libre : PISTE connaît peut-être un arrêt plus récent, de la bonne formation.
-        if elargie, pisteConfigure, let c = try? await arretJudilibre(r), c.trouve { return c }
+        let p = try await arretsPossibles(r)
+        let arrets = p.arrets, elargie = p.elargie
+        // Un arrêt d'une autre chambre que les notes ne confirment pas : PISTE a peut-être celui de la bonne, plus récent.
+        if elargie, !p.confirme, pisteConfigure, let c = try? await arretJudilibre(r), c.trouve { return c }
         guard !arrets.isEmpty else {
             var c = try await arret(r)
             if !c.trouve, r.formation != nil { c.details.append("Cherché aussi dans les autres formations, à la même date") }
             return c
         }
         let absent = Formation.normaliser(r.formation).map { "Aucun arrêt trouvé pour \(Formation.avecArticle($0)) ce jour-là" } ?? "Aucun arrêt trouvé pour cette formation ce jour-là"
-        let v = r.voisinage ?? ["", ""]
-        let c = Contexte.classer(proche: v[0], large: v[1], arrets.map { ($0.themes?.valeurs.joined(separator: " ") ?? "", $0.summary ?? "", String(($0.text ?? "").prefix(arrets.count > 60 ? 4000 : 200_000))) })
-        let classes = c.ordre.map { arrets[$0] }
-        if arrets.count == 1 || c.net {
-            var trouve = contenu(classes[0], r)
+        if arrets.count == 1 || p.net {
+            var trouve = contenu(arrets[0], r)
             trouve.details.insert(arrets.count == 1 && elargie ? "Retrouvé sans numéro : seul arrêt de cette date dans la base"
                 : arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date\(r.formation == nil ? "" : " et cette chambre") dans la base"
-                : "Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
+                : "Retrouvé d'après tes notes (\(p.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
             trouve.aVerifier = arrets.count > 1 || elargie
-            trouve.candidats = classes.dropFirst().prefix(40).map(candidat)
+            trouve.candidats = arrets.dropFirst().prefix(40).map(candidat)
             return trouve
         }
         return Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
                            : "Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
-                       corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: classes.prefix(40).map(candidat))
+                       corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: arrets.prefix(40).map(candidat))
     }
 
-    /// Les arrêts de la formation citée ; à défaut ceux des autres, car une chambre est vite mal notée ou mal lue.
-    private func arretsPossibles(_ r: Reference) async throws -> (arrets: [Decision], elargie: Bool) {
-        var l: [Decision] = [], panne: Error?
-        do { l = try await arretsDuJour(r) } catch { panne = error }
-        if l.isEmpty, r.formation != nil {
-            var toutes = r
-            toutes.formation = nil
-            // Hors connexion, la base locale peut encore répondre pour les autres formations.
-            if let autres = try? await arretsDuJour(toutes), !autres.isEmpty { return (autres, true) }
-        }
-        if let panne { throw panne }
-        return (l, false)
+    /// Arrêts possibles pour une mention sans numéro, déjà classés d'après les notes.
+    private struct Possibles {
+        var arrets: [Decision] = []
+        /// Trouvés dans une autre formation que celle de la mention.
+        var elargie = false
+        /// Vrai si les notes désignent nettement le premier.
+        var net = false
+        var mots: [String] = []
+        /// Un arrêt d'une autre chambre doit partager au moins deux mots avec les notes.
+        var confirme: Bool { arrets.count == 1 ? mots.count >= 2 : net }
+    }
+
+    private func classer(_ l: [Decision], _ r: Reference, elargie: Bool) -> Possibles {
+        guard !l.isEmpty else { return Possibles() }
+        let v = r.voisinage ?? ["", ""]
+        let c = Contexte.classer(proche: v[0], large: v[1], l.map { ($0.themes?.valeurs.joined(separator: " ") ?? "", $0.summary ?? "", $0.text ?? "") })
+        return Possibles(arrets: c.ordre.map { l[$0] }, elargie: elargie, net: c.net, mots: c.mots)
+    }
+
+    /// La base de ce Mac d'abord, toutes formations comprises, car une chambre est vite mal notée ou mal lue ; internet ensuite.
+    private func arretsPossibles(_ r: Reference) async throws -> Possibles {
+        var toutes = r
+        toutes.formation = nil
+        let exacts = classer(arretsDeLaBase(r), r, elargie: false)
+        // Un arrêt publié, ou que les notes confirment : c'est lui.
+        if exacts.confirme || exacts.arrets.contains(where: { $0.summary != nil }) { return exacts }
+        let autres = r.formation == nil ? Possibles() : classer(arretsDeLaBase(toutes), r, elargie: true)
+        // Les notes confirment l'arrêt d'une autre chambre : inutile d'aller plus loin.
+        if autres.confirme { return autres }
+        if !exacts.arrets.isEmpty { return exacts }
+        // Rien de sûr dans la base : la chambre citée a peut-être un arrêt inédit ou récent en ligne.
+        // Un seul essai, bref, quand la base a déjà quelque chose à montrer.
+        let rapide = !autres.arrets.isEmpty
+        if rapide, BaseDecisions.inedits.installee { return autres }
+        do {
+            let l = try await arretsEnLigne(r, rapide: rapide)
+            if !l.isEmpty { return classer(l, r, elargie: false) }
+        } catch { if !rapide { throw error } }
+        if rapide { return autres }
+        guard r.formation != nil else { return Possibles() }
+        return classer(try await arretsEnLigne(toutes), r, elargie: true)
     }
 
     private var jours: [String: [Decision]] = [:]
 
-    /// Les arrêts avec résumé d'abord, car ce sont ceux qu'on cite ; tous les autres à défaut.
-    private func arretsDuJour(_ r: Reference) async throws -> [Decision] {
-        if let j = jours[r.cle] { return j }
-        // La base locale est à jour et répond hors connexion ; la copie en ligne ne sert qu'à défaut.
-        if let jour = r.date.flatMap(dateISO) {
-            var l = arretsLocaux(date: jour).filter { d in r.formation.map { d.chamber == $0 || ($0 == "Chambre civile" && d.chamber?.hasSuffix("chambre civile") == true) || ($0 == "Chambre des requêtes") } ?? true }
-            if l.contains(where: { $0.summary != nil }) { l.removeAll { $0.summary == nil } }
-            // Les arrêts du XIXe siècle n'ont pas de numéro : sans autre candidat, ce n'est pas gênant.
-            if l.count > 1 { l.removeAll { $0.number == nil } }
-            if !l.isEmpty {
-                jours[r.cle] = l
-                return l
-            }
+    /// Les inédits ne servent qu'à défaut d'arrêt publié.
+    private func arretsDeLaBase(_ r: Reference) -> [Decision] {
+        guard let jour = r.date.flatMap(dateISO) else { return [] }
+        let v = r.voisinage ?? ["", ""]
+        for base in [BaseDecisions.cassation, .inedits] {
+            let (l, complet) = base.arretsDuJour(jour, formation: r.formation, proche: v[0], large: v[1])
+            // Toutes chambres confondues, un tri au hasard parmi des centaines d'inédits n'aiderait personne.
+            if !l.isEmpty, complet || r.formation != nil { return l.map(decision) }
         }
+        return []
+    }
+
+    private func arretsEnLigne(_ r: Reference, rapide: Bool = false) async throws -> [Decision] {
+        if let j = jours[r.cle] { return j }
         guard let base = filtreJour(r) else { return [] }
-        var l: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 100)
+        // Les arrêts publiés sont déjà dans la base du Mac : en recherche rapide, seuls les autres peuvent manquer.
+        var l: [Decision] = rapide ? [] : try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 60)
         l.removeAll { ($0.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        if l.isEmpty { l = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base, 100) }
+        if l.isEmpty { l = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base, 60, rapide: rapide) }
         l.removeAll { $0.number == nil }
         jours[r.cle] = l
         return l
@@ -773,15 +803,15 @@ actor Bibliotheque {
     }
 
     /// Interroge un jeu de données ouvert. Le serveur se réveille parfois lentement : on insiste un peu.
-    private func filtrer<T: Decodable>(_ jeu: String, _ partie: String, _ filtre: String, _ nombre: Int) async throws -> [T] {
+    private func filtrer<T: Decodable>(_ jeu: String, _ partie: String, _ filtre: String, _ nombre: Int, rapide: Bool = false) async throws -> [T] {
         var u = URLComponents(string: "https://datasets-server.huggingface.co/filter")!
         u.queryItems = [.init(name: "dataset", value: jeu), .init(name: "config", value: partie), .init(name: "split", value: "train"),
                         .init(name: "where", value: filtre), .init(name: "length", value: String(nombre))]
         for essai in 0... {
             do {
-                let d = try await envoyer(URLRequest(url: u.url!, timeoutInterval: 30))
+                let d = try await envoyer(URLRequest(url: u.url!, timeoutInterval: rapide ? 6 : 30))
                 return try JSONDecoder().decode(Rangs<T>.self, from: d).rows.map(\.row)
-            } catch let e where essai < 3 && !(e is DecodingError) {
+            } catch let e where !rapide && essai < 3 && !(e is DecodingError) {
                 try await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }

@@ -53,27 +53,58 @@ struct BaseDecisions: SourceOfficielle {
     /// Par numéro ou par date. Une même décision a parfois été publiée deux fois : on garde la plus récente.
     func decisions(_ juridiction: String, numero: String? = nil, date: String? = nil) -> [DecisionLocale] {
         guard installee, let db = try? Sqlite(fichier, creer: false) else { return [] }
-        let colonnes = "SELECT d.id,juridiction,nom,formation,d.num,date,publication,titre,solution,themes,resume,compresse,texte FROM decisions d "
-        let lire = { (l: Sqlite.Ligne) in
-            DecisionLocale(id: l.texte(0), juridiction: l.texte(1), nomJuridiction: l.texte(2), formation: l.texte(3), num: l.texte(4), date: l.texte(5), publication: l.texte(6),
-                           titre: l.texte(7), solution: l.texte(8), themes: l.texte(9), resume: l.texte(10),
-                           texte: String(decoding: decompresser(l.donnees(12), l.entier(11) == 1), as: UTF8.self))
-        }
         var r: [DecisionLocale] = []
         if let numero {
             let cle = Self.numeros(numero).first ?? numero
-            r = (try? db.lignes(colonnes + "JOIN numeros n ON n.id=d.id WHERE n.num=? AND juridiction=? ORDER BY d.id DESC LIMIT 20", [cle, juridiction], lire)) ?? []
+            r = (try? db.lignes(Self.colonnes + "JOIN numeros n ON n.id=d.id WHERE n.num=? AND juridiction=? ORDER BY d.id DESC LIMIT 20", [cle, juridiction], Self.lire)) ?? []
             // « 61-1 » existe en plusieurs natures : DC, QPC, avis…
             if let nature = numero.split(separator: " ").dropFirst().last.map(String.init), r.contains(where: { $0.num.hasSuffix(" " + nature) }) { r.removeAll { !$0.num.hasSuffix(" " + nature) } }
         } else if let date {
             // Une date citée sans numéro vise presque toujours une décision publiée ; les inédites ne servent qu'à défaut.
-            // La Cour de cassation rend parfois des centaines d'arrêts le même jour : la chambre est triée ensuite, il les faut tous.
             for filtre in ["CC", "CASS"].contains(juridiction) ? [""] : ["AND publication='A' ", "AND publication='B' ", ""] where r.isEmpty {
-                r = (try? db.lignes(colonnes + "WHERE date=? AND juridiction=? \(filtre)ORDER BY d.id DESC LIMIT \(juridiction == "CASS" ? 500 : 60)", [date, juridiction], lire)) ?? []
+                r = (try? db.lignes(Self.colonnes + "WHERE date=? AND juridiction=? \(filtre)ORDER BY d.id DESC LIMIT 60", [date, juridiction], Self.lire)) ?? []
             }
         }
         var vus = Set<String>()
         return r.filter { vus.insert($0.num.isEmpty ? $0.id : $0.num + $0.date + $0.formation).inserted }
+    }
+
+    /// Les arrêts de la Cour de cassation d'un jour, `limite` au plus. Les résumés sont survolés d'abord, et les textes intégraux,
+    /// bien plus lourds, ne sont lus que pour les arrêts les plus proches des notes.
+    /// `complet` est faux si, faute de résumés, le choix n'a pas pu se faire sur le contexte.
+    func arretsDuJour(_ date: String, formation: String?, proche: String, large: String, limite: Int = 60) -> (arrets: [DecisionLocale], complet: Bool) {
+        guard installee, let db = try? Sqlite(fichier, creer: false) else { return ([], true) }
+        var condition = "WHERE date=? AND juridiction='CASS' ", valeurs = [date]
+        if let f = formation, f != "Chambre des requêtes" {
+            condition += f == "Chambre civile" ? "AND formation LIKE ? " : "AND formation=? "
+            valeurs.append(f == "Chambre civile" ? "%chambre civile" : f)
+        }
+        var l = (try? db.lignes("SELECT id,num,formation,themes,resume FROM decisions \(condition)ORDER BY id DESC LIMIT 1000", valeurs) {
+            (id: $0.texte(0), num: $0.texte(1), formation: $0.texte(2), themes: $0.texte(3), resume: $0.texte(4))
+        }) ?? []
+        // Les arrêts avec résumé d'abord, car ce sont ceux qu'on cite.
+        if l.contains(where: { !$0.resume.isEmpty }) { l.removeAll { $0.resume.isEmpty } }
+        // Les arrêts du XIXe siècle n'ont pas de numéro : sans autre candidat, ce n'est pas gênant.
+        if l.count > 1 { l.removeAll { $0.num.isEmpty } }
+        var vus = Set<String>()
+        l = l.filter { vus.insert($0.num + $0.formation).inserted }
+        var complet = true
+        if l.count > limite {
+            complet = l.contains { !$0.resume.isEmpty }
+            if complet { l = Contexte.classer(proche: proche, large: large, l.map { ($0.themes, $0.resume, "") }).ordre.map { l[$0] } }
+            l = Array(l.prefix(limite))
+        }
+        guard !l.isEmpty else { return ([], true) }
+        let lus = (try? db.lignes("\(Self.colonnes)WHERE d.id IN (\(l.map { _ in "?" }.joined(separator: ",")))", l.map(\.id), Self.lire)) ?? []
+        let parId = Dictionary(lus.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return (l.compactMap { parId[$0.id] }, complet)
+    }
+
+    private static let colonnes = "SELECT d.id,juridiction,nom,formation,d.num,date,publication,titre,solution,themes,resume,compresse,texte FROM decisions d "
+    private static func lire(_ l: Sqlite.Ligne) -> DecisionLocale {
+        DecisionLocale(id: l.texte(0), juridiction: l.texte(1), nomJuridiction: l.texte(2), formation: l.texte(3), num: l.texte(4), date: l.texte(5), publication: l.texte(6),
+                       titre: l.texte(7), solution: l.texte(8), themes: l.texte(9), resume: l.texte(10),
+                       texte: String(decoding: decompresser(l.donnees(12), l.entier(11) == 1), as: UTF8.self))
     }
 
     /// Le numéro tel qu'on le cherche. « 63099 ! 58711 » en donne deux, « 2010-14/22 QPC » aussi, « 00012 » devient « 12 ».
