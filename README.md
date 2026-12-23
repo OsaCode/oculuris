@@ -147,7 +147,8 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 | Source | Contenu | Téléchargement | Place sur le Mac |
 |---|---|---|---|
 | Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
-| Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux, Constitution de 1946 | 3 Mo (estimation) | 2 Mo (estimation) |
+| Constitution de 1946 | texte de la IVe République ; son Préambule et la Déclaration de 1789 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
+| Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux | 3 Mo (estimation) | 2 Mo (estimation) |
 | Règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
 | Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
 | CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | 680 Mo sans les CAA ; environ 1 à 2 Go de plus avec (estimation) |

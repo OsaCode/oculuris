@@ -64,7 +64,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let boutonBase = NSButton(title: "", target: nil, action: nil)
     /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
     private let casesSources: [(partie: PartieLocale, case: NSButton)] = [
-        (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.traites, "ConvEDH, TUE, TFUE, Charte", "Convention européenne des droits de l'homme et ses protocoles, traités de l'Union européenne, Charte des droits fondamentaux, et Constitution de 1946"),
+        (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.const46, "Constitution de 1946", "Texte de la IVe République. Son Préambule et la Déclaration de 1789 sont toujours disponibles, sans téléchargement"),
+        (.traites, "ConvEDH, TUE, TFUE, Charte", "Convention européenne des droits de l'homme et ses protocoles, traités de l'Union européenne et Charte des droits fondamentaux"),
         (.ue, "Règlements et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
         (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
@@ -237,7 +238,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         textes = [
             intitule("Sources locales"),
             note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
-            source("Conseil constitutionnel", [.constit]),
+            source("Droit constitutionnel", [.constit, .const46]),
             source("Textes européens", [.traites, .ue]),
             source("Dispositions légales", [.codes, .lois]),
             source("Jurisprudence administrative", [.ce, .caa]),

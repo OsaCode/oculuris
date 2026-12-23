@@ -58,8 +58,13 @@ struct Traite {
 
 /// Copie locale des traités, téléchargée sur les sites officiels et découpée en articles.
 struct BaseTraites: SourceOfficielle {
-    static let habituelle = BaseTraites(dossier: Reserve.habituelle.dossier.deletingLastPathComponent().appendingPathComponent("Traités", isDirectory: true),
-                                        source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:")
+    private static let racine = Reserve.habituelle.dossier.deletingLastPathComponent()
+    static let habituelle = BaseTraites(dossier: racine.appendingPathComponent("Traités", isDirectory: true),
+                                        source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:", groupes: ["tue", "tfue", "charte", "convedh"], partie: .traites)
+    /// Texte français, rangé à part des traités européens.
+    static let constitution1946 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1946", isDirectory: true), source: adresse1946, groupes: ["const46"], partie: .const46)
+    static func pour(_ id: String) -> BaseTraites { id == "const46" ? constitution1946 : habituelle }
+    private static func contenu(_ groupe: String) -> [String] { groupe == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [groupe] }
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
     /// Texte du Bureau des traités, sans les protocoles additionnels.
     static let adresseSecours = "https://rm.coe.int/1680a2353e"
@@ -68,8 +73,11 @@ struct BaseTraites: SourceOfficielle {
     static let agent = "Oculuris (https://github.com/OsaCode/oculuris)"
     let dossier: URL
     let source: String
+    /// Documents à télécharger ; celui de la Convention contient aussi ses protocoles.
+    let groupes: [String]
+    let partie: PartieLocale
     var nomFichier: String { "traites.sqlite" }
-    var parties: Set<PartieLocale> { installee ? [.traites] : [] }
+    var parties: Set<PartieLocale> { installee ? [partie] : [] }
 
     func article(_ traite: String, _ num: String) -> ArticleTraite? { articles(traite).first { $0.num == num } }
     func contient(_ traite: String) -> Bool { !articles(traite).isEmpty }
@@ -84,15 +92,15 @@ struct BaseTraites: SourceOfficielle {
     /// Ces textes changent très rarement : une vérification par mois suffit en arrière-plan.
     func actualiser(complete: Bool, voulues: Set<PartieLocale>, progres: @escaping (EtapeBase) -> Void) throws {
         // S'il manque un texte, on retente dès le lendemain, ou tout de suite à la demande.
-        let manque = Traite.tous.contains { Traite.integres[$0.id] == nil && !contient($0.id) }
+        let manque = groupes.flatMap(Self.contenu).contains { !contient($0) }
         if let d = date, Date().timeIntervalSince(d) < (manque ? (complete ? 0 : 1) : complete ? 1 : 30) * 86_400 { return }
         try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
         var tous: [(String, [ArticleTraite])] = [], echecs: [String] = []
-        for (i, id) in ["tue", "tfue", "charte", "convedh", "const46"].enumerated() {
+        for (i, id) in groupes.enumerated() {
             try verifierAnnulation()
-            progres(.misesAJour(faites: i, total: 5))
+            progres(.misesAJour(faites: i, total: groupes.count))
             // Un site indisponible ne prive pas des autres textes ; la copie précédente de celui-ci est gardée.
-            let attendus = id == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [id]
+            let attendus = Self.contenu(id)
             var lus: [(String, [ArticleTraite])] = []
             do {
                 lus = try telechargerTraite(id)

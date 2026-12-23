@@ -6,7 +6,8 @@ final class GardienBase {
     /// Dans l'ordre des téléchargements : les plus légers d'abord.
     private let bases: [(nom: String, poids: String, parties: Set<PartieLocale>, base: SourceOfficielle)] = [
         ("Conseil constitutionnel", "13 Mo", [.constit], BaseDecisions.constit),
-        ("Traités européens et Constitution de 1946", "3 Mo", [.traites], BaseTraites.habituelle),
+        ("Constitution de 1946", "moins de 1 Mo", [.const46], BaseTraites.constitution1946),
+        ("Traités européens", "3 Mo", [.traites], BaseTraites.habituelle),
         ("Règlements et directives de l'Union", "30 Mo", [.ue], BaseActes.habituelle),
         ("Cour de cassation, arrêts publiés", "250 Mo", [.cass], BaseDecisions.cassation),
         ("Cour de cassation, arrêts inédits", "660 Mo", [.inca], BaseDecisions.inedits),

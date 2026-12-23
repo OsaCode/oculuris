@@ -227,10 +227,10 @@ actor Bibliotheque {
         if let l = Traite.integres[t.id] {
             a = Int(numero).flatMap { l.indices.contains($0 - 1) ? ArticleTraite(num: numero, texte: l[$0 - 1]) : nil }
         } else {
-            let base = BaseTraites.habituelle
+            let base = BaseTraites.pour(t.id)
             if !base.contient(t.id) {
                 // Trois mégaoctets : autant les télécharger au premier clic que de renvoyer vers les réglages.
-                do { try await Task.detached { try base.actualiser(complete: true, voulues: [.traites]) { _ in } }.value } catch where !base.contient(t.id) {
+                do { try await Task.detached { try base.actualiser(complete: true, voulues: [base.partie]) { _ in } }.value } catch where !base.contient(t.id) {
                     return Contenu(titre: r.titre, corps: "Le texte n'a pas pu être téléchargé : \(error.localizedDescription).", lien: lien, nomLien: nomLien)
                 } catch {}
             }
