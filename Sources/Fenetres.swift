@@ -191,7 +191,7 @@ enum Verre {
     @MainActor
     static func regler(_ vue: NSView) {
         #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let v = vue as? NSGlassEffectView { v.style = depoli ? .regular : .clear }
+        if #available(macOS 26.0, *), let v = vue.subviews.first as? NSGlassEffectView { v.style = depoli ? .regular : .clear }
         #endif
     }
 
@@ -205,7 +205,19 @@ enum Verre {
             // L'ombre du système suit le rectangle de la fenêtre et laisse des triangles gris dans les coins.
             fenetre.hasShadow = false
             garderClair(fenetre)
-            return v
+            // Le verre dépoli dessine aussi sa propre ombre, que le bord carré de la fenêtre couperait dans les coins :
+            // tout ce qui dépasse de l'arrondi est retiré.
+            let decoupe = NSView()
+            decoupe.wantsLayer = true
+            decoupe.layer?.cornerRadius = rayon
+            decoupe.layer?.masksToBounds = true
+            v.translatesAutoresizingMaskIntoConstraints = false
+            decoupe.addSubview(v)
+            NSLayoutConstraint.activate([
+                v.leadingAnchor.constraint(equalTo: decoupe.leadingAnchor), v.trailingAnchor.constraint(equalTo: decoupe.trailingAnchor),
+                v.topAnchor.constraint(equalTo: decoupe.topAnchor), v.bottomAnchor.constraint(equalTo: decoupe.bottomAnchor),
+            ])
+            return decoupe
         }
         #endif
         let v = NSVisualEffectView()
