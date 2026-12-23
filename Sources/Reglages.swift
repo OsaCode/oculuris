@@ -444,7 +444,6 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
         choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
         casePerso.state = c.personnalise ? .on : .off
-        choixNiveau.isEnabled = !c.personnalise
         remplacements.charger(c.remplacements, parmi: Copie.elements(arret: arret, codes: codes), genre: arret)
         for v in lignesRemplacements { v.isHidden = !visible || !c.personnalise }
         couleurEncadre.selectItem(at: Copie.Couleur.allCases.firstIndex(of: c.encadre.couleur) ?? 0)
