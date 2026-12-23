@@ -623,7 +623,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func copierSeule() {
-        guard let s = contenu?.citation?.reference(Copie.reglages(arret: true).niveau) else { return }
+        guard let s = contenu?.citation.map(Copie.reglages(arret: true).reference) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
         copierReference.title = "Référence copiée"

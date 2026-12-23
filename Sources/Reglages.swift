@@ -3,6 +3,7 @@ import ServiceManagement
 
 @MainActor
 final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
+    static let largeur: CGFloat = 500
     private let fenetre: NSWindow
     private let codes: [CodeConnu]
     private let bibliotheque: Bibliotheque
@@ -26,17 +27,23 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
     private let miseAJour: MiseAJour
-    private let onglets = NSSegmentedControl(labels: ["Général", "Apparence", "Textes et sources", "Copiage"], trackingMode: .selectOne, target: nil, action: nil)
+    private let onglets = NSSegmentedControl(labels: ["Général", "Apparence", "Détection", "Textes et sources", "Copiage"], trackingMode: .selectOne, target: nil, action: nil)
     /// Dans l'ordre des onglets.
-    private enum Onglet: Int { case general, apparence, textes, copiage }
+    private enum Onglet: Int { case general, apparence, detection, textes, copiage }
     private var onglet: Onglet { Onglet(rawValue: onglets.selectedSegment) ?? .general }
     private var general: [NSView] = []
     private var apparence: [NSView] = []
+    private var detection: [NSView] = []
+    private let abreviations: TableAbreviations
+    var quandAbreviationsChange: (([Abreviation]) -> [Verdict])?
     private var textes: [NSView] = []
     private var copiage: [NSView] = []
     private let choixFormat = NSPopUpButton()
     private let choixPlace = NSPopUpButton()
     private let choixNiveau = NSPopUpButton()
+    private let casePerso = NSButton(checkboxWithTitle: "Personnaliser", target: nil, action: nil)
+    private let remplacements = TableRemplacements()
+    private var lignesRemplacements: [NSView] = []
     private let caseGuillemets = NSButton(checkboxWithTitle: "Mettre le texte entre guillemets", target: nil, action: nil)
     private let caseItalique = NSButton(checkboxWithTitle: "Mettre le texte en italique", target: nil, action: nil)
     private let caseGras = NSButton(checkboxWithTitle: "Mettre la référence en gras", target: nil, action: nil)
@@ -86,10 +93,12 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         self.miseAJour = miseAJour
         self.codes = codes
         self.bibliotheque = bibliotheque
-        fenetre = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        abreviations = TableAbreviations(codes: codes)
+        fenetre = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 548, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         fenetre.title = "Réglages d'Oculuris"
         fenetre.isReleasedWhenClosed = false
+        fenetre.delegate = self
 
         choixCode.addItem(withTitle: "Ignorer l'article (par défaut)")
         for c in codes { choixCode.addItem(withTitle: c.nom) }
@@ -121,7 +130,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         choixDelai.target = self
         choixDelai.action = #selector(changerDelai)
         stockage.textColor = .secondaryLabelColor
-        etatBase.preferredMaxLayoutWidth = 432
+        etatBase.preferredMaxLayoutWidth = Self.largeur
         etatBase.font = .systemFont(ofSize: 11)
         etatBase.textColor = .secondaryLabelColor
         barre.isIndeterminate = false
@@ -137,7 +146,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         verifAuto.action = #selector(changerVerification)
         boutonMaj.target = self
         boutonMaj.action = #selector(agirSurMaj)
-        etatMaj.preferredMaxLayoutWidth = 432
+        etatMaj.preferredMaxLayoutWidth = Self.largeur
         etatMaj.font = .systemFont(ofSize: 11)
         etatMaj.textColor = .secondaryLabelColor
         miseAJour.quandChange = { [weak self] in self?.actualiserMaj() }
@@ -206,6 +215,20 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             caseReactivite,
             intitule("Encart"), ligneType, ligneVerre, exemple,
         ]
+        abreviations.quandChange = { [weak self] l in self?.quandAbreviationsChange?(l) ?? [] }
+        abreviations.quandTailleChange = { [weak self] in if self?.onglet == .detection { self?.ajusterFenetre() } }
+        let gestion = NSStackView(views: [
+            NSButton(title: "+ Ajouter", target: abreviations, action: #selector(TableAbreviations.ajouterVide)),
+            NSButton(title: "Importer…", target: abreviations, action: #selector(TableAbreviations.importer)),
+            NSButton(title: "Exporter…", target: abreviations, action: #selector(TableAbreviations.exporter)),
+        ])
+        gestion.spacing = 8
+        detection = [
+            intitule("Mes abréviations"),
+            note("À gauche, ce que tu écris ; à droite, ce que cela désigne : un code, la Constitution ou une juridiction de la liste, ou bien une loi ou un arrêt écrits normalement, par exemple « loi n° 85-677 du 5 juillet 1985 »."),
+            abreviations.vue, gestion,
+            note("L'abréviation d'un texte est reconnue à côté d'un article (« art. 55 C° »), celle d'un arrêt après le mot « arrêt », « affaire » ou « jurisprudence ». Elle passe avant celles d'Oculuris."),
+        ]
         textes = [
             intitule("Sources locales"),
             note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
@@ -230,7 +253,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             c.action = #selector(changerCopie)
         }
         for l in [apercuCopie, noteFormat] {
-            l.preferredMaxLayoutWidth = 432
+            l.preferredMaxLayoutWidth = Self.largeur
             l.font = .systemFont(ofSize: 11)
             l.textColor = .secondaryLabelColor
         }
@@ -247,16 +270,21 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let emojis = NSButton(title: "Emoji…", target: self, action: #selector(ouvrirEmojis))
         let encadre = ligne("Icône et couleur", [icone, emojis, couleurEncadre])
         ligneEncadre = encadre
+        casePerso.target = self
+        casePerso.action = #selector(changerCopie)
+        remplacements.quandChange = { [weak self] _ in self?.changerCopie() }
+        let ajoutRemplacement = NSButton(title: "+ Remplacer un élément", target: remplacements, action: #selector(TableRemplacements.ajouterVide))
+        lignesRemplacements = [remplacements.vue, ajoutRemplacement]
         copiage = [
             intitule("Bouton Copier"), genreCopie,
-            ligne("Format", [choixFormat]), encadre, ligne("Référence", [choixNiveau]), ligne("Emplacement", [choixPlace]),
+            ligne("Format", [choixFormat]), encadre, ligne("Référence", [choixNiveau, casePerso]), remplacements.vue, ajoutRemplacement, ligne("Emplacement", [choixPlace]),
             caseGuillemets, caseItalique, caseGras, caseLien, casePublication, noteFormat,
             intitule("Ce qui sera copié"), apercuCopie,
         ]
         onglets.target = self
         onglets.action = #selector(changerOnglet)
         onglets.selectedSegment = 0
-        let pile = NSStackView(views: [onglets] + general + apparence + textes + copiage)
+        let pile = NSStackView(views: [onglets] + general + apparence + detection + textes + copiage)
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
@@ -270,10 +298,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             pile.trailingAnchor.constraint(equalTo: vue.trailingAnchor, constant: -24),
             pile.topAnchor.constraint(equalTo: vue.topAnchor, constant: 20),
             pile.bottomAnchor.constraint(equalTo: vue.bottomAnchor, constant: -20),
-            pile.widthAnchor.constraint(equalToConstant: 432),
-            ident.widthAnchor.constraint(equalToConstant: 432),
-            secret.widthAnchor.constraint(equalToConstant: 432),
-            barre.widthAnchor.constraint(equalToConstant: 432),
+            pile.widthAnchor.constraint(equalToConstant: Self.largeur),
+            ident.widthAnchor.constraint(equalToConstant: Self.largeur),
+            secret.widthAnchor.constraint(equalToConstant: Self.largeur),
+            barre.widthAnchor.constraint(equalToConstant: Self.largeur),
         ])
     }
 
@@ -286,7 +314,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let l = NSTextField(wrappingLabelWithString: s)
         l.font = .systemFont(ofSize: 11)
         l.textColor = .secondaryLabelColor
-        l.preferredMaxLayoutWidth = 432
+        l.preferredMaxLayoutWidth = Self.largeur
         return l
     }
 
@@ -321,9 +349,14 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         quandCodeChange?(Self.codeParDefaut)
     }
 
+    /// Valide un champ encore en cours de saisie.
+    func windowWillClose(_ notification: Notification) { _ = fenetre.makeFirstResponder(nil) }
+
     @objc private func changerOnglet() {
+        _ = fenetre.makeFirstResponder(nil)
         for v in general { v.isHidden = onglet != .general }
         for v in apparence { v.isHidden = onglet != .apparence }
+        for v in detection { v.isHidden = onglet != .detection }
         for v in copiage { v.isHidden = onglet != .copiage }
         if !Verre.disponible { ligneChoixVerre?.isHidden = true }
         for v in lignesPerso { v.isHidden = onglet != .apparence || !StyleLoupe.personnalise }
@@ -331,6 +364,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         switch onglet {
         case .general: actualiserMaj()
         case .apparence: break
+        case .detection: abreviations.charger()
         case .textes: actualiserBase()
         case .copiage: actualiserCopie()
         }
@@ -393,6 +427,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         c.gras = caseGras.state == .on
         c.lien = caseLien.state == .on
         c.publication = casePublication.state == .on
+        let avant = Copie.reglages(arret: pourArrets)
+        c.personnalise = casePerso.state == .on
+        // En changeant d'onglet, le tableau montre encore l'autre genre : il n'est relu que s'il correspond à celui-ci.
+        c.remplacements = remplacements.genre == pourArrets ? remplacements.valeurs : avant.remplacements
         c.enregistrer(arret: pourArrets)
         actualiserCopie()
         ajusterFenetre()
@@ -405,6 +443,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         choixFormat.selectItem(at: Copie.Format.allCases.firstIndex(of: c.format) ?? 0)
         choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
         choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
+        casePerso.state = c.personnalise ? .on : .off
+        choixNiveau.isEnabled = !c.personnalise
+        remplacements.charger(c.remplacements, parmi: Copie.elements(arret: arret, codes: codes), genre: arret)
+        for v in lignesRemplacements { v.isHidden = !visible || !c.personnalise }
         couleurEncadre.selectItem(at: Copie.Couleur.allCases.firstIndex(of: c.encadre.couleur) ?? 0)
         if icone.stringValue != c.encadre.icone { icone.stringValue = c.encadre.icone }
         for (b, v) in [(caseGuillemets, c.guillemets), (caseItalique, c.italique), (caseGras, c.gras), (caseLien, c.lien), (casePublication, c.publication)] { b.state = v ? .on : .off }
@@ -418,11 +460,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
         noteFormat.isHidden = !visible || c.format == .simple
 
-        let exemple = arret
-            ? Citation(texte: "Le tiers à un contrat peut invoquer…", lien: "https://www.courdecassation.fr/…", formation: "Assemblée plénière", date: "2006-10-06",
-                       pourvoi: "05-13.255", publication: "Publié au Bulletin")
-            : Citation(texte: "Une servitude est une charge imposée sur un héritage pour l'usage et l'utilité d'un héritage appartenant à un autre propriétaire.",
-                       lien: "https://www.legifrance.gouv.fr/…", numero: "637", code: "civ", nomCode: "Code civil")
+        // L'aperçu montre l'élément remplacé en dernier, pour qu'on voie l'effet de ce qu'on vient de taper.
+        let exemple = Copie.exemple(c.personnalise ? c.remplacements.last { !$0.texte.isEmpty }?.element : nil, arret: arret, codes: codes)
         // Même texte que la copie, avec sa mise en forme mais sans les signes destinés à Notion.
         let t = NSMutableAttributedString(string: "")
         if c.format == .encadre, !c.encadre.icone.isEmpty { t.append(NSAttributedString(string: c.encadre.icone + "  ")) }

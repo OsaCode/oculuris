@@ -105,7 +105,13 @@ bash oculuris/installer.sh
 
 Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. **Restez appuyé** une demi-seconde pour copier directement, sans ouvrir l'encart : la loupe devient une coche pendant deux secondes. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les dispositions et la jurisprudence. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
-L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages ont quatre onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
+L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
+
+### Vos propres abréviations
+
+Dans l'onglet **Détection**, ajoutez vos façons d'écrire : « C° » pour la Constitution, « loi 85 » pour la loi n° 85-677, « arrêt Bérézina » pour un arrêt précis. Oculuris indique aussitôt ce qu'il a compris. Les points, les espaces et les accents n'ont pas d'importance. **Exporter** et **Importer** permettent de partager une liste.
+
+L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez par quoi remplacer chaque élément d'une référence copiée (« Code civil », « chambre commerciale », « n° »…).
 
 ## Vie privée
 
@@ -180,6 +186,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Reactivite.swift` | masquage des loupes dès le défilement, désactivable |
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
 | `Sources/Copie.swift` | mise en forme des textes copiés |
+| `Sources/Abreviations.swift` | abréviations de l'utilisateur et éléments remplacés à la copie |
 | `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |
 | `Sources/Sources.swift` | recherche des textes en ligne |
 | `Sources/Archives.swift`, `BaseLegi.swift`, `BaseDecisions.swift`, `GardienBase.swift` | sources locales : téléchargement, mises à jour, lecture |

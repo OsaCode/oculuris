@@ -40,6 +40,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         detecteur = d
+        _ = d.configurer(Abreviation.toutes)
         BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
         gardien.surveiller()
         miseAJour.surveiller()
@@ -80,6 +81,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reglages.quandExemple = { [weak self] cadre in
             guard let self, let r = self.detecteur.detecter("article 1240 du code civil", codeParDefaut: "civ").first else { return }
             self.encart.montrer(r, pres: NSRect(x: cadre.maxX + 12, y: cadre.maxY, width: 1, height: 1))
+        }
+        reglages.quandAbreviationsChange = { [weak self] l in
+            let verdicts = d.configurer(l)
+            self?.guetteur.relire()
+            return verdicts
         }
         reglages.quandCodeChange = { [weak self] c in
             self?.guetteur.codeParDefaut = c

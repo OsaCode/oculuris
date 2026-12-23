@@ -21,41 +21,51 @@ struct Citation: Codable {
 
     var estArret: Bool { numero == nil }
 
-    func reference(_ n: Copie.Niveau) -> String {
+    /// `perso` : remplacements choisis par l'utilisateur, par identifiant d'élément ; ils l'emportent sur les abréviations du niveau.
+    func reference(_ n: Copie.Niveau, _ perso: [String: String] = [:]) -> String {
+        func e(_ id: String, _ defaut: String) -> String { perso[id] ?? defaut }
+        let no = e("numero", "n°")
         if let numero {
-            // « article 37 de la loi n° … », « art. 37, L. n° … »
-            if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
-                let bref = ["loi": "L.", "ordonnance": "Ord.", "décret": "Décr.", "Constitution": "Const."][type]! + nom.dropFirst(type.count)
-                let lien = ["ordonnance": "de l'", "décret": "du "][type] ?? "de la "
-                let base = n == .entiere ? "article \(numero) \(lien)\(nom)" : "art. \(numero) " + (n == .courte ? String(bref) : nom)
-                return ([base] + [precision].compactMap { $0 }).joined(separator: ", ")
-            }
+            let mot = e("article", n == .entiere ? "article" : "art.")
             let base: String
-            switch n {
-            case .courte: base = "art. \(numero) \(Copie.sigles[code ?? ""] ?? nomCode ?? "")"
-            case .abregee: base = "art. \(numero) \(nomCode ?? "")"
-            case .entiere: base = "article \(numero) du \(nomCode ?? "")"
+            // « article 37 de la loi n° … », « art. 37 L. n° … »
+            if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
+                let bref = ["loi": "L.", "ordonnance": "Ord.", "décret": "Décr.", "Constitution": "Const."][type]!
+                let choisi = perso[type.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()]
+                let suite = nom.dropFirst(type.count).replacingOccurrences(of: " n° ", with: " \(no) ")
+                let texte = type == "Constitution" && choisi != nil ? choisi! : (choisi ?? (n == .courte ? bref : type)) + suite
+                let lien = ["ordonnance": "de l'", "décret": "du "][type] ?? "de la "
+                base = "\(mot) \(numero) " + (n == .entiere ? lien : "") + texte
+            } else {
+                let nom = e("code:" + (code ?? ""), n == .courte ? Copie.sigles[code ?? ""] ?? nomCode ?? "" : nomCode ?? "")
+                base = "\(mot) \(numero) " + (n == .entiere ? "du " : "") + nom
             }
             return ([base.trimmingCharacters(in: .whitespaces)] + [precision].compactMap { $0 }).joined(separator: ", ")
         }
+        let p = pourvoi.map { "\(no) \($0)" }
         if let j = juridiction {
             // « CE, ass., 30 oct. 2009, n° 298348 » ou « Conseil d'État, assemblée, 30 octobre 2009, n° 298348 »
             let sigle = ["CC": "Cons. const.", "TC": "T. confl."][j] ?? j
-            let tete = n == .entiere ? (Reference.juridictions[j] ?? j) + (ville.map { " de \($0)" } ?? "") : sigle + (ville.map { " \($0)" } ?? "")
-            let f = formation.flatMap { ["Assemblée": n == .entiere ? "assemblée" : "ass.", "Section": n == .entiere ? "section" : "sect."][$0] }
-            return ([tete, f, date.flatMap { Copie.jour($0, court: n != .entiere) }, pourvoi.map { "n° \($0)" }].compactMap { $0 }).joined(separator: ", ")
+            let tete = e(j, n == .entiere ? Reference.juridictions[j] ?? j : sigle) + (ville.map { (n == .entiere && perso[j] == nil ? " de " : " ") + $0 } ?? "")
+            let f = formation.flatMap { ["Assemblée": e("assemblee", n == .entiere ? "assemblée" : "ass."), "Section": e("section", n == .entiere ? "section" : "sect.")][$0] }
+            return ([tete, f, date.flatMap { Copie.jour($0, court: n != .entiere) }, p].compactMap { $0 }).joined(separator: ", ")
         }
         let chambre = Copie.Chambre.trouver(formation)
-        let p = pourvoi.map { "n° \($0)" }
+        let cass = e("cass", n == .entiere ? "Cour de cassation" : "Cass.")
+        let choisie = chambre.flatMap { perso["ch:" + $0.abrege] }
         switch n {
         case .courte:
             // Usage des éditeurs : « Com. 8 mars 2017, n° 15-22.987 »
-            let tete = [chambre.map { $0.court } ?? "Cass.", date.flatMap { Copie.jour($0, court: true) }].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+            var nom = chambre?.court ?? "Cass."
+            // « Cass., ass. plén., » : la Cour n'est nommée que devant les formations solennelles.
+            let solennelle = nom.hasPrefix("Cass., ")
+            if let c = choisie { nom = (solennelle ? cass + ", " : "") + c + (nom.hasSuffix(",") ? "," : "") } else if nom.hasPrefix("Cass.") { nom = cass + nom.dropFirst(5) }
+            let tete = [nom, date.flatMap { Copie.jour($0, court: true) }].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
             return [tete, p].compactMap { $0 }.joined(separator: ", ")
         case .abregee:
-            return ([chambre.map { "Cass. \($0.abrege)" } ?? "Cass."] + [date.flatMap { Copie.jour($0, court: true) }, p].compactMap { $0 }).joined(separator: ", ")
+            return ([([cass, choisie ?? chambre?.abrege].compactMap { $0 }).joined(separator: " ")] + [date.flatMap { Copie.jour($0, court: true) }, p].compactMap { $0 }).joined(separator: ", ")
         case .entiere:
-            return (["Cour de cassation"] + [chambre?.entier, date.flatMap { Copie.jour($0, court: false) }, p].compactMap { $0 }).joined(separator: ", ")
+            return ([cass] + [choisie ?? chambre?.entier, date.flatMap { Copie.jour($0, court: false) }, p].compactMap { $0 }).joined(separator: ", ")
         }
     }
 }
@@ -114,6 +124,67 @@ func nom(arret: Bool) -> String {
         }.map(String.init)
     }
 
+    /// Un morceau de référence que l'utilisateur peut écrire à sa façon.
+    struct Element: Equatable {
+        var id: String
+        var nom: String
+    }
+    struct Remplacement: Codable, Equatable {
+        var element: String
+        var texte: String
+    }
+
+    static func elements(arret: Bool, codes: [CodeConnu]) -> [Element] {
+        if !arret {
+            return [Element(id: "article", nom: "Le mot « article »"), Element(id: "constitution", nom: "Constitution"), Element(id: "loi", nom: "Le mot « loi »"),
+                    Element(id: "ordonnance", nom: "Le mot « ordonnance »"), Element(id: "decret", nom: "Le mot « décret »"), Element(id: "numero", nom: "Le signe « n° »")]
+                + codes.map { Element(id: "code:" + $0.id, nom: $0.nom) }
+        }
+        return [Element(id: "cass", nom: "Cour de cassation")]
+            + Chambre.toutes.map { Element(id: "ch:" + $0.abrege, nom: $0.entier.prefix(1).uppercased() + $0.entier.dropFirst()) }
+            + ["CC", "CE", "TC", "CAA"].map { Element(id: $0, nom: Reference.juridictions[$0] ?? $0) }
+            + [Element(id: "assemblee", nom: "Assemblée (Conseil d'État)"), Element(id: "section", nom: "Section (Conseil d'État)"), Element(id: "numero", nom: "Le signe « n° »")]
+    }
+
+    /// Une référence qui contient cet élément, pour l'aperçu des réglages.
+    static func exemple(_ element: String?, arret: Bool, codes: [CodeConnu]) -> Citation {
+        let e = element ?? ""
+        if !arret {
+            let texte = "Une servitude est une charge imposée sur un héritage pour l'usage et l'utilité d'un héritage appartenant à un autre propriétaire."
+            var c = Citation(texte: texte, lien: "https://www.legifrance.gouv.fr/…", numero: "637", code: "civ", nomCode: "Code civil")
+            switch e {
+            case "constitution": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "55", "Constitution du 4 octobre 1958")
+            case "loi", "numero": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "37", "loi n° 91-647 du 10 juillet 1991")
+            case "ordonnance": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "9", "ordonnance n° 2016-131 du 10 février 2016")
+            case "decret": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "12", "décret n° 67-223 du 17 mars 1967")
+            default:
+                if e.hasPrefix("code:"), e != "code:civ", let k = codes.first(where: { "code:" + $0.id == e }) { (c.texte, c.numero, c.code, c.nomCode) = ("Texte de l'article…", "L. 111-1", k.id, k.nom) }
+            }
+            return c
+        }
+        var c = Citation(texte: "Résumé de la décision…", lien: "https://www.legifrance.gouv.fr/…", formation: "Assemblée plénière", date: "2006-10-06", pourvoi: "05-13.255", publication: "Publié au Bulletin")
+        if let ch = Chambre.toutes.first(where: { "ch:" + $0.abrege == e }), ch.abrege != "ass. plén." { (c.formation, c.date, c.pourvoi) = (ch.entier, "2017-03-08", "15-22.987") }
+        if e == "CE" || e == "assemblee" || e == "section" {
+            c = Citation(texte: c.texte, lien: c.lien, formation: e == "section" ? "Section" : "Assemblée", date: "1989-10-20", pourvoi: "108243", publication: "Publié au recueil Lebon", juridiction: "CE")
+        }
+        if e == "TC" || e == "CC" || e == "CAA" {
+            c = Citation(texte: c.texte, lien: c.lien, date: e == "CC" ? "1971-07-16" : "2003-07-07", pourvoi: ["CC": "71-44 DC", "TC": "3350", "CAA": "01PA03752"][e], juridiction: e, ville: e == "CAA" ? "Paris" : nil)
+        }
+        return c
+    }
+
+    var personnalise = false
+    var remplacements: [Remplacement] = []
+    /// Remplacements en vigueur ; une ligne laissée vide ne change rien.
+    private var perso: [String: String] {
+        guard personnalise else { return [:] }
+        return Dictionary(remplacements.compactMap { r in
+            let t = r.texte.trimmingCharacters(in: .whitespaces)
+            return t.isEmpty ? nil : (r.element, t)
+        }, uniquingKeysWith: { _, b in b })
+    }
+    func reference(_ c: Citation) -> String { c.reference(niveau, perso) }
+
     var encadre = Encadre(icone: "📖")
     var niveau = Niveau.abregee
     var place = Place.fin
@@ -131,7 +202,8 @@ func nom(arret: Bool) -> String {
         func valeur(_ c: String) -> Any? { d.object(forKey: prefixe + c) ?? d.object(forKey: "copie." + c) }
         func texte(_ c: String) -> String { valeur(c) as? String ?? "" }
         func coche(_ c: String) -> Bool { valeur(c) as? Bool ?? false }
-        return Copie(encadre: Encadre(icone: d.string(forKey: prefixe + "icone") ?? (arret ? "⚖️" : "📖"), couleur: Couleur(rawValue: texte("couleur")) ?? .gris),
+        let remplacements = d.data(forKey: prefixe + "remplacements").flatMap { try? JSONDecoder().decode([Remplacement].self, from: $0) } ?? []
+        return Copie(personnalise: d.bool(forKey: prefixe + "personnalise"), remplacements: remplacements, encadre: Encadre(icone: d.string(forKey: prefixe + "icone") ?? (arret ? "⚖️" : "📖"), couleur: Couleur(rawValue: texte("couleur")) ?? .gris),
                      niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
                      guillemets: coche("guillemets"), italique: coche("italique"), gras: coche("gras"), lien: coche("lien"), publication: coche("publication"))
     }
@@ -141,6 +213,8 @@ func nom(arret: Bool) -> String {
         for (c, v) in [("niveau", niveau.rawValue), ("place", place.rawValue), ("format", format.rawValue), ("icone", encadre.icone), ("couleur", encadre.couleur.rawValue)] {
             d.set(v, forKey: prefixe + c)
         }
+        d.set(personnalise, forKey: prefixe + "personnalise")
+        d.set(try? JSONEncoder().encode(remplacements), forKey: prefixe + "remplacements")
         for (c, v) in [("guillemets", guillemets), ("italique", italique), ("gras", gras), ("lien", lien), ("publication", publication)] { d.set(v, forKey: prefixe + c) }
     }
 
@@ -162,7 +236,7 @@ func nom(arret: Bool) -> String {
 
     /// Texte et référence dans l'ordre choisi, avant toute mise en forme propre à une application.
     func morceaux(_ c: Citation) -> [Morceau] {
-        var ref = c.reference(niveau)
+        var ref = reference(c)
         if publication, c.estArret, let p = c.publication { ref += ", " + p.prefix(1).lowercased() + p.dropFirst() }
         // Sans résumé, il reste au moins la référence, même si on a choisi de ne pas la mettre.
         let seule = c.texte.isEmpty

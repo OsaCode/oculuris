@@ -4,11 +4,13 @@
 (function (root) {
   "use strict";
 
+  // Tout est construit ici, pour pouvoir y mêler les abréviations de l'utilisateur ; voir « configurer », à la fin.
+  function creer(PERSO) {
   // Pour ajouter une abréviation : compléter « abr » (sans accents, en minuscules).
   // « c(...) » accepte « code de la X », « C. X », « c X » et « cX ».
   // nu : le code numérote ses articles sans lettre (637), donc « 637 cciv » suffit sans « art. ».
   const c = (x) => "(?:code\\s*(?:de\\s+la\\s+|de\\s+l'\\s*|du\\s+|des\\s+|de\\s+)?|c[\\s.]*)(?:" + x + ")";
-  const CODES = [
+  const BASE = [
     { id: "cpc", nom: "Code de procédure civile", nu: true, abr: ["n?cpc", c("proc(?:edure)?[\\s.]*civ(?:ile)?|pr[\\s.]*civ")] },
     { id: "cpp", nom: "Code de procédure pénale", nu: true, abr: ["cpp", c("proc(?:edure)?[\\s.]*pen(?:ale)?|pr[\\s.]*pen")] },
     { id: "cpce", nom: "Code des procédures civiles d'exécution", abr: ["cpce", c("procedures\\s+civiles\\s+d'execution|pr[\\s.]*(?:civ[\\s.]*)?exec|proc[\\s.]*civ[\\s.]*exec")] },
@@ -49,6 +51,8 @@
     { id: "sport", nom: "Code du sport", abr: [c("sport")] },
     { id: "elec", nom: "Code électoral", abr: [c("electoral|elect?")] },
   ];
+  // Celles de l'utilisateur passent avant.
+  const CODES = [...PERSO.codes.map((p) => Object.assign({}, BASE.find((k) => k.id === p.id), { abr: [p.motif] })), ...BASE];
 
   // Textes qui ne sont pas des codes : on les reconnaît pour ne pas les attribuer au Code civil.
   const HORS_CODE = "cedh|conv[\\s.]*edh|csdhlf|convention|tfue|tue|traite|constitution|const|ddhc|declaration|charte|loi|l[\\s.]+n|decret|ordonnance|directive|reglement|statuts|contrat|avenant|accord|rgpd";
@@ -97,9 +101,12 @@
   const SURNOM = "(" + LOIS.filter((l) => l[0]).map((l) => l[0]).join("|") + ")(?![a-z])";
   // Sept groupes : cinq natures, numéro, date (ou date seule), puis le surnom après « loi ».
   const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|loi\\s+(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
-  const CONSTITUTION = "(constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
+  const CONSTITUTION = "(const(?:it)?(?=\\.|[\\s,;)]|$)\\.?|constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
   const RE_TEXTE_ICI = new RegExp("^\\s*[»”\")]*(?:\\s*[(-])?" + LIEN + "(?:" + TEXTE + "|" + CONSTITUTION + ")");
   const RE_TEXTE_INV = new RegExp("(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  const PERSO_TEXTE = PERSO.textes.length ? "(?:" + PERSO.textes.map((p) => "(" + p.motif + ")").join("|") + ")" + FIN : null;
+  const RE_PERSO_ICI = PERSO_TEXTE && new RegExp("^" + LIEN_CODE + PERSO_TEXTE);
+  const RE_PERSO_INV = PERSO_TEXTE && new RegExp(PERSO_TEXTE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const RE_HORS_ICI = new RegExp("^" + LIEN + "(" + HORS_CODE + ")(?![a-z])");
 
   const POURVOI = "\\d{2}\\s?-\\s?\\d{2}[.\\s]?\\d{3}(?!\\d)";
@@ -111,7 +118,7 @@
     "(?:ass[\\s.]*plen(?:iere)?|ch(?:ambres)?[\\s.]*reun(?:ies)?|ch(?:ambre)?[\\s.]*mixte|" + RANG + "\\s*" + CH + "?civ(?:ile)?|" +
     CH + "?(?:civ[\\s.,]*[123](?!\\d)(?:\\s*(?:re|ere|e|eme|°))?|civ|com|soc|crim|req))(?![a-z])\\.?";
   const FORMATION = "(?:" + ENTIERE + "|" + ABREGEE + ")";
-  const COUR = "(?:cass|c[\\s.]*cass|cour\\s+de\\s+cassation)(?![a-z])[\\s.,]*";
+  const COUR = "(?:" + PERSO.juges.filter((p) => p.juge === "CASS").map((p) => p.motif + "|").join("") + "cass|c[\\s.]*cass|cour\\s+de\\s+cassation)(?![a-z])[\\s.,]*";
   // « FS-P+B », « F-D », « P+B+R+I » : mentions de diffusion entre la date et le numéro.
   const DIFFUSION = "(?:[\\s.,;(]*(?:f[sp]?|p|b|d|i|r)(?:\\s*[-+]\\s*[a-z])*(?![a-z])\\)?)?";
   const RE_ARRET = new RegExp("(?:" + COUR + "(" + FORMATION + ")?[\\s.,;(]*(?:du\\s+)?|(" + ENTIERE + "[\\s.,;(]*(?:du\\s+)?|" + ABREGEE + "[\\s.,;(]*))(" + DATE + ")(?:" + DIFFUSION + "[\\s.,;(]*(?:pourvoi\\s*)?(?:n[°o.]?s?\\s*)?(" + POURVOI + "))?", "g");
@@ -123,6 +130,7 @@
   // Grands arrêts connus par leur nom. Pour en ajouter : motif sans accents, nom, formation, date, pourvoi.
   // L'application compare la date avec celle de la base et prévient si elles diffèrent.
   const NOMS = [
+    ...PERSO.noms,
     ["perruche", "Perruche", "Assemblée plénière", "17 nov. 2000", "99-13.701"],
     ["myr\\s?'?ho|boot\\s?'?shop", "Boot shop (Myr'ho)", "Assemblée plénière", "6 oct. 2006", "05-13.255"],
     ["(?:sucriere\\s+(?:de\\s+)?)?bois[\\s-]*rouge", "Bois-Rouge", "Assemblée plénière", "13 janv. 2020", "17-19.963"],
@@ -187,7 +195,9 @@
   const RE_NOMS = new RegExp("(?:arrets?|jurisprudences?|affaires?|aff\\.|solutions?)\\s+(?:dits?\\s+)?(?:l[ae]s?\\s+|du\\s+|de\\s+(?:la\\s+)?)?[«\"'\\s]*(" + UN_NOM + "(?:\\s*(?:,|et|puis|/)\\s*" + UN_NOM + ")*)", "g");
   // « arrêt du 6 octobre 2006 », « arrêt Dupont, rendu le 6 octobre 2006 ».
   // Conseil d'État, Tribunal des conflits, cours administratives d'appel, Conseil constitutionnel. Les sigles doivent être en majuscules.
-  const RE_JUGE = new RegExp("(?:(conseil\\s+d'\\s*etat|cons[\\s.]*d'\\s*etat|c\\.\\s?e\\.|ce)|(tribunal\\s+des\\s+conflits|trib[\\s.]*(?:des\\s+)?confl(?:its)?|t[\\s.]*confl|t\\.\\s?c\\.|tc)|(cour\\s+administrative\\s+d'\\s*appel|c\\.?a\\.?a)|(conseil\\s+constitutionnel|cons[\\s.]*const|c\\.\\s?c\\.|cc))(?![a-z])\\.?", "g");
+  const persoJuge = (j) => PERSO.juges.filter((p) => p.juge === j).map((p) => p.motif + "|").join("");
+  const RE_JUGE = new RegExp("(?:(" + persoJuge("CE") + "conseil\\s+d'\\s*etat|cons[\\s.]*d'\\s*etat|c\\.\\s?e\\.|ce)|(" + persoJuge("TC") + "tribunal\\s+des\\s+conflits|trib[\\s.]*(?:des\\s+)?confl(?:its)?|t[\\s.]*confl|t\\.\\s?c\\.|tc)|(" + persoJuge("CAA") + "cour\\s+administrative\\s+d'\\s*appel|c\\.?a\\.?a)|(" + persoJuge("CC") + "conseil\\s+constitutionnel|cons[\\s.]*const|c\\.\\s?c\\.|cc))(?![a-z0-9])\\.?", "g");
+  const compact = (x) => x.replace(/[\s.]/g, "");
   const JUGES = ["CE", "TC", "CAA", "CC"];
   const NUM_CC = "(\\d{2,4}\\s?-\\s?\\d{1,4})(?:\\s?/\\s?\\d{1,4})*\\s*(dc|qpc|lp|rip)(?![a-z])";
   const NUM_JUGE = {
@@ -313,7 +323,9 @@
     RE_JUGE.lastIndex = 0;
     while ((j = RE_JUGE.exec(t))) {
       const rang = [1, 2, 3, 4].find((i) => j[i]), sigle = j[rang].replace(/[\s.]/g, "").length <= 3, juge = JUGES[rang - 1];
-      if (lettreOuChiffre(t[j.index - 1]) || (sigle && !/^[\p{Lu}\s.]+$/u.test(texte.substr(j.index, j[rang].length)))) continue;
+      // Une abréviation de l'utilisateur doit être écrite comme il l'a donnée, majuscules comprises.
+      const lue = compact(texte.substr(j.index, j[rang].length)), perso = PERSO.juges.some((p) => p.juge === juge && compact(p.abr) === lue);
+      if (lettreOuChiffre(t[j.index - 1]) || (sigle && !perso && !/^[\p{Lu}\s.]+$/u.test(texte.substr(j.index, j[rang].length)))) continue;
       const depart = j.index + j[0].length, zone = t.slice(depart, depart + 150);
       if (/(?:reglement|directive|decision|traite|marquage|norme)s?\s*\(?\s*$/.test(t.slice(Math.max(0, j.index - 14), j.index)) && sigle) continue;
       // « … le Conseil d'État. Le 3 mai 2018 » : le point termine une phrase.
@@ -332,7 +344,7 @@
         }
       }
       // « CC » désigne aussi le Code civil : il faut alors un numéro DC ou QPC.
-      if (!fin || (juge === "CC" && sigle && !num)) continue;
+      if (!fin || (juge === "CC" && sigle && !perso && !num)) continue;
       const debut = j.index, bout = depart + fin;
       if (!estLibre(debut, bout)) continue;
       const milieu = zone.slice(0, fin), r = { type: "arret", juridiction: juge, debut, fin: bout, extrait: texte.slice(debut, bout) };
@@ -390,7 +402,7 @@
     for (const r of refs) {
       if (r.type !== "arret" || r.pourvoi || !r.date) continue;
       const autour = t.slice(Math.max(0, r.debut - 40), r.fin + 40);
-      const connu = NOMS.find((x) => jourDe(x[3]) === jourDe(r.date) && new RegExp("(?:^|[^a-z])(?:" + x[0] + ")(?![a-z])").test(autour));
+      const connu = NOMS.find((x) => x[3] && jourDe(x[3]) === jourDe(r.date) && new RegExp("(?:^|[^a-z])(?:" + x[0] + ")(?![a-z])").test(autour));
       if (connu && connu[5] === r.juridiction) { r.nom = connu[1]; if (connu[4]) r.pourvoi = connu[4]; }
     }
 
@@ -401,7 +413,7 @@
       while ((n = re.exec(m[1]))) {
         const debut = depart + n.index, fin = debut + n[0].length;
         const [, nom, formation, date, pourvoi, juridiction] = NOMS.find((x) => new RegExp("^(?:" + x[0] + ")$").test(n[0]));
-        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && r.juridiction === juridiction && ((pourvoi && r.pourvoi === pourvoi) || (r.date && jourDe(r.date) === jourDe(date))));
+        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && r.juridiction === juridiction && ((pourvoi && r.pourvoi === pourvoi) || (r.date && date && jourDe(r.date) === jourDe(date))));
         if (voisine) { voisine.nom = nom; voisine.pourvoi = voisine.pourvoi || pourvoi; continue; }
         refs.push({ type: "arret", debut, fin, extrait: texte.slice(debut, fin), nom, formation, date, pourvoi, juridiction });
         occuper(debut, fin);
@@ -415,6 +427,13 @@
       occuper(m.index, fin);
     });
 
+    if (RE_PERSO_INV) parcourir(RE_PERSO_INV, (m) => {
+      const fin = m.index + m[0].length, liste = m[PERSO.textes.length + 1], suite = t.slice(fin, fin + 160);
+      if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_HORS_ICI.test(suite) || RE_PERSO_ICI.test(suite)) return false;
+      if (new RegExp(ART + LISTE + LIEN + "$").test(t.slice(Math.max(0, m.index - 60), m.index))) return false;
+      ajouterArticles(fin - liste.length, liste, PERSO.textes.find((_, i) => m[i + 1] !== undefined).texte, {});
+      occuper(m.index, fin);
+    });
     // « Loi n° 89-462 du 6 juillet 1989, art. 15 », sauf si un autre texte suit l'article : « la loi du 5 juillet 1985, art. 1240 C. civ. ».
     parcourir(RE_TEXTE_INV, (m) => {
       const fin = m.index + m[0].length, liste = m[11], suite = t.slice(fin, fin + 160);
@@ -434,9 +453,13 @@
       const base = {};
       if (/anc(?:iens?)?\.?\s*$/.test(t.slice(Math.max(0, m.index - 10), m.index))) base.ancien = true;
       const h = RE_HORS_ICI.exec(suite);
-      const k = RE_CODE_ICI.exec(suite);
+      const p = RE_PERSO_ICI && RE_PERSO_ICI.exec(suite);
+      const k = !p && RE_CODE_ICI.exec(suite);
       const loi = !k && RE_TEXTE_ICI.exec(t.slice(fin, fin + 160));
-      if (k && estLibre(fin, fin + k[0].length)) {
+      if (p && estLibre(fin, fin + p[0].length)) {
+        ajouterArticles(debutListe, m[1], PERSO.textes.find((_, i) => p[i + 1] !== undefined).texte, base, fin + p[0].length);
+        occuper(m.index, fin + p[0].length);
+      } else if (k && estLibre(fin, fin + k[0].length)) {
         if (/(^|[^a-z])anc(ien)?(?![a-z])/.test(k[0].slice(0, 25))) base.ancien = true;
         ajouterArticles(debutListe, m[1], codeDuMatch(k, 1), base, fin + k[0].length);
         occuper(m.index, fin + k[0].length);
@@ -506,7 +529,56 @@
     return "Chambre des requêtes";
   }
 
-  const api = { detecter, CODES: CODES.map(({ id, nom }) => ({ id, nom })) };
+  return { detecter, plier, CODES: BASE.map(({ id, nom }) => ({ id, nom })) };
+  }
+
+  const vide = { codes: [], textes: [], noms: [], juges: [] };
+  const base = creer(vide);
+  let courant = base;
+
+  const JURIDICTIONS = { "conseil d'etat": "CE", "tribunal des conflits": "TC", "cour administrative d'appel": "CAA", "conseil constitutionnel": "CC", "cour de cassation": "CASS" };
+  const NOMS_JURIDICTIONS = { CE: "Conseil d'État", TC: "Tribunal des conflits", CAA: "Cour administrative d'appel", CC: "Conseil constitutionnel", CASS: "Cour de cassation" };
+
+  // Ce que désigne une référence écrite normalement : « Code de la consommation », « loi n° 85-677 », « Civ. 1re, 3 mai 2000, n° 98-11.381 ».
+  function comprendre(cible) {
+    const juge = JURIDICTIONS[base.plier(cible).trim().replace(/\s+/g, " ")];
+    if (juge) return { genre: "juge", juge, libelle: NOMS_JURIDICTIONS[juge] };
+    const a = base.detecter("art. 1 " + cible, {}).find((r) => r.type === "article" && r.code);
+    if (a && a.nature) return { genre: "texte", libelle: a.nomCode, texte: { nature: a.nature, code: a.code, nomCode: a.nomCode, numTexte: a.numTexte, date: a.date } };
+    if (a) return { genre: "code", id: a.code, libelle: a.nomCode };
+    const r = base.detecter(cible, {}).concat(base.detecter("arrêt " + cible, {})).find((x) => x.type === "arret");
+    if (!r) return null;
+    return { genre: "arret", ref: r, libelle: [NOMS_JURIDICTIONS[r.juridiction || "CASS"], r.formation, r.date, r.pourvoi && "n° " + r.pourvoi].filter(Boolean).join(", ") };
+  }
+
+  // Une abréviation telle que l'utilisateur l'écrit devient un motif tolérant : points, espaces, et « ° » souvent mal lu à l'écran.
+  function motif(abr) {
+    const p = base.plier(abr).trim().replace(/^[.\s]+|[.\s]+$/g, "");
+    if (!/[a-z]/.test(p) || p.replace(/[\s.]/g, "").length < 2) return null;
+    return p.replace(/[\s.]+|[°º]|[^a-z0-9]/g, (x) => (/^[\s.]/.test(x) ? "[\\s.]*" : /[°º]/.test(x) ? "[°ºo0]" : x === "'" ? "'\\s*" : "\\" + x));
+  }
+
+  // liste : [{ abr: "C°", cible: "Constitution" }]. Renvoie pour chacune ce qui a été compris, ou l'erreur.
+  function configurer(liste) {
+    const perso = { codes: [], textes: [], noms: [], juges: [] };
+    const verdicts = (liste || []).map(({ abr, cible }) => {
+      const c = comprendre(cible || "");
+      if (!c) return { ok: false, message: "Référence non comprise" };
+      const court = c.genre === "arret" ? abr.replace(/^\s*(?:arr[êe]ts?|jurisprudences?|affaires?)\s+/i, "") : abr;
+      const m = motif(court);
+      if (!m) return { ok: false, message: "Abréviation trop courte" };
+      if (c.genre === "code") perso.codes.push({ id: c.id, motif: m });
+      else if (c.genre === "texte") perso.textes.push({ motif: m, texte: c.texte });
+      else if (c.genre === "juge") perso.juges.push({ juge: c.juge, motif: m, abr: court });
+      else perso.noms.push([m, court.trim(), c.ref.formation, c.ref.date, c.ref.pourvoi, c.ref.juridiction]);
+      const avant = c.genre === "code" || c.genre === "texte" ? base.detecter("art. 1 " + abr, {}).find((r) => r.code) : null;
+      return { ok: true, message: c.libelle + (avant && avant.nomCode !== c.libelle ? " (désignait jusqu'ici : " + avant.nomCode + ")" : "") };
+    });
+    courant = creer(perso);
+    return verdicts;
+  }
+
+  const api = { detecter: (t, o) => courant.detecter(t, o), configurer, CODES: base.CODES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DetecteurJuridique = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

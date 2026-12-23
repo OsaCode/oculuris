@@ -51,6 +51,7 @@ const cas = [
   ["2ème cass. Dupont 3 mai 2018", "ARRET 2e chambre civile|3 mai 2018"], ["Cass. civ. 3e, SCI Les Lilas, 3 mai 2018, n° 17-12.345", "ARRET 3e chambre civile|3 mai 2018|17-12.345"], ["Com., Société Dupont, 8 mars 2017", "ARRET Chambre commerciale|8 mars 2017"],
   ["1ère Cass. civ. 3 mai 2018", "ARRET 1re chambre civile|3 mai 2018"], ["Ass. plén. Perruche 17 novembre 2000", "ARRET Assemblée plénière|17 novembre 2000|99-13.701"], ["Cass. a jugé le 3 mai 2018", ""], ["Cass. com. (Dupont c. Martin) 3 mai 2018", "ARRET Chambre commerciale|3 mai 2018"], ["en droit soc. Marie, 12 mars 2019", ""], ["CA Paris, 3e ch. civ., SCI X, 3 mai 2018", ""], ["la Cour de cassation juge depuis le 3 mai 2018", ""],
   ["Cass. Le juge statue le 3 mai 2018", ""], ["La Cour de cassation. Le Conseil d'État, 3 mai 2018", "CE 3 mai 2018"],
+  ["art. 55 Const.", "constitution 55"], ["art. 55 construction", "? 55 ?"],
   // juges administratif et constitutionnel
   ["CE, ass., 30 oct. 2009, Perreux, n° 298348", "CE Assemblée|30 oct. 2009|298348"], ["CE Ass. 20 octobre 1989 Nicolo", "CE Assemblée|20 octobre 1989|108243"], ["CE, sect., 3 févr. 1989, Alitalia", "CE Section|3 févr. 1989|74052"],
   ["Conseil d'État, 5ème et 6ème chambres réunies, 27/11/2026, 519471", "CE 27/11/2026|519471"], ["CE, ord., 26 août 2016, Ligue des droits de l'homme et autres, n° 402742", "CE 26 août 2016|402742"],
@@ -75,3 +76,15 @@ for (const [t] of cas) for (const r of detecter(t)) if (t.slice(r.debut, r.fin) 
 const gros = "Selon l'art. 1240 C. civ., 12 personnes et 3 com. ont, en 2022, 1 234 € ; 645 cciv ".repeat(1500);
 const d = Date.now(); detecter(gros); console.log(cas.length - ko + "/" + cas.length, gros.length + " car. en " + (Date.now() - d) + " ms");
 process.exit(ko ? 1 : 0);
+
+// Abréviations de l'utilisateur
+const assert = require("assert"), D = require("../detecteur.js");
+const lu = (t) => D.detecter(t, {}).map((r) => (r.type === "arret" ? (r.juridiction || "CASS") + " " + (r.pourvoi || r.date) : (r.code || "?") + " " + r.numero)).join(", ");
+const v = D.configurer([{ abr: "C°", cible: "Constitution" }, { abr: "Cons.", cible: "Code de la consommation" }, { abr: "loi 85", cible: "loi n° 85-677" }, { abr: "arrêt Bérézina", cible: "Civ. 3e, 28 janvier 2015, n° 14-10.013" },
+  { abr: "CdE", cible: "Conseil d'État" }, { abr: "CC", cible: "Code de commerce" }, { abr: "C.", cible: "Code civil" }, { abr: "zz", cible: "n'importe quoi" }]);
+assert.deepStrictEqual(v.map((x) => x.ok), [true, true, true, true, true, true, false, false]);
+for (const [t, a] of [["art. 55 C°", "constitution 55"], ["art. 55 Co", "constitution 55"], ["C°, art. 55", "constitution 55"], ["art. L. 212-1 Cons.", "conso L212-1"], ["loi 85, art. 3", "loi:85-677 3"], ["l'arrêt Berezina", "CASS 14-10.013"],
+  ["CdE, 3 mai 2018, n° 223344", "CE 223344"], ["cde 3 mai 2018", ""], ["art. 1240 CC", "com 1240"], ["art. 1240 C. civ.", "civ 1240"]]) assert.strictEqual(lu(t), a, t);
+D.configurer([]);
+assert.strictEqual(lu("art. 1240 CC"), "civ 1240");
+console.log("abréviations : tout est bon");
