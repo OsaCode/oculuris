@@ -220,7 +220,8 @@ final class VueComparaison: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        autoresizingMask = [.width]
+        // Pas d'étirement automatique : il s'ajouterait à la largeur déjà donnée, et la colonne de droite sortirait de l'encart.
+        autoresizingMask = []
         for t in titres {
             t.font = .boldSystemFont(ofSize: 11)
             t.textColor = .secondaryLabelColor
@@ -247,6 +248,20 @@ final class VueComparaison: NSView {
         titres[1].stringValue = t.1
         gauche.textStorage?.setAttributedString(c.colonne(gauche: true, police: police))
         droite.textStorage?.setAttributedString(c.colonne(gauche: false, police: police))
+    }
+
+    /// La largeur est toujours celle de la zone visible, y compris quand on étire l'encart.
+    override func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)
+        guard let s = superview else { return }
+        s.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(suivreLargeur), name: NSView.frameDidChangeNotification, object: s)
+    }
+
+    @objc private func suivreLargeur() {
+        guard let l = superview?.bounds.width, l > 0, abs(l - frame.width) > 0.5 else { return }
+        setFrameSize(NSSize(width: l, height: 0))
     }
 
     /// La hauteur découle de la largeur : elle est recalculée à chaque étirement.

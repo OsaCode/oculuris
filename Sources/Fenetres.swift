@@ -1202,6 +1202,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
         }
         poser(NSRect(x: x, y: y, width: taille.width, height: taille.height))
+        // En passant de deux colonnes à une, l'encart rétrécit : le texte reprend exactement la largeur visible.
+        fenetre.contentView?.layoutSubtreeIfNeeded()
+        let visible = defilement.contentSize.width
+        if ancienne == nil, visible > 0, abs(texte.frame.width - visible) > 0.5 { texte.setFrameSize(NSSize(width: visible, height: texte.frame.height)) }
         if ancienne == nil { texte.scrollToBeginningOfDocument(nil) } else { colonnes.scroll(.zero) }
     }
 
