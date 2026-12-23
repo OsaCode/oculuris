@@ -13,6 +13,28 @@ class Flottante: NSPanel {
     }
 }
 
+/// Une fenêtre sans bordure refuse le clavier par défaut : Cmd+C partait vers l'application derrière.
+/// Celle-ci l'accepte dès qu'on clique dedans, sans mettre Oculuris au premier plan.
+final class FenetreEncart: Flottante {
+    var echappement: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "c": if firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: self) == true { return true }
+            case "a": if firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: self) == true { return true }
+            default: break
+            }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown && event.keyCode == 53 { echappement?() } else { super.sendEvent(event) }
+    }
+}
+
 final class VueLoupe: NSView {
     var clic: (() -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -124,7 +146,7 @@ final class Loupes {
 /// L'encart qui montre le texte de l'article ou de l'arrêt.
 @MainActor
 final class Encart: NSObject, NSWindowDelegate {
-    private let fenetre: Flottante
+    private let fenetre: FenetreEncart
     private let titre = NSTextField(wrappingLabelWithString: "")
     private let details = NSTextField(wrappingLabelWithString: "")
     private let texte = NSTextView(frame: NSRect(x: 0, y: 0, width: 388, height: 100))
@@ -144,7 +166,7 @@ final class Encart: NSObject, NSWindowDelegate {
 
     init(bibliotheque: Bibliotheque) {
         self.bibliotheque = bibliotheque
-        fenetre = Flottante(NSRect(x: 0, y: 0, width: 420, height: 200))
+        fenetre = FenetreEncart(NSRect(x: 0, y: 0, width: 420, height: 200))
         // Priorités basses : elles donnent la taille de départ, mais cèdent quand on étire la fenêtre.
         hauteurTexte = defilement.heightAnchor.constraint(equalToConstant: 60)
         hauteurTexte.priority = NSLayoutConstraint.Priority(250)
@@ -156,6 +178,7 @@ final class Encart: NSObject, NSWindowDelegate {
         fenetre.styleMask.insert(.resizable)
         fenetre.contentMinSize = NSSize(width: 340, height: 160)
         fenetre.delegate = self
+        fenetre.echappement = { [weak self] in self?.cacher() }
 
         fond.material = .popover
         fond.state = .active
