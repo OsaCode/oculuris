@@ -135,7 +135,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func creerMenus() {
         icone = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: "Oculuris")
+        let image = Bundle.main.url(forResource: "barre", withExtension: "pdf").flatMap { NSImage(contentsOf: $0) }
+            ?? NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: nil)
+        image?.size = NSSize(width: 18, height: 18)
+        image?.accessibilityDescription = "Oculuris"
+        // Modèle : macOS le dessine en noir ou en blanc selon la barre des menus.
         image?.isTemplate = true
         icone.button?.image = image
 

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logos/logo-clair.svg">
+    <img src="logos/logo.svg" alt="Oculuris" width="420">
+  </picture>
+</p>
+
 # Oculuris
 
 Application pour macOS qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, à la Convention européenne des droits de l'homme, aux traités, règlements et directives de l'Union européenne, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
