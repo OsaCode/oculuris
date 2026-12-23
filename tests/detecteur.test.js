@@ -51,6 +51,8 @@ const cas = [
   ["2ème cass. Dupont 3 mai 2018", "ARRET 2e chambre civile|3 mai 2018"], ["Cass. civ. 3e, SCI Les Lilas, 3 mai 2018, n° 17-12.345", "ARRET 3e chambre civile|3 mai 2018|17-12.345"], ["Com., Société Dupont, 8 mars 2017", "ARRET Chambre commerciale|8 mars 2017"],
   ["1ère Cass. civ. 3 mai 2018", "ARRET 1re chambre civile|3 mai 2018"], ["Ass. plén. Perruche 17 novembre 2000", "ARRET Assemblée plénière|17 novembre 2000|99-13.701"], ["Cass. a jugé le 3 mai 2018", ""], ["Cass. com. (Dupont c. Martin) 3 mai 2018", "ARRET Chambre commerciale|3 mai 2018"], ["en droit soc. Marie, 12 mars 2019", ""], ["CA Paris, 3e ch. civ., SCI X, 3 mai 2018", ""], ["la Cour de cassation juge depuis le 3 mai 2018", ""],
   ["Cass. Le juge statue le 3 mai 2018", ""], ["La Cour de cassation. Le Conseil d'État, 3 mai 2018", "CE 3 mai 2018"],
+  ["art. 42 L. 10 juillet 1965", "loi:65-557 42"], ["art. 42, L. du 10 juill. 1965", "loi:65-557 42"], ["L. 10 juillet 1965, art. 42", "loi:65-557 42"], ["art. 3 de la L. du 5 juillet 1985", "loi:85-677 3"], ["art. 3 L. Badinter", "loi:85-677 3"],
+  ["art. 42 L. 10/07/1965", "loi:65-557 42"], ["art. 1240 et 1241, L. du 5 juillet 1985", "loi:85-677 1240, loi:85-677 1241"], ["art. L. 10 C. com.", "com L10"], ["art. 5 du 3 mai 2018", "? 5 ?"],
   ["art. 55 Const.", "constitution 55"], ["art. 55 construction", "? 55 ?"],
   // juges administratif et constitutionnel
   ["CE, ass., 30 oct. 2009, Perreux, n° 298348", "CE Assemblée|30 oct. 2009|298348"], ["CE Ass. 20 octobre 1989 Nicolo", "CE Assemblée|20 octobre 1989|108243"], ["CE, sect., 3 févr. 1989, Alitalia", "CE Section|3 févr. 1989|74052"],

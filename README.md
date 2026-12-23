@@ -131,7 +131,7 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 ### Lois, ordonnances et décrets
 
-Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
+Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
 
 Un article cité sans code ni loi est ignoré. Dans les réglages, on peut choisir de le rattacher à un code, ou de **demander la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…).
 
