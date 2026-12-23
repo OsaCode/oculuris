@@ -499,8 +499,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let lignePeriode = NSStackView()
     private let texte = TexteEncart(frame: NSRect(x: 0, y: 0, width: 388, height: 100))
     private let defilement = NSScrollView()
-    private let ouvrir = NSButton(title: "", target: nil, action: nil)
-    private let copier = NSButton(title: "Copier", target: nil, action: nil)
+    private let ouvrir = BoutonEncart(title: "", target: nil, action: nil)
+    private let copier = BoutonEncart(title: "", target: nil, action: nil)
     private let boutons = NSStackView()
     /// « De quel texte vient cet article ? », affiché quand la mention ne le dit pas.
     private let champSource = NSComboBox()
@@ -511,8 +511,15 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let poignee = Poignee()
     private let epingle = BoutonEncart(title: "", target: nil, action: nil)
     private let croix = BoutonEncart(title: "", target: nil, action: nil)
-    /// Place laissée à droite du titre pour l'épingle et la croix.
-    private static let reserve: CGFloat = 52
+    private let comparer = BoutonEncart(title: "", target: nil, action: nil)
+    private let outils = NSStackView()
+    /// Version ancienne, affichée à gauche quand on compare ; `contenu` est alors la nouvelle, à droite.
+    private var ancienne: (contenu: Contenu, ecarts: Comparaison)?
+    /// Largeur de l'encart avant la comparaison, pour la lui rendre ensuite.
+    private var largeurSimple: CGFloat?
+    /// Place laissée à droite du titre, selon le nombre d'icônes visibles.
+    private var reserve: CGFloat { CGFloat([croix, comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
+    private var limiteTitre: NSLayoutConstraint!
     private(set) var epinglee = false
     /// L'utilisateur a choisi la place : l'encart ne revient plus près de la mention.
     private var deplacee = false
@@ -560,7 +567,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
         super.init()
         fenetre.styleMask.insert(.resizable)
-        fenetre.contentMinSize = NSSize(width: 370, height: 160)
+        fenetre.contentMinSize = NSSize(width: 370, height: 96)
         fenetre.delegate = self
         fenetre.level = .encart
         fenetre.echappement = { [weak self] in
@@ -634,15 +641,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         defilement.hasVerticalScroller = true
         defilement.autohidesScrollers = true
 
-        for (b, action) in [(ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte)), (copierReference, #selector(copierSeule))] {
-            b.target = self
-            b.action = action
-        }
-        for b in [ouvrir, copier, copierReference] {
-            b.bezelStyle = .rounded
-            b.controlSize = .small
-        }
-        for b in [ouvrir, copier, copierReference] { boutons.addArrangedSubview(b) }
+        copierReference.target = self
+        copierReference.action = #selector(copierSeule)
+        copierReference.bezelStyle = .rounded
+        copierReference.controlSize = .small
+        boutons.addArrangedSubview(copierReference)
         boutons.spacing = 8
         champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + BaseActes.principaux.map(\.nom))
         champSource.completes = true
@@ -680,10 +683,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
             defilement.widthAnchor.constraint(equalTo: pile.widthAnchor),
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
-            titre.widthAnchor.constraint(lessThanOrEqualTo: pile.widthAnchor, constant: -Self.reserve),
             hauteurTexte, largeurFenetre,
         ])
-        for (b, action) in [(epingle, #selector(basculerEpingle)), (croix, #selector(fermerEpinglee))] {
+        for (b, action) in [(epingle, #selector(basculerEpingle)), (croix, #selector(fermerEpinglee)), (comparer, #selector(basculerComparaison)),
+                            (ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
             b.isBordered = false
             b.target = self
             b.action = action
@@ -691,42 +694,53 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         croix.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Fermer")
         croix.contentTintColor = .secondaryLabelColor
         croix.toolTip = "Fermer"
-        for v in [poignee, epingle, croix] as [NSView] {
+        ouvrir.image = NSImage(systemSymbolName: "globe", accessibilityDescription: "Ouvrir la source")
+        ouvrir.contentTintColor = .secondaryLabelColor
+        for b in [croix, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
+        outils.spacing = 0
+        for v in [poignee, outils] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             fond.addSubview(v)
         }
         NSLayoutConstraint.activate([
             poignee.leadingAnchor.constraint(equalTo: fond.leadingAnchor), poignee.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
             poignee.topAnchor.constraint(equalTo: fond.topAnchor), poignee.bottomAnchor.constraint(equalTo: titre.bottomAnchor, constant: 4),
-            epingle.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), epingle.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
-            croix.trailingAnchor.constraint(equalTo: epingle.leadingAnchor, constant: -2), croix.topAnchor.constraint(equalTo: epingle.topAnchor),
+            outils.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), outils.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
         ])
-        for b in [epingle, croix] {
+        for b in [epingle, croix, comparer, ouvrir, copier] {
             b.widthAnchor.constraint(equalToConstant: 24).isActive = true
             b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
+        limiteTitre = titre.widthAnchor.constraint(lessThanOrEqualTo: pile.widthAnchor, constant: -reserve)
+        limiteTitre.isActive = true
+        montrerCopie(false)
         montrerEpingle()
     }
 
     /// Dernière taille choisie en étirant l'encart, reprise à chaque ouverture.
     private var tailleChoisie: (largeur: CGFloat, hauteurTexte: CGFloat) {
         let d = UserDefaults.standard
-        let l = d.double(forKey: "largeurEncart"), h = d.double(forKey: "hauteurTexteEncart2")
-        return (l > 0 ? l : 420, h > 0 ? h : 340)
+        let l = d.double(forKey: cleLargeur), h = d.double(forKey: cleHauteur)
+        return (l > 0 ? l : ancienne == nil ? 420 : 780, h > 0 ? h : ancienne == nil ? 340 : 440)
     }
+
+    /// Deux colonnes demandent plus de place : la comparaison a sa propre taille.
+    private var cleLargeur: String { ancienne == nil ? "largeurEncart" : "largeurComparaison" }
+    private var cleHauteur: String { ancienne == nil ? "hauteurTexteEncart2" : "hauteurComparaison" }
 
     func windowDidResize(_ notification: Notification) {
         guard !ajustement else { return }
         adapterLargeur(cadre.width)
         fenetre.contentView?.layoutSubtreeIfNeeded()
         guard fenetre.inLiveResize else { return }
-        UserDefaults.standard.set(Double(cadre.width), forKey: "largeurEncart")
-        UserDefaults.standard.set(Double(defilement.frame.height), forKey: "hauteurTexteEncart2")
+        UserDefaults.standard.set(Double(cadre.width), forKey: cleLargeur)
+        UserDefaults.standard.set(Double(defilement.frame.height), forKey: cleHauteur)
     }
 
     private func adapterLargeur(_ l: CGFloat) {
         largeurFenetre.constant = l
-        titre.preferredMaxLayoutWidth = l - 32 - Self.reserve
+        titre.preferredMaxLayoutWidth = l - 32 - reserve
+        limiteTitre.constant = -reserve
         details.preferredMaxLayoutWidth = l - 32
     }
 
@@ -846,10 +860,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         croix.isHidden = !epinglee
     }
 
+    private func montrerCopie(_ faite: Bool) {
+        copier.image = NSImage(systemSymbolName: faite ? "checkmark" : "square.on.square", accessibilityDescription: faite ? "Copié" : "Copier")
+        copier.contentTintColor = faite ? .systemGreen : .secondaryLabelColor
+    }
+
     @objc private func basculerEpingle() {
         epinglee.toggle()
         epinglee ? arreterClics() : surveillerClics()
         montrerEpingle()
+        // La croix prend une place de plus à côté du titre.
+        adapterLargeur(cadre.width)
         quandEpingle?(epinglee)
     }
 
@@ -862,6 +883,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         demande += 1
         let numero = demande
         enQuestion = false
+        ancienne = nil
+        largeurSimple = nil
         remplir(Contenu(titre: lue.titre, corps: "Recherche en cours…"), lue)
         Task {
             let r = await verifier?() ?? lue
@@ -954,7 +977,53 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc private func versionAvant() { changerVersion(-1) }
     @objc private func versionApres() { changerVersion(1) }
 
+    // MARK: Comparaison
+
+    /// Compare la version affichée à la précédente. Les flèches font ensuite défiler les versions de gauche.
+    @objc private func basculerComparaison() {
+        guard let c = contenu, let r = reference, let i = c.indice, (c.versions?.count ?? 0) > 1 else { return }
+        if ancienne != nil {
+            demande += 1
+            ancienne = nil
+            remplir(c, r)
+            largeurSimple = nil
+            return
+        }
+        largeurSimple = cadre.width
+        i > 0 ? comparerA(i - 1) : comparerA(0, nouvelle: 1)
+    }
+
+    /// `nouvelle` : à charger aussi, quand on part de la toute première version.
+    private func comparerA(_ i: Int, nouvelle j: Int? = nil) {
+        guard let c = contenu, let versions = c.versions, let r = reference, versions.indices.contains(i) else { return }
+        demande += 1
+        let numero = demande
+        for b in [avant, apres, comparer] { b.isEnabled = false }
+        Task {
+            var recente = c, erreur: String?
+            do {
+                if let j { recente = try await bibliotheque.version(versions[j], parmi: versions, r) }
+                let vieille = try await bibliotheque.version(versions[i], parmi: versions, r)
+                let (x, y) = (vieille.trouve ? vieille.corps : "", recente.trouve ? recente.corps : "")
+                let ecarts = await Task.detached(priority: .userInitiated) { Comparaison.calculer(ancien: x, nouveau: y) }.value
+                guard numero == demande, fenetre.isVisible else { return }
+                ancienne = (vieille, ecarts)
+            } catch {
+                recente = c
+                if ancienne == nil { largeurSimple = nil }
+                erreur = "Version inaccessible : \(error.localizedDescription)"
+            }
+            guard numero == demande, fenetre.isVisible else { return }
+            if let erreur, !recente.details.contains(erreur) { recente.details.append(erreur) }
+            remplir(recente, r)
+        }
+    }
+
     private func changerVersion(_ pas: Int) {
+        if let a = ancienne?.contenu.indice {
+            if a + pas < contenu?.indice ?? 0 { comparerA(a + pas) }
+            return
+        }
         guard let versions = contenu?.versions, let i = contenu?.indice, let r = reference, versions.indices.contains(i + pas) else { return }
         demande += 1
         let numero = demande
@@ -980,9 +1049,20 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         avant.isEnabled = i > 0
         apres.isEnabled = i < nombre - 1
         rang.stringValue = "\(i + 1) sur \(nombre)"
+        comparer.isHidden = nombre < 2 || enQuestion
+        comparer.isEnabled = true
+        comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
+        comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
+        comparer.toolTip = ancienne == nil ? "Comparer avec la version précédente" : "Quitter la comparaison"
         var d = c.details
+        if let a = ancienne, let k = a.contenu.indice {
+            periode.stringValue = "Version comparée"
+            avant.isEnabled = k > 0
+            apres.isEnabled = k + 1 < i
+            rang.stringValue = "\(k + 1) sur \(nombre)"
+            d = [a.ecarts.identique ? "Le texte n'a pas changé entre ces deux versions." : "En rouge, ce qui a été supprimé. En vert, ce qui a été ajouté."]
+        }
         ligneSource.isHidden = !enQuestion
-        boutons.isHidden = enQuestion
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
         let t = NSMutableAttributedString(string: c.titre, attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
@@ -999,16 +1079,21 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         poignee.toolTip = titre.toolTip
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
-        if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
+        if let a = ancienne {
+            texte.textStorage?.setAttributedString(a.ecarts.rendre(police: Self.police, titres: (a.contenu.periode ?? "Ancienne version", c.periode ?? "Nouvelle version")))
+        } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
             texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
         }
         lien = c.lien
         contenu = c
-        copier.title = "Copier"
+        montrerCopie(false)
         copier.isEnabled = c.trouve
+        // Un arrêt sans résumé : seule sa référence peut être copiée.
+        copier.toolTip = c.citation?.texte.isEmpty == true ? "Copier la référence (pas de résumé)" : "Copier"
         copierReference.title = "Copier la référence"
         copierReference.isHidden = c.citation?.estArret != true
-        ouvrir.title = c.nomLien
+        ouvrir.toolTip = c.nomLien
+        boutons.isHidden = enQuestion || copierReference.isHidden
         ouvrir.isHidden = c.lien == nil
 
         ajustement = true
@@ -1017,7 +1102,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let fixe = deplacee || epinglee
         let ecran = ((fixe ? fenetre.screen : nil) ?? NSScreen.screens.first { $0.frame.intersects(ancre) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let choix = tailleChoisie
-        let largeur = fixe ? cadre.width : min(choix.largeur, ecran.width - 16)
+        // En comparaison, l'encart s'élargit ; il reprend sa largeur ensuite.
+        let largeur = min(ancienne != nil ? choix.largeur : fixe ? largeurSimple ?? cadre.width : choix.largeur, ecran.width - 16)
         adapterLargeur(largeur)
         texte.setFrameSize(NSSize(width: largeur - 32, height: texte.frame.height))
         if let gestion = texte.layoutManager, let conteneur = texte.textContainer {
@@ -1028,8 +1114,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Somme des éléments : un texte court garde un encart court, même après un long arrêt.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
-        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + 8 + (enQuestion ? ligneSource : boutons).fittingSize.height + 14
-        let taille = NSSize(width: largeur, height: min(max(voulue, enQuestion ? 120 : 160), ecran.height - 16))
+        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+        let taille = NSSize(width: largeur, height: min(max(voulue, enQuestion ? 120 : 96), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }
@@ -1038,6 +1124,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if fixe {
             // Le coin en haut à gauche ne bouge plus, même si le texte change de longueur.
             (x, y) = (cadre.minX, max(ecran.minY + 8, cadre.maxY - taille.height))
+            if ancienne != nil { x = max(ecran.minX + 8, min(x, ecran.maxX - taille.width - 8)) }
         } else {
             // Décalé d'un cran s'il tombe pile sur un encart épinglé.
             let pris = occupes?() ?? []
@@ -1079,11 +1166,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc private func copierTexte() {
         guard let c = contenu, c.trouve else { return }
         deposer(c)
-        copier.title = c.citation?.texte.isEmpty == true ? "Référence copiée (pas de résumé)" : "Copié"
+        montrerCopie(true)
         let numero = demande
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_800_000_000)
-            if self?.demande == numero { self?.copier.title = "Copier" }
+            if self?.demande == numero { self?.montrerCopie(false) }
         }
     }
 }
