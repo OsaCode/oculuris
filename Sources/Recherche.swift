@@ -27,6 +27,7 @@ final class Recherche: NSObject, NSTextFieldDelegate {
     override init() {
         verre = Verre.installer(dans: fenetre)
         super.init()
+        fenetre.level = .encart
         fenetre.echappement = { [weak self] in self?.fermer() }
         let fond = NSView()
         fenetre.contentView = fond

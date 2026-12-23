@@ -106,7 +106,11 @@ bash oculuris/installer.sh
 
 Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. **Restez appuyé** une demi-seconde pour copier directement, sans ouvrir l'encart : la loupe devient une coche pendant deux secondes. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les dispositions et la jurisprudence. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
-**Un clic sur l'icône** de la barre des menus ouvre une barre de recherche : tapez « 1240 cciv » ou « art. 8 CEDH », puis Entrée. Un clic ailleurs, ou Échap, la referme. **Un clic droit** (ou Ctrl et clic) donne les options : mettre en pause, ouvrir les réglages, quitter. Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
+**Un clic sur l'icône** de la barre des menus ouvre une barre de recherche : tapez « 1240 cciv » ou « art. 8 CEDH », puis Entrée. Un clic ailleurs, ou Échap, la referme. **Un clic droit** (ou Ctrl et clic) donne les options : mettre en pause, ouvrir les réglages, quitter.
+
+**Plusieurs encarts à la fois.** Saisissez un encart par le haut pour le déplacer. L'épingle, en haut à droite, le garde au premier plan : le prochain clic sur une loupe ouvre alors un nouvel encart, pour comparer deux articles ou deux versions du même. La croix le ferme ; un nouveau clic sur l'épingle lui rend son comportement habituel.
+
+Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 
 ### Vos propres abréviations
 

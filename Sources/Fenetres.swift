@@ -36,6 +36,42 @@ final class FenetreEncart: Flottante {
     }
 }
 
+extension NSWindow.Level {
+    /// Au-dessus des loupes : sinon, celles du texte recouvert flotteraient sur l'encart.
+    static let encart = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+}
+
+/// Haut de l'encart : on le saisit pour déplacer la fenêtre.
+final class Poignee: NSView {
+    var saisir: (() -> Void)?
+    /// Déplacement de la souris depuis la prise.
+    var glisser: ((CGSize) -> Void)?
+    var lacher: (() -> Void)?
+    private var depart = NSPoint.zero
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    // Position à l'écran, et non dans la fenêtre : celle-ci bouge sous la souris.
+    override func mouseDown(with event: NSEvent) {
+        depart = NSEvent.mouseLocation
+        NSCursor.closedHand.set()
+        saisir?()
+    }
+    override func mouseDragged(with event: NSEvent) {
+        let p = NSEvent.mouseLocation
+        glisser?(CGSize(width: p.x - depart.x, height: p.y - depart.y))
+    }
+    override func mouseUp(with event: NSEvent) {
+        NSCursor.openHand.set()
+        lacher?()
+    }
+}
+
+/// Épingle et croix : un seul clic suffit, même si l'encart n'a pas le clavier.
+final class BoutonEncart: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 /// Réagit au premier clic, même si l'encart n'a pas encore le clavier.
 final class TexteEncart: NSTextView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -404,6 +440,52 @@ func deposer(_ c: Contenu) {
     if let n = d.notion { p.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }
 }
 
+/// L'encart en cours, qui se ferme au premier clic ailleurs, et ceux que l'utilisateur a épinglés.
+@MainActor
+final class Encarts {
+    private let creer: () -> Encart
+    private var courant: Encart?
+    private var epingles: [Encart] = []
+    var completer: ((Reference, String) -> Reference?)?
+    var quandEchappe: (() -> Void)?
+
+    init(bibliotheque: Bibliotheque, codes: [CodeConnu]) { creer = { Encart(bibliotheque: bibliotheque, codes: codes) } }
+
+    var nombreEpingles: Int { epingles.count }
+
+    private func nouveau() -> Encart {
+        let e = creer()
+        e.completer = { [weak self] in self?.completer?($0, $1) }
+        e.quandEchappe = { [weak self] in self?.quandEchappe?() }
+        e.occupes = { [weak self] in self?.epingles.map(\.cadre) ?? [] }
+        e.quandEpingle = { [weak self, weak e] epinglee in
+            guard let self, let e else { return }
+            if epinglee {
+                self.epingles.append(e)
+                if self.courant === e { self.courant = nil }
+            } else {
+                // Désépinglé, il redevient l'encart en cours et remplace celui qui l'était.
+                self.epingles.removeAll { $0 === e }
+                self.courant?.cacher()
+                self.courant = e
+            }
+        }
+        e.quandFermee = { [weak self, weak e] in self?.epingles.removeAll { $0 === e } }
+        return e
+    }
+
+    func montrer(_ lue: Reference, pres cadre: NSRect, verifier: (() async -> Reference)? = nil) {
+        let e = courant ?? nouveau()
+        courant = e
+        e.montrer(lue, pres: cadre, verifier: verifier)
+    }
+
+    /// Les encarts épinglés restent.
+    func cacher() { courant?.cacher() }
+    func fermerEpingles() { for e in epingles { e.cacher() } }
+    func changerTranslucidite() { for e in epingles + [courant].compactMap({ $0 }) { e.changerTranslucidite() } }
+}
+
 /// L'encart qui montre le texte de l'article ou de l'arrêt.
 @MainActor
 final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
@@ -426,6 +508,28 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let ligneSource = NSStackView()
     private var enQuestion = false
     var quandEchappe: (() -> Void)?
+    private let poignee = Poignee()
+    private let epingle = BoutonEncart(title: "", target: nil, action: nil)
+    private let croix = BoutonEncart(title: "", target: nil, action: nil)
+    /// Place laissée à droite du titre pour l'épingle et la croix.
+    private static let reserve: CGFloat = 52
+    private(set) var epinglee = false
+    /// L'utilisateur a choisi la place : l'encart ne revient plus près de la mention.
+    private var deplacee = false
+    var quandEpingle: ((Bool) -> Void)?
+    var quandFermee: (() -> Void)?
+    /// Cadres des encarts épinglés, pour ne pas en couvrir un exactement.
+    var occupes: (() -> [NSRect])?
+    /// Cadre visible, sans la marge ajoutée pendant un déplacement.
+    var cadre: NSRect { fenetre.frame.insetBy(dx: marge, dy: marge) }
+    private let racine = NSView()
+    private let fond = NSView()
+    private var bords: [NSLayoutConstraint] = []
+    /// Place vide autour de l'encart, le temps qu'il grossisse sans être coupé par le bord de sa fenêtre.
+    private var marge: CGFloat = 0
+    /// Coin en haut à gauche au moment de la prise : il reste juste même si le texte arrive et change la hauteur.
+    private var origine = NSPoint.zero
+    private var saisies = 0
     /// Complète la référence avec ce que l'utilisateur a tapé, ou renvoie nil si ce n'est pas compris.
     var completer: ((Reference, String) -> Reference?)?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
@@ -449,7 +553,6 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Priorités basses : elles donnent la taille de départ, mais cèdent quand on étire la fenêtre.
         hauteurTexte = defilement.heightAnchor.constraint(equalToConstant: 60)
         hauteurTexte.priority = NSLayoutConstraint.Priority(250)
-        let fond = NSView()
         verre = Verre.installer(dans: fenetre)
         largeurFenetre = fond.widthAnchor.constraint(equalToConstant: 420)
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
@@ -457,12 +560,27 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         fenetre.styleMask.insert(.resizable)
         fenetre.contentMinSize = NSSize(width: 370, height: 160)
         fenetre.delegate = self
+        fenetre.level = .encart
         fenetre.echappement = { [weak self] in
-            self?.cacher()
-            self?.quandEchappe?()
+            guard let self else { return }
+            let seul = self.epinglee
+            self.cacher()
+            if !seul { self.quandEchappe?() }
         }
 
-        fenetre.contentView = fond
+        fenetre.contentView = racine
+        fond.wantsLayer = true
+        fond.translatesAutoresizingMaskIntoConstraints = false
+        racine.addSubview(fond)
+        bords = [fond.leadingAnchor.constraint(equalTo: racine.leadingAnchor), racine.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
+                 fond.topAnchor.constraint(equalTo: racine.topAnchor), racine.bottomAnchor.constraint(equalTo: fond.bottomAnchor)]
+        NSLayoutConstraint.activate(bords)
+        poignee.saisir = { [weak self] in self?.soulever() }
+        poignee.glisser = { [weak self] d in
+            guard let self else { return }
+            self.fenetre.setFrameTopLeftPoint(NSPoint(x: self.origine.x + d.width, y: self.origine.y + d.height))
+        }
+        poignee.lacher = { [weak self] in self?.reposer() }
         for v in [verre, voile] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
             fond.addSubview(v)
@@ -560,8 +678,32 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
             defilement.widthAnchor.constraint(equalTo: pile.widthAnchor),
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
+            titre.widthAnchor.constraint(lessThanOrEqualTo: pile.widthAnchor, constant: -Self.reserve),
             hauteurTexte, largeurFenetre,
         ])
+        for (b, action) in [(epingle, #selector(basculerEpingle)), (croix, #selector(fermerEpinglee))] {
+            b.isBordered = false
+            b.target = self
+            b.action = action
+        }
+        croix.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Fermer")
+        croix.contentTintColor = .secondaryLabelColor
+        croix.toolTip = "Fermer"
+        for v in [poignee, epingle, croix] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            fond.addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            poignee.leadingAnchor.constraint(equalTo: fond.leadingAnchor), poignee.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
+            poignee.topAnchor.constraint(equalTo: fond.topAnchor), poignee.bottomAnchor.constraint(equalTo: titre.bottomAnchor, constant: 4),
+            epingle.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), epingle.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
+            croix.trailingAnchor.constraint(equalTo: epingle.leadingAnchor, constant: -2), croix.topAnchor.constraint(equalTo: epingle.topAnchor),
+        ])
+        for b in [epingle, croix] {
+            b.widthAnchor.constraint(equalToConstant: 24).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+        montrerEpingle()
     }
 
     /// Dernière taille choisie en étirant l'encart, reprise à chaque ouverture.
@@ -573,28 +715,128 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     func windowDidResize(_ notification: Notification) {
         guard !ajustement else { return }
-        adapterLargeur(fenetre.frame.width)
+        adapterLargeur(cadre.width)
         fenetre.contentView?.layoutSubtreeIfNeeded()
         guard fenetre.inLiveResize else { return }
-        UserDefaults.standard.set(Double(fenetre.frame.width), forKey: "largeurEncart")
+        UserDefaults.standard.set(Double(cadre.width), forKey: "largeurEncart")
         UserDefaults.standard.set(Double(defilement.frame.height), forKey: "hauteurTexteEncart2")
     }
 
     private func adapterLargeur(_ l: CGFloat) {
         largeurFenetre.constant = l
-        for v in [titre, details] { v.preferredMaxLayoutWidth = l - 32 }
+        titre.preferredMaxLayoutWidth = l - 32 - Self.reserve
+        details.preferredMaxLayoutWidth = l - 32
     }
 
     func montrer(_ lue: Reference, pres cadre: NSRect, verifier: (() async -> Reference)? = nil) {
+        retirerMarge()
         ancre = cadre
-        if moniteur == nil {
-            moniteur = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                Task { @MainActor in self?.cacher() }
-            }
-        }
+        deplacee = false
+        surveillerClics()
         charger(lue, verifier: verifier)
         fenetre.orderFrontRegardless()
     }
+
+    // MARK: Déplacement
+
+    private func poser(_ visible: NSRect) { fenetre.setFrame(visible.insetBy(dx: -marge, dy: -marge), display: true) }
+
+    private func reglerMarge(_ m: CGFloat) {
+        guard m != marge else { return }
+        let visible = cadre
+        ajustement = true
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        marge = m
+        for b in bords { b.constant = m }
+        poser(visible)
+        racine.layoutSubtreeIfNeeded()
+        CATransaction.commit()
+        ajustement = false
+    }
+
+    private func retirerMarge() {
+        saisies += 1
+        fond.layer?.removeAllAnimations()
+        reglerMarge(0)
+    }
+
+    /// Agrandissement autour du centre, quel que soit le point d'ancrage choisi par AppKit.
+    private func echelle(_ x: CGFloat, _ y: CGFloat) -> CATransform3D {
+        guard let c = fond.layer else { return CATransform3DIdentity }
+        var t = CATransform3DMakeScale(x, y, 1)
+        t.m41 = (0.5 - c.anchorPoint.x) * c.bounds.width * (1 - x)
+        t.m42 = (0.5 - c.anchorPoint.y) * c.bounds.height * (1 - y)
+        return t
+    }
+
+    private func animer(_ etapes: [(x: CGFloat, y: CGFloat)], instants: [Double], duree: Double, fin: (() -> Void)? = nil) {
+        guard let c = fond.layer else { return }
+        // Repris en plein mouvement, l'encart repart de la taille qu'il a à cet instant.
+        let actuel = c.presentation()?.transform ?? CATransform3DIdentity
+        let a = CAKeyframeAnimation(keyPath: "transform")
+        a.values = ([echelle(actuel.m11, actuel.m22)] + etapes.map { echelle($0.x, $0.y) }).map { NSValue(caTransform3D: $0) }
+        a.keyTimes = ([0] + instants).map { NSNumber(value: $0) }
+        a.timingFunctions = etapes.map { _ in CAMediaTimingFunction(name: .easeInEaseOut) }
+        a.duration = duree
+        a.fillMode = .forwards
+        a.isRemovedOnCompletion = false
+        saisies += 1
+        let ce = saisies
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated { [weak self] in if self?.saisies == ce { fin?() } } }
+        c.add(a, forKey: "relief")
+        CATransaction.commit()
+    }
+
+    private var sobre: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+    /// Attrapé, l'encart grossit un peu, comme s'il se rapprochait.
+    private func soulever() {
+        if !sobre {
+            reglerMarge((max(cadre.width, cadre.height) * 0.02).rounded(.up) + 4)
+            animer([(1.03, 1.03)], instants: [1], duree: 0.14)
+        }
+        origine = NSPoint(x: fenetre.frame.minX, y: fenetre.frame.maxY)
+    }
+
+    /// Lâché, il s'écrase en s'étalant, rebondit à peine, puis reprend sa forme.
+    private func reposer() {
+        guard marge > 0 else { return }
+        animer([(1.016, 0.968), (0.993, 1.01), (1, 1)], instants: [0.4, 0.72, 1], duree: 0.36) { [weak self] in self?.retirerMarge() }
+    }
+
+    /// Un clic ailleurs ferme l'encart, sauf s'il est épinglé.
+    private func surveillerClics() {
+        guard moniteur == nil, !epinglee else { return }
+        moniteur = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in if self?.epinglee == false { self?.cacher() } }
+        }
+    }
+
+    private func arreterClics() {
+        if let m = moniteur { NSEvent.removeMonitor(m) }
+        moniteur = nil
+    }
+
+    private func montrerEpingle() {
+        epingle.image = NSImage(systemSymbolName: epinglee ? "pin.fill" : "pin", accessibilityDescription: epinglee ? "Désépingler" : "Épingler")
+        epingle.contentTintColor = epinglee ? .controlAccentColor : .secondaryLabelColor
+        epingle.toolTip = epinglee ? "Désépingler : l'encart se fermera au prochain clic ailleurs" : "Garder cet encart au premier plan"
+        croix.isHidden = !epinglee
+    }
+
+    @objc private func basculerEpingle() {
+        epinglee.toggle()
+        epinglee ? arreterClics() : surveillerClics()
+        montrerEpingle()
+        quandEpingle?(epinglee)
+    }
+
+    @objc private func fermerEpinglee() { cacher() }
+
+    /// Déplacé à la main, ou par l'application quand `ajustement` est vrai.
+    func windowDidMove(_ notification: Notification) { if !ajustement { deplacee = true } }
 
     private func charger(_ lue: Reference, verifier: (() async -> Reference)? = nil) {
         demande += 1
@@ -733,6 +975,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         titre.attributedStringValue = t
         titre.toolTip = date?.1 == true ? (c.horsVigueur == true ? "Version consultée pour mémoire : les flèches ramènent à la version en vigueur."
             : "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance.") : nil
+        // La poignée couvre le titre : c'est elle que la souris survole.
+        poignee.toolTip = titre.toolTip
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
         if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
@@ -749,9 +993,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
         ajustement = true
         defer { ajustement = false }
-        let ecran = (NSScreen.screens.first { $0.frame.intersects(ancre) } ?? NSScreen.main)?.visibleFrame ?? .zero
+        // Un encart déplacé ou épinglé vit sa vie : son écran et sa largeur sont les siens.
+        let fixe = deplacee || epinglee
+        let ecran = ((fixe ? fenetre.screen : nil) ?? NSScreen.screens.first { $0.frame.intersects(ancre) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let choix = tailleChoisie
-        let largeur = min(choix.largeur, ecran.width - 16)
+        let largeur = fixe ? cadre.width : min(choix.largeur, ecran.width - 16)
         adapterLargeur(largeur)
         texte.setFrameSize(NSSize(width: largeur - 32, height: texte.frame.height))
         if let gestion = texte.layoutManager, let conteneur = texte.textContainer {
@@ -769,7 +1015,20 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }
         x = max(ecran.minX + 8, min(x, ecran.maxX - taille.width - 8))
         y = max(ecran.minY + 8, min(y, ecran.maxY - taille.height - 8))
-        fenetre.setFrame(NSRect(x: x, y: y, width: taille.width, height: taille.height), display: true)
+        if fixe {
+            // Le coin en haut à gauche ne bouge plus, même si le texte change de longueur.
+            (x, y) = (cadre.minX, max(ecran.minY + 8, cadre.maxY - taille.height))
+        } else {
+            // Décalé d'un cran s'il tombe pile sur un encart épinglé.
+            let pris = occupes?() ?? []
+            var essais = 0
+            while essais < 12, pris.contains(where: { abs($0.minX - x) < 12 && abs($0.maxY - (y + taille.height)) < 12 }) {
+                essais += 1
+                x = x + 26 <= ecran.maxX - taille.width - 8 ? x + 26 : ecran.minX + 8
+                y = y - 26 >= ecran.minY + 8 ? y - 26 : ecran.maxY - taille.height - 8
+            }
+        }
+        poser(NSRect(x: x, y: y, width: taille.width, height: taille.height))
         texte.scrollToBeginningOfDocument(nil)
     }
 
@@ -782,12 +1041,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc func cacher() {
         demande += 1
         fenetre.orderOut(nil)
-        if let m = moniteur { NSEvent.removeMonitor(m) }
-        moniteur = nil
+        retirerMarge()
+        arreterClics()
+        guard epinglee else { return }
+        epinglee = false
+        montrerEpingle()
+        quandFermee?()
     }
 
     @objc private func ouvrirLien() {
         if let l = lien { NSWorkspace.shared.open(l) }
+        guard !epinglee else { return }
         cacher()
         quandEchappe?()
     }

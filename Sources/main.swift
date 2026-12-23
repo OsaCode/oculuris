@@ -15,7 +15,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let nouveaute = NSMenuItem(title: "", action: #selector(Application.installerNouveaute), keyEquivalent: "")
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
-    private var encart: Encart!
+    private var encart: Encarts!
+    private let fermerEncarts = NSMenuItem(title: "", action: #selector(Application.fermerEpingles), keyEquivalent: "")
     private var recherche: Recherche!
     private let options = NSMenu()
     private var reactivite: Reactivite!
@@ -46,7 +47,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
         gardien.surveiller()
         miseAJour.surveiller()
-        encart = Encart(bibliotheque: bibliotheque, codes: d.codes)
+        encart = Encarts(bibliotheque: bibliotheque, codes: d.codes)
         encart.completer = { d.completer($0, source: $1) }
         encart.quandEchappe = { [weak self] in self?.recherche.fermer() }
         recherche = Recherche()
@@ -146,9 +147,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         etat.isEnabled = false
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
         let redemarrer = NSMenuItem(title: "Redémarrer Oculuris", action: #selector(redemarrerApplication), keyEquivalent: "")
-        for i in [nouveaute, pause, autoriser, ouvrirReglages, redemarrer] { i.target = self }
+        for i in [nouveaute, pause, autoriser, fermerEncarts, ouvrirReglages, redemarrer] { i.target = self }
         let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in [etat, autoriser, pause, nouveaute, .separator(), ouvrirReglages, .separator(), redemarrer, quitter] { options.addItem(i) }
+        for i in [etat, autoriser, pause, fermerEncarts, nouveaute, .separator(), ouvrirReglages, .separator(), redemarrer, quitter] { options.addItem(i) }
 
         // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
         let principal = NSMenu()
@@ -177,6 +178,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let permis = CGPreflightScreenCaptureAccess()
         if permis && !guetteur.actif && !enPause { actualiser() }
         autoriser.isHidden = permis
+        fermerEncarts.isHidden = encart.nombreEpingles == 0
+        fermerEncarts.title = encart.nombreEpingles == 1 ? "Fermer l'encart épinglé" : "Fermer les \(encart.nombreEpingles) encarts épinglés"
         nouveaute.isHidden = miseAJour.disponible == nil
         nouveaute.isEnabled = !miseAJour.occupe
         nouveaute.title = miseAJour.occupe ? "Mise à jour en cours…" : "Mettre à jour vers la version \(miseAJour.disponible?.version ?? "")…"
@@ -200,6 +203,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func installerNouveaute() { miseAJour.proposer() }
     @objc private func redemarrerApplication() { redemarrer() }
+
+    @objc private func fermerEpingles() { encart.fermerEpingles() }
 
     @objc private func montrerReglages() { reglages.montrer() }
 
