@@ -166,42 +166,65 @@ enum Verre {
     static let rayon: CGFloat = 14
     /// 0 : opaque. 1 : le plus translucide.
     static var translucidite: CGFloat {
-        get { CGFloat(min(1, max(0, UserDefaults.standard.object(forKey: "translucidite") as? Double ?? 0.55))) }
-        set { UserDefaults.standard.set(Double(newValue), forKey: "translucidite") }
+        get { CGFloat(min(1, max(0, UserDefaults.standard.object(forKey: "translucidite2") as? Double ?? 0.5))) }
+        set { UserDefaults.standard.set(Double(newValue), forKey: "translucidite2") }
     }
 
+    /// Toujours la variante claire : la normale est presque opaque sur une page blanche.
+    /// C'est le voile, continu, qui règle la lisibilité ; changer de variante ferait un saut.
     @MainActor
-    static func creer() -> NSView {
+    static func installer(dans fenetre: NSWindow) -> NSView {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let v = NSGlassEffectView()
             v.cornerRadius = rayon
+            v.style = .clear
+            // L'ombre du système suit le rectangle de la fenêtre et laisse des triangles gris dans les coins.
+            fenetre.hasShadow = false
+            garderClair(fenetre)
             return v
         }
         #endif
         let v = NSVisualEffectView()
         v.material = .popover
         v.state = .active
-        v.wantsLayer = true
-        v.layer?.cornerRadius = rayon
-        v.layer?.masksToBounds = true
+        // Un masque, et non un arrondi de calque : l'ombre épouse alors les coins.
+        let cote = rayon * 2 + 1
+        let masque = NSImage(size: NSSize(width: cote, height: cote), flipped: false) { cadre in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: cadre, xRadius: rayon, yRadius: rayon).fill()
+            return true
+        }
+        masque.capInsets = NSEdgeInsets(top: rayon, left: rayon, bottom: rayon, right: rayon)
+        masque.resizingMode = .stretch
+        v.maskImage = masque
+        fenetre.hasShadow = true
         return v
     }
 
-    /// Au-delà des trois quarts, la variante la plus claire du verre laisse presque tout voir.
+    /// macOS dépolit le verre clair des fenêtres inactives, or l'encart l'est toujours au-dessus d'une autre application.
+    /// Méthode non documentée : si elle disparaît, l'encart sera simplement moins translucide.
     @MainActor
-    static func regler(_ vue: NSView) {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let v = vue as? NSGlassEffectView { v.style = translucidite > 0.75 ? .clear : .regular }
+    private static func garderClair(_ fenetre: NSWindow) {
+        #if canImport(ObjectiveC)
+        let s = NSSelectorFromString("_setForceMainAppearance:")
+        guard fenetre.responds(to: s), let methode = fenetre.method(for: s) else { return }
+        typealias Appel = @convention(c) (AnyObject, Selector, Bool) -> Void
+        unsafeBitCast(methode, to: Appel.self)(fenetre, s, true)
         #endif
     }
 }
 
-/// Voile posé entre le verre et le texte : plus il est dense, moins l'encart est translucide.
+/// Voile posé entre le verre et le texte : il estompe ce qu'on voit au travers, et trace le bord de l'encart.
 final class VueVoile: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.windowBackgroundColor.withAlphaComponent(1 - Verre.translucidite).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: Verre.rayon, yRadius: Verre.rayon).fill()
+        // Même au maximum, un reste de voile garde le texte lisible.
+        NSColor.windowBackgroundColor.withAlphaComponent(1 - 0.88 * Verre.translucidite).setFill()
+        let forme = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Verre.rayon, yRadius: Verre.rayon)
+        forme.fill()
+        NSColor.separatorColor.setStroke()
+        forme.lineWidth = 1
+        forme.stroke()
     }
 }
 
@@ -284,11 +307,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         hauteurTexte = defilement.heightAnchor.constraint(equalToConstant: 60)
         hauteurTexte.priority = NSLayoutConstraint.Priority(250)
         let fond = NSView()
-        verre = Verre.creer()
+        verre = Verre.installer(dans: fenetre)
         largeurFenetre = fond.widthAnchor.constraint(equalToConstant: 420)
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
         super.init()
-        fenetre.hasShadow = true
         fenetre.styleMask.insert(.resizable)
         fenetre.contentMinSize = NSSize(width: 370, height: 160)
         fenetre.delegate = self
@@ -303,9 +325,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 v.topAnchor.constraint(equalTo: fond.topAnchor), v.bottomAnchor.constraint(equalTo: fond.bottomAnchor),
             ])
         }
-        Verre.regler(verre)
 
         titre.font = .boldSystemFont(ofSize: 15)
+        // Sélectionnable, un titre perd ses deux tailles de texte dès que l'encart reçoit le clavier.
+        titre.isSelectable = false
+        details.isSelectable = false
+        fenetre.initialFirstResponder = texte
         details.font = .systemFont(ofSize: 11)
         details.textColor = .secondaryLabelColor
         periode.font = .systemFont(ofSize: 11)
@@ -558,7 +583,6 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Applique tout de suite un changement de translucidité à l'encart ouvert.
     func changerTranslucidite() {
-        Verre.regler(verre)
         voile.needsDisplay = true
     }
 
