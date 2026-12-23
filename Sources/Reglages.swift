@@ -65,7 +65,6 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
     private let casesSources: [(partie: PartieLocale, case: NSButton)] = [
         (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.const58, "Const. 1958", "Constitution du 4 octobre 1958, dans sa version en vigueur. La source « Lois » y ajoute les versions antérieures"),
-        (.const46, "Const. 1946", "Constitution du 27 octobre 1946, dans son texte d'origine. Son Préambule est livré avec Oculuris"),
         (.traites, "ConvEDH, traités", "Convention européenne des droits de l'homme et ses protocoles, traités de l'Union européenne et Charte des droits fondamentaux"),
         (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
@@ -236,13 +235,16 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             abreviations.vue, gestion,
             note("L'abréviation d'un texte est reconnue à côté d'un article (« art. 55 C° »), celle d'un arrêt après le mot « arrêt », « affaire » ou « jurisprudence ». Elle passe avant celles d'Oculuris."),
         ]
-        // La Déclaration de 1789 est livrée avec Oculuris : la case, toujours cochée, montre qu'elle est là.
-        let ddhc = NSButton(checkboxWithTitle: "DDHC", target: nil, action: nil)
-        ddhc.state = .on
-        ddhc.isEnabled = false
-        ddhc.toolTip = "Déclaration des droits de l'homme et du citoyen de 1789, livrée avec Oculuris : rien à télécharger"
-        let sourcesConstitutionnelles = source("Sources constitutionnelles", [.const58, .const46])
-        sourcesConstitutionnelles.insertArrangedSubview(ddhc, at: 2)
+        // Livrés avec Oculuris : ces cases, toujours cochées, montrent qu'ils sont là.
+        let livres = [("DDHC", "Déclaration des droits de l'homme et du citoyen de 1789"), ("Préambule 1946", "Préambule de la Constitution du 27 octobre 1946")].map { titre, nom in
+            let b = NSButton(checkboxWithTitle: titre, target: nil, action: nil)
+            b.state = .on
+            b.isEnabled = false
+            b.toolTip = nom + ", livré avec Oculuris : rien à télécharger"
+            return b
+        }
+        let sourcesConstitutionnelles = source("Sources constitutionnelles", [.const58])
+        for b in livres { sourcesConstitutionnelles.addArrangedSubview(b) }
         textes = [
             intitule("Sources locales"),
             note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),

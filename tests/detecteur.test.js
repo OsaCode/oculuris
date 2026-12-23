@@ -64,7 +64,7 @@ const cas = [
   // lois, ordonnances et décrets
   ["Modifié par LOI n°2026-103 du 19 février 2026 - art. 188", "loi:2026-103 188"], ["article 37 de la loi n° 91-647 du 10 juillet 1991", "loi:91-647 37"], ["L. n° 89-462 du 6 juill. 1989, art. 15", "loi:89-462 15"],
   ["loi du 10 juillet 1965, art. 42", "loi:65-557 42"], ["art. 1er de la loi de 1901", "loi:1er juillet 1901 1"], ["art. 2 (loi n° 85-677)", "loi:85-677 2"], ["art. 9 ord. n° 2016-131", "ordonnance:2016-131 9"], ["art. 12 du décret du 17 mars 1967", "decret:67-223 12"],
-  ["La loi du 5 juillet 1985, article 1240 du code civil", "civ 1240"], ["art. 3 de la loi précitée", ""], ["art. 4 de la loi sur la presse", ""], ["article 49 de la Constitution de 1946", "traite:const46 49"], ["art. 5 de la constitution de partie civile", ""],
+  ["La loi du 5 juillet 1985, article 1240 du code civil", "civ 1240"], ["art. 3 de la loi précitée", ""], ["art. 4 de la loi sur la presse", ""], ["article 49 de la Constitution de 1946", ""], ["art. 5 de la constitution de partie civile", ""],
   ["arrêt du Conseil d'État du 3 mai 2018", "CE 3 mai 2018"], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", "CE 3 mai 2018"], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
   // ne doit rien trouver
   ["la société commerciale du 3 mai 2018", ""], ["la réunion sociale, 3 mai 2018", ""], ["la responsabilité civile, 3 mai 2018", ""],

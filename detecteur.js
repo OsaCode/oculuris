@@ -116,7 +116,6 @@
     ["t\\.?\\s?u\\.?\\s?e|traite\\s+sur\\s+l'\\s*union\\s+europeenne|traite\\s+(?:sur\\s+l'\\s*)?ue", "tue", "TUE"],
     ["cdfue|charte\\s+(?:des\\s+droits\\s+fondamentaux(?:\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue))?|(?:de\\s+l'\\s*)?ue)|charte(?!\\s+(?:de|du|des|d'|social|constit))", "charte", "Charte des droits fondamentaux de l'Union européenne"],
     ["ddhc|declaration\\s+(?:(?:francaise\\s+)?des\\s+droits(?:\\s+de\\s+l'\\s*homme(?:\\s+et\\s+du\\s+citoyen)?)?(?:\\s*,?\\s*(?:du\\s+26\\s+aout\\s+|de\\s+)?1789)?|de\\s+1789)(?!\\s+(?:universel|de\\s+l'\\s*enfant))", "ddhc", "Déclaration des droits de l'homme et du citoyen de 1789"],
-    ["constitution\\s+(?:du\\s+27\\s+octobre\\s+|de\\s+)1946|const\\.?\\s*(?:de\\s+)?1946", "const46", "Constitution du 27 octobre 1946"],
   ];
   // Actes de l'Union gardés d'office sur le Mac : numéro CELEX, nom courant, façons de l'écrire. Les autres se reconnaissent à leur numéro.
   const ACTES = [

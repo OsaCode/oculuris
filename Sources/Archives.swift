@@ -3,15 +3,15 @@ import SQLite3
 
 /// Ce que l'on peut garder sur le Mac, dans l'ordre de la hiérarchie des normes.
 enum PartieLocale: String, CaseIterable {
-    case constit, const58, const46, traites, ue, codes, lois, ce, caa, cass, inca
+    case constit, const58, traites, ue, codes, lois, ce, caa, cass, inca
 
     var nom: String {
-        ["constit": "Conseil constitutionnel", "const58": "Constitution de 1958", "const46": "Constitution de 1946", "traites": "traités européens", "ue": "règlements et directives de l'Union européenne", "codes": "codes", "lois": "lois", "ce": "Conseil d'État et Tribunal des conflits", "caa": "cours administratives d'appel",
+        ["constit": "Conseil constitutionnel", "const58": "Constitution de 1958", "traites": "traités européens", "ue": "règlements et directives de l'Union européenne", "codes": "codes", "lois": "lois", "ce": "Conseil d'État et Tribunal des conflits", "caa": "cours administratives d'appel",
          "cass": "arrêts publiés de la Cour de cassation", "inca": "arrêts inédits de la Cour de cassation"][rawValue]!
     }
     /// Case cochée dans les réglages. Elle ne prend effet qu'au clic sur le bouton de téléchargement.
     var choisie: Bool {
-        get { UserDefaults.standard.object(forKey: "source." + rawValue) as? Bool ?? [.constit, .const58, .const46, .traites, .ue, .codes, .lois, .cass].contains(self) }
+        get { UserDefaults.standard.object(forKey: "source." + rawValue) as? Bool ?? [.constit, .const58, .traites, .ue, .codes, .lois, .cass].contains(self) }
         nonmutating set { UserDefaults.standard.set(newValue, forKey: "source." + rawValue) }
     }
     static var choisies: Set<PartieLocale> { Set(allCases.filter(\.choisie)) }

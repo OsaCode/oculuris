@@ -134,7 +134,7 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». La Constitution, elle, a sa propre source, très légère. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
 
-Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et du Conseil constitutionnel.
+Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et, pour la Constitution, du Conseil constitutionnel.
 
 Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac est téléchargé au premier clic, puis gardé. La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
 
@@ -142,12 +142,12 @@ Un article cité sans code ni loi est ignoré. Dans les réglages, on peut chois
 
 ## Sources locales (recommandées)
 
-Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Les textes français viennent des bases publiées par la DILA, l'administration qui édite Légifrance ; les textes européens, de l'Office des publications de l'Union européenne et de la Cour européenne des droits de l'homme.
+Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Les textes français viennent des bases publiées par la DILA, l'administration qui édite Légifrance ; les textes de l'Union, de son Office des publications ; la Convention européenne des droits de l'homme, de Fedlex, le recueil officiel suisse, complété par le site de la Cour pour les Protocoles n° 1, 4, 12 et 16.
 
 | Source | Contenu | Téléchargement | Place sur le Mac |
 |---|---|---|---|
 | Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
-| Sources constitutionnelles | Constitutions de 1958 (en vigueur) et de 1946 ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
+| Sources constitutionnelles | Constitution de 1958, en vigueur ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
 | Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux | 3 Mo (estimation) | 2 Mo (estimation) |
 | Règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
 | Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
@@ -181,7 +181,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 ## Limites connues
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
-- Les traités de l'Union sont donnés dans leur version consolidée de 2016. Pour les règlements et directives, les annexes et les considérants ne sont pas affichés, et une version consolidée n'a pas de valeur officielle : seul le Journal officiel fait foi. La Constitution de 1946 est donnée dans son texte d'origine, sans la révision de 1954.
+- Les traités de l'Union sont donnés dans leur version consolidée de 2016. Pour les règlements et directives, les annexes et les considérants ne sont pas affichés, et une version consolidée n'a pas de valeur officielle : seul le Journal officiel fait foi.
 - Les arrêts de la CJUE et de la CEDH, les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge.
 - Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
 - Les versions antérieures des articles demandent la source locale ou un accès PISTE.

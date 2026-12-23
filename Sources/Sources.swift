@@ -246,11 +246,7 @@ actor Bibliotheque {
         if numero != lu, morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
         if ["tue", "tfue", "charte"].contains(t.id) { c.details.append("Version consolidée publiée au Journal officiel de l'UE le 7 juin 2016") }
         if t.id == "const58" { c.details.append("Texte en vigueur, publié par le Conseil constitutionnel") }
-        if t.id == "const46" {
-            c.details.append("Texte de 1946, qui n'est plus en vigueur : seul son Préambule a encore valeur constitutionnelle")
-            if ["7", "9", "11", "12", "14", "20", "22", "45", "49", "50", "52"].contains(numero) { c.details.append("Article modifié par la loi constitutionnelle du 7 décembre 1954, non reprise ici") }
-        }
-        if date != nil, t.id != "const46" { c.applicableAu = date }
+        if date != nil { c.applicableAu = date }
         c.citation = Citation(texte: a.texte, lien: lien?.absoluteString, numero: numero, code: r.code, nomCode: t.nom)
         return c
     }

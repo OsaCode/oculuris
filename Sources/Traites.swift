@@ -30,7 +30,6 @@ struct Traite {
         Traite(id: "tue", nom: "TUE", sigle: "TUE", dernier: 55),
         Traite(id: "tfue", nom: "TFUE", sigle: "TFUE", dernier: 358),
         Traite(id: "charte", nom: "Charte des droits fondamentaux de l'Union européenne", sigle: "Charte UE", dernier: 54),
-        Traite(id: "const46", nom: "Constitution du 27 octobre 1946", sigle: "Const. 1946", dernier: 106),
         Traite(id: "ddhc", nom: "Déclaration des droits de l'homme et du citoyen de 1789", sigle: "DDHC", dernier: 17),
         Traite(id: "preambule46", nom: "Préambule de la Constitution du 27 octobre 1946", sigle: "Préambule 1946", dernier: 18),
     ]
@@ -51,7 +50,6 @@ struct Traite {
         case "tue": return (URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:12016M\(n)"), "Ouvrir sur EUR-Lex")
         case "charte": return (URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:12016P\(n)"), "Ouvrir sur EUR-Lex")
         case "const58": return (URL(string: BaseTraites.adresse1958), "Ouvrir au Conseil constitutionnel")
-        case "const46": return (URL(string: BaseTraites.adresse1946), "Ouvrir au Conseil constitutionnel")
         case "ddhc": return (URL(string: "https://www.senat.fr/reglement/reglement\((Int(num) ?? 1) < 7 ? 125 : 126).html"), "Ouvrir au Sénat")
         case "preambule46": return (URL(string: "https://www.senat.fr/reglement/reglement127.html"), "Ouvrir au Sénat")
         default: return (URL(string: BaseTraites.adresseEDH), "Ouvrir le texte de la Cour")
@@ -64,16 +62,14 @@ struct BaseTraites: SourceOfficielle {
     private static let racine = Reserve.habituelle.dossier.deletingLastPathComponent()
     static let habituelle = BaseTraites(dossier: racine.appendingPathComponent("Traités", isDirectory: true),
                                         source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:", groupes: ["tue", "tfue", "charte", "convedh"], partie: .traites)
-    /// Textes français, rangés à part des traités européens.
+    /// Texte français, rangé à part des traités européens.
     static let constitution1958 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1958", isDirectory: true), source: adresse1958, groupes: ["const58"], partie: .const58)
-    static let constitution1946 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1946", isDirectory: true), source: adresse1946, groupes: ["const46"], partie: .const46)
-    static func pour(_ id: String) -> BaseTraites { ["const46": constitution1946, "const58": constitution1958][id] ?? habituelle }
+    static func pour(_ id: String) -> BaseTraites { id == "const58" ? constitution1958 : habituelle }
     private static func contenu(_ groupe: String) -> [String] { groupe == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [groupe] }
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
     /// Texte du Bureau des traités, sans les protocoles additionnels.
     static let adresseSecours = "https://rm.coe.int/1680a2353e"
     static let adresse1958 = "https://www.conseil-constitutionnel.fr/le-bloc-de-constitutionnalite/texte-integral-de-la-constitution-du-4-octobre-1958-en-vigueur"
-    static let adresse1946 = "https://www.conseil-constitutionnel.fr/les-constitutions-dans-l-histoire/constitution-de-1946-ive-republique"
     /// Oculuris se présente sous son nom : ces sites sont ouverts à la réutilisation.
     static let agent = "Oculuris (https://github.com/OsaCode/oculuris)"
     let dossier: URL
@@ -149,22 +145,26 @@ struct BaseTraites: SourceOfficielle {
         guard let t = Traite.trouver("traite:" + id) else { return [] }
         switch id {
         case "convedh":
-            let livret = lire(Self.adresseEDH).map(Self.lecturesPDF) ?? []
-            var lu = Self.decouperEDH(livret: livret), secours: [String] = []
-            if !lu.textes.contains(where: { $0.0 == "convedh" }) {
-                secours = lire(Self.adresseSecours).map(Self.lecturesPDF) ?? []
-                for x in secours where !lu.textes.contains(where: { $0.0 == "convedh" }) { lu = Self.decouperEDH(livret: livret, convention: x) }
+            // La base suisse d'abord : du XML, article par article. Les PDF de la Cour pour ce qui manque.
+            var acquis = Fedlex.lire { args in try? executer("/usr/bin/curl", ["-sSL", "--fail", "--retry", "2", "--max-time", "90", "-A", Self.agent] + args) }
+            let attendus = Self.contenu(id)
+            var manque: String?
+            if acquis.count < attendus.count {
+                let livret = lire(Self.adresseEDH).map(Self.lecturesPDF) ?? []
+                var lu = Self.decouperEDH(livret: livret), secours: [String] = []
+                if acquis["convedh"] == nil, !lu.textes.contains(where: { $0.0 == "convedh" }) {
+                    secours = lire(Self.adresseSecours).map(Self.lecturesPDF) ?? []
+                    for x in secours where !lu.textes.contains(where: { $0.0 == "convedh" }) { lu = Self.decouperEDH(livret: livret, convention: x) }
+                }
+                for (a, l) in lu.textes where acquis[a] == nil { acquis[a] = l }
+                if acquis.isEmpty, livret.isEmpty, secours.isEmpty { throw Erreur("la Convention européenne des droits de l'homme n'a pas pu être téléchargée") }
+                manque = lu.manque
+                // En cas d'échec, ce qui a été lu est gardé à côté de la base, pour comprendre pourquoi.
+                let trace = dossier.appendingPathComponent("convention-lue.txt")
+                if acquis.count == attendus.count { try? FileManager.default.removeItem(at: trace) } else { try? (livret + secours).joined(separator: "\n\n########## LECTURE SUIVANTE ##########\n\n").write(to: trace, atomically: true, encoding: .utf8) }
             }
-            guard !livret.isEmpty || !secours.isEmpty else { throw Erreur("la Convention européenne des droits de l'homme n'a pas pu être téléchargée") }
-            // En cas d'échec, ce qui a été lu est gardé à côté de la base, pour comprendre pourquoi.
-            let trace = dossier.appendingPathComponent("convention-lue.txt")
-            if lu.manque == nil { try? FileManager.default.removeItem(at: trace) } else { try? (livret + secours).joined(separator: "\n\n########## LECTURE SUIVANTE ##########\n\n").write(to: trace, atomically: true, encoding: .utf8) }
-            if lu.textes.isEmpty { throw Erreur("textes non découpés : \(lu.manque ?? "")") }
-            return lu.textes
-        case "const46":
-            guard let d = lire(Self.adresse1946) else { throw Erreur("la Constitution de 1946 n'a pas pu être téléchargée") }
-            guard let l = Self.decouper(Self.lignes(html: d), t) else { throw Erreur("la Constitution de 1946 n'a pas pu être découpée en articles") }
-            return [(id, l)]
+            if acquis.isEmpty { throw Erreur("textes non découpés : \(manque ?? "")") }
+            return attendus.compactMap { a in acquis[a].map { (a, $0) } }
         default:
             let celex = ["tue": "12016M", "tfue": "12016E", "charte": "12016P"][id]!
             // L'Office des publications d'abord, prévu pour les programmes ; la page d'EUR-Lex s'il ne répond pas.
@@ -205,7 +205,7 @@ struct BaseTraites: SourceOfficielle {
     /// Coupe le document à chaque article premier : une page contient parfois un sommaire, des protocoles et des annexes numérotés aussi à partir de 1.
     private static func suites(_ lignes: [String], dernier: Int) -> [[Int: [String]]] {
         // Un intitulé (« TITRE II ») ou une fin de texte suspend la lecture jusqu'au prochain article.
-        let coupure = "^(?:(?:PREMIÈRE|DEUXIÈME|TROISIÈME|QUATRIÈME|CINQUIÈME|SIXIÈME|SEPTIÈME) PARTIE|(?:TITRE|Titre) [IVXL]+\\b|(?:CHAPITRE|Chapitre|SECTION|Section|SOUS-SECTION|Sous-section) [\\dIVX]+\\b|PROTOCOLES?\\b|ANNEXES?\\b|DÉCLARATIONS?\\b|Protocole (?:additionnel|n[o°])|Loi constitutionnelle du |Inscription aux lettres d|En foi de quoi|EN FOI DE QUOI|Fait à )"
+        let coupure = "^(?:(?:PREMIÈRE|DEUXIÈME|TROISIÈME|QUATRIÈME|CINQUIÈME|SIXIÈME|SEPTIÈME) PARTIE|(?:TITRE|Titre) [IVXL]+\\b|(?:CHAPITRE|Chapitre|SECTION|Section|SOUS-SECTION|Sous-section) [\\dIVX]+\\b|PROTOCOLES?\\b|ANNEXES?\\b|DÉCLARATIONS?\\b|Protocole (?:additionnel|n[o°])|En foi de quoi|EN FOI DE QUOI|Fait à )"
         var r: [[Int: [String]]] = [], actuel: Int?
         for l in lignes {
             var numero: Int?, reste = ""
