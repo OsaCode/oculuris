@@ -19,7 +19,7 @@ struct Reserve {
         set { UserDefaults.standard.set(newValue, forKey: "joursReserve") }
     }
     static let habituelle = Reserve(dossier: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Loupe juridique/Références", isDirectory: true))
+        .appendingPathComponent("Oculuris/Références", isDirectory: true))
 
     let dossier: URL
 
@@ -30,7 +30,7 @@ struct Reserve {
     /// Seuls les fichiers créés par l'application sont comptés et supprimés.
     private var fichiers: [URL] {
         let tous = (try? FileManager.default.contentsOfDirectory(at: dossier, includingPropertiesForKeys: [.fileSizeKey])) ?? []
-        return tous.filter { $0.lastPathComponent.hasSuffix(").loupe.json") }
+        return tous.filter { $0.lastPathComponent.hasSuffix(").oculuris.json") }
     }
 
     private func fichier(_ r: Reference) -> URL {
@@ -38,7 +38,7 @@ struct Reserve {
         var h: UInt32 = 2_166_136_261
         for o in r.cle.utf8 { h = (h ^ UInt32(o)) &* 16_777_619 }
         let nom = String(r.titre.map { "/:\\\n".contains($0) ? "-" : $0 }.prefix(90))
-        return dossier.appendingPathComponent("\(nom) (\(String(h, radix: 16))).loupe.json")
+        return dossier.appendingPathComponent("\(nom) (\(String(h, radix: 16))).oculuris.json")
     }
 
     private func lire(_ u: URL) -> Fiche? {
@@ -75,5 +75,29 @@ struct Reserve {
     func bilan() -> (nombre: Int, octets: Int) {
         let l = fichiers
         return (l.count, l.reduce(0) { $0 + ((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) })
+    }
+}
+
+/// L'application s'appelait « Loupe juridique » : reprend une fois ses réglages et ses références gardées.
+func reprendreAncienneVersion() {
+    let d = UserDefaults.standard
+    guard !d.bool(forKey: "ancienneVersionReprise") else { return }
+    d.set(true, forKey: "ancienneVersionReprise")
+    let anciens = d.persistentDomain(forName: "fr.loupejuridique.app") ?? [:]
+    for cle in ["codeParDefaut", "joursReserve", "enPause", "largeurEncart", "hauteurTexteEncart2"] where d.object(forKey: cle) == nil {
+        if let v = anciens[cle] { d.set(v, forKey: cle) }
+    }
+    let nouveau = Reserve.habituelle.dossier
+    let racine = nouveau.deletingLastPathComponent().deletingLastPathComponent()
+    deplacerReferences(de: racine.appendingPathComponent("Loupe juridique/Références", isDirectory: true), vers: nouveau)
+}
+
+func deplacerReferences(de ancien: URL, vers nouveau: URL) {
+    let f = FileManager.default
+    guard let fichiers = try? f.contentsOfDirectory(at: ancien, includingPropertiesForKeys: nil), !fichiers.isEmpty,
+          (try? f.createDirectory(at: nouveau, withIntermediateDirectories: true)) != nil else { return }
+    for u in fichiers where u.lastPathComponent.hasSuffix(").loupe.json") {
+        let nom = String(u.lastPathComponent.dropLast(".loupe.json".count)) + ".oculuris.json"
+        try? f.moveItem(at: u, to: nouveau.appendingPathComponent(nom))
     }
 }

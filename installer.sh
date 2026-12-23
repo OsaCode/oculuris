@@ -1,7 +1,7 @@
 #!/bin/bash
-# Compile Loupe juridique sur ce Mac et l'installe dans Applications.
+# Compile Oculuris sur ce Mac et l'installe dans Applications.
 cd "$(dirname "$0")" || exit 1
-ID=fr.loupejuridique.app
+ID=fr.oculuris.app
 if [ "$(sw_vers -productVersion | cut -d. -f1)" -lt 14 ]; then
   echo "Il faut macOS 14 ou plus récent (ici : $(sw_vers -productVersion))."; exit 1
 fi
@@ -13,10 +13,10 @@ if ! xcode-select -p >/dev/null 2>&1; then
 fi
 echo "Compilation (une minute environ)…"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
-APP="$TMP/Loupe juridique.app"
+APP="$TMP/Oculuris.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 { sw_vers; xcrun swiftc --version; } > journal.txt 2>&1
-if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/LoupeJuridique" >> journal.txt 2>&1; then
+if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sources/*.swift -o "$APP/Contents/MacOS/Oculuris" >> journal.txt 2>&1; then
   echo "La compilation a échoué. Le détail est dans journal.txt, à côté de ce script."; exit 1
 fi
 cp Info.plist "$APP/Contents/"
@@ -26,9 +26,14 @@ if ! codesign --force --sign - --identifier $ID -r="designated => identifier \"$
   echo "La signature a échoué : le détail est dans journal.txt."; exit 1
 fi
 DEST=/Applications; [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
+pkill -x Oculuris && sleep 1
+rm -rf "$DEST/Oculuris.app"
+# L'application s'appelait « Loupe juridique » : les deux ne doivent pas tourner ensemble.
 pkill -x LoupeJuridique && sleep 1
-rm -rf "$DEST/Loupe juridique.app"
-if ! ditto "$APP" "$DEST/Loupe juridique.app"; then echo "Copie impossible dans $DEST."; exit 1; fi
+for ANCIENNE in "/Applications/Loupe juridique.app" "$HOME/Applications/Loupe juridique.app"; do
+  [ -f "$ANCIENNE/Contents/MacOS/LoupeJuridique" ] && rm -rf "$ANCIENNE"
+done
+if ! ditto "$APP" "$DEST/Oculuris.app"; then echo "Copie impossible dans $DEST."; exit 1; fi
 echo "Installée dans $DEST." | tee -a journal.txt
-open "$DEST/Loupe juridique.app"
-echo "Autorise « Loupe juridique » dans Enregistrement de l'écran, puis accepte de la relancer."
+open "$DEST/Oculuris.app"
+echo "Autorise « Oculuris » dans Enregistrement de l'écran, puis accepte de la relancer."

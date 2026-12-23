@@ -26,7 +26,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         self.bibliotheque = bibliotheque
         fenetre = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
-        fenetre.title = "Réglages de Loupe juridique"
+        fenetre.title = "Réglages d'Oculuris"
         fenetre.isReleasedWhenClosed = false
 
         choixCode.addItem(withTitle: "Ignorer l'article")
@@ -105,7 +105,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         ident.stringValue = Trousseau.lire("id")
         secret.stringValue = Trousseau.lire("secret")
         etat.stringValue = ""
-        autorisation.stringValue = CGPreflightScreenCaptureAccess() ? "Autorisée." : "Pas encore autorisée : coche Loupe juridique dans Enregistrement de l'écran, puis relance l'application."
+        autorisation.stringValue = CGPreflightScreenCaptureAccess() ? "Autorisée." : "Pas encore autorisée : coche Oculuris dans Enregistrement de l'écran, puis relance l'application."
         if !fenetre.isVisible { fenetre.center() }
         NSApp.activate(ignoringOtherApps: true)
         fenetre.makeKeyAndOrderFront(nil)

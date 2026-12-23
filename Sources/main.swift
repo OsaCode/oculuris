@@ -25,10 +25,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        reprendreAncienneVersion()
         guard let chemin = Bundle.main.url(forResource: "detecteur", withExtension: "js"),
               let script = try? String(contentsOf: chemin, encoding: .utf8), let d = Detecteur(script: script) else {
             let a = NSAlert()
-            a.messageText = "Loupe juridique est incomplète"
+            a.messageText = "L'installation d'Oculuris est incomplète"
             a.informativeText = "Le fichier detecteur.js manque. Relance l'installation."
             a.runModal()
             NSApp.terminate(nil)
@@ -81,7 +82,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func creerMenus() {
         icone = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let image = NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: "Loupe juridique")
+        let image = NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: "Oculuris")
         image?.isTemplate = true
         icone.button?.image = image
 
@@ -92,7 +93,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let chercher = NSMenuItem(title: "Chercher une référence…", action: #selector(chercherReference), keyEquivalent: "f")
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
         for i in [pause, autoriser, chercher, ouvrirReglages] { i.target = self }
-        let quitter = NSMenuItem(title: "Quitter Loupe juridique", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         for i in [etat, autoriser, pause, .separator(), chercher, ouvrirReglages, .separator(), quitter] { menu.addItem(i) }
         icone.menu = menu
 

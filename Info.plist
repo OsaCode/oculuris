@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>Loupe juridique</string>
-<key>CFBundleDisplayName</key><string>Loupe juridique</string>
-<key>CFBundleIdentifier</key><string>fr.loupejuridique.app</string>
-<key>CFBundleExecutable</key><string>LoupeJuridique</string>
+<key>CFBundleName</key><string>Oculuris</string>
+<key>CFBundleDisplayName</key><string>Oculuris</string>
+<key>CFBundleIdentifier</key><string>fr.oculuris.app</string>
+<key>CFBundleExecutable</key><string>Oculuris</string>
 <key>CFBundleIconFile</key><string>icone</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>

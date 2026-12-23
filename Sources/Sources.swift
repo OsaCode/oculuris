@@ -27,7 +27,7 @@ struct Rangs<T: Decodable>: Decodable {
 enum Trousseau {
     private static func base(_ nom: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "fr.loupejuridique.piste",
+         kSecAttrService as String: "fr.oculuris.piste",
          kSecAttrAccount as String: nom]
     }
     static func lire(_ nom: String) -> String {

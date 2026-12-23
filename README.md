@@ -1,4 +1,4 @@
-# Loupe juridique
+# Oculuris
 
 Application pour macOS qui repère à l'écran les références à des articles de code et à des arrêts de la Cour de cassation, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
 
@@ -20,7 +20,7 @@ L'icône dans la barre des menus permet de mettre en pause, de chercher une réf
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Loupe juridique`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ## Sources des textes
 
