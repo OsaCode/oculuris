@@ -8,6 +8,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let bibliotheque: Bibliotheque
     private let choixCode = NSPopUpButton()
     private let ouverture = NSButton(checkboxWithTitle: "Ouvrir au démarrage du Mac", target: nil, action: nil)
+    private let choixStyle = NSPopUpButton()
     private let choixDelai = NSPopUpButton()
     private let stockage = NSTextField(labelWithString: "")
     private let ident = NSTextField()
@@ -15,6 +16,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let etat = NSTextField(wrappingLabelWithString: "")
     private let autorisation = NSTextField(wrappingLabelWithString: "")
     var quandCodeChange: ((String) -> Void)?
+    var quandStyleChange: (() -> Void)?
 
     static var codeParDefaut: String {
         get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "civ" }
@@ -35,6 +37,12 @@ final class Reglages: NSObject, NSWindowDelegate {
         choixCode.action = #selector(changerCode)
         ouverture.target = self
         ouverture.action = #selector(changerOuverture)
+        for s in StyleLoupe.tous {
+            choixStyle.addItem(withTitle: s.nom)
+            choixStyle.lastItem?.image = s.apercu
+        }
+        choixStyle.target = self
+        choixStyle.action = #selector(changerStyle)
         for d in Reserve.delais { choixDelai.addItem(withTitle: d.nom) }
         choixDelai.target = self
         choixDelai.action = #selector(changerDelai)
@@ -54,7 +62,8 @@ final class Reglages: NSObject, NSWindowDelegate {
         boutons.spacing = 8
 
         let pile = NSStackView(views: [
-            intitule("Article cité sans code"), choixCode, ouverture,
+            intitule("Article cité sans code"), choixCode,
+            intitule("Apparence de la loupe"), choixStyle, ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
@@ -96,6 +105,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     func montrer() {
         choixCode.selectItem(at: (codes.firstIndex { $0.id == Self.codeParDefaut } ?? -1) + 1)
         ouverture.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        choixStyle.selectItem(at: StyleLoupe.tous.firstIndex { $0.id == StyleLoupe.actuel.id } ?? 0)
         choixDelai.selectItem(at: Reserve.delais.firstIndex { $0.jours == Reserve.jours } ?? 2)
         actualiserStockage()
         Task {
@@ -115,6 +125,13 @@ final class Reglages: NSObject, NSWindowDelegate {
         let i = choixCode.indexOfSelectedItem
         Self.codeParDefaut = i > 0 ? codes[i - 1].id : ""
         quandCodeChange?(Self.codeParDefaut)
+    }
+
+    @objc private func changerStyle() {
+        let i = choixStyle.indexOfSelectedItem
+        guard StyleLoupe.tous.indices.contains(i) else { return }
+        UserDefaults.standard.set(StyleLoupe.tous[i].id, forKey: "styleLoupe")
+        quandStyleChange?()
     }
 
     @objc private func changerDelai() {

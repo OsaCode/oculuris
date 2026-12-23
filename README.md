@@ -16,7 +16,7 @@ Le script compile l'application sur le Mac et la range dans Applications. Il fau
 
 ## Utilisation
 
-L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code supposé quand une mention n'en précise pas, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
+L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code supposé quand une mention n'en précise pas, l'apparence de la loupe, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
 
 ## Vie privée
 

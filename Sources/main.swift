@@ -53,6 +53,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.encart.montrer(t.reference, pres: cadre) { await self.guetteur.verifier(t) }
         }
+        reglages.quandStyleChange = { [weak self] in self?.loupes.changerStyle() }
         reglages.quandCodeChange = { [weak self] c in
             self?.guetteur.codeParDefaut = c
             self?.guetteur.relire()

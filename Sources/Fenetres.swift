@@ -18,18 +18,65 @@ final class VueLoupe: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { clic?() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor(srgbRed: 1, green: 0.85, blue: 0.29, alpha: 1).setFill()
-        NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill()
-        NSColor.black.setStroke()
-        let verre = NSBezierPath(ovalIn: NSRect(x: 5, y: 7, width: 6, height: 6))
+    override func draw(_ dirtyRect: NSRect) { StyleLoupe.actuel.dessiner(dans: bounds) }
+}
+
+/// Apparence de la loupe : sur une pastille de couleur, ou seule.
+struct StyleLoupe {
+    let id: String
+    let nom: String
+    /// Couleur de la pastille (rouge, vert, bleu), ou nil pour la loupe seule.
+    let pastille: (CGFloat, CGFloat, CGFloat)?
+    var trait: CGFloat = 0
+
+    static let tous = [
+        StyleLoupe(id: "jaune", nom: "Jaune", pastille: (1, 0.85, 0.29)),
+        StyleLoupe(id: "orange", nom: "Orange", pastille: (1, 0.68, 0.36)),
+        StyleLoupe(id: "rouge", nom: "Rouge", pastille: (1, 0.52, 0.49)),
+        StyleLoupe(id: "rose", nom: "Rose", pastille: (1, 0.68, 0.84)),
+        StyleLoupe(id: "violet", nom: "Violet", pastille: (0.79, 0.69, 1)),
+        StyleLoupe(id: "bleu", nom: "Bleu", pastille: (0.55, 0.78, 1)),
+        StyleLoupe(id: "vert", nom: "Vert", pastille: (0.56, 0.87, 0.56)),
+        StyleLoupe(id: "gris", nom: "Gris", pastille: (0.83, 0.84, 0.86)),
+        StyleLoupe(id: "noire", nom: "Loupe seule, noire", pastille: nil),
+        StyleLoupe(id: "blanche", nom: "Loupe seule, blanche (fonds sombres)", pastille: nil, trait: 1),
+    ]
+    static var actuel: StyleLoupe {
+        let id = UserDefaults.standard.string(forKey: "styleLoupe")
+        return tous.first { $0.id == id } ?? tous[0]
+    }
+
+    /// Dessinée pour un carré de 18 points.
+    func dessiner(dans cadre: NSRect) {
+        if let (r, v, b) = pastille {
+            NSColor(srgbRed: r, green: v, blue: b, alpha: 1).setFill()
+            NSBezierPath(ovalIn: cadre.insetBy(dx: 1, dy: 1)).fill()
+        } else {
+            // Voile imperceptible : sans lui, un clic à côté du trait traverserait la fenêtre.
+            NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 0.02).setFill()
+            NSBezierPath(ovalIn: cadre).fill()
+        }
+        NSColor(srgbRed: trait, green: trait, blue: trait, alpha: 1).setStroke()
+        let verre = NSBezierPath(ovalIn: NSRect(x: cadre.minX + 5, y: cadre.minY + 7, width: 6, height: 6))
         verre.lineWidth = 1.5
         verre.stroke()
         let manche = NSBezierPath()
-        manche.move(to: NSPoint(x: 10, y: 8))
-        manche.line(to: NSPoint(x: 13, y: 5))
+        manche.move(to: NSPoint(x: cadre.minX + 10, y: cadre.minY + 8))
+        manche.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 5))
         manche.lineWidth = 1.5
         manche.stroke()
+    }
+
+    /// Aperçu pour le menu des réglages ; la loupe blanche y est posée sur un fond sombre.
+    var apercu: NSImage {
+        NSImage(size: NSSize(width: 18, height: 18), flipped: false) { cadre in
+            if pastille == nil {
+                NSColor(srgbRed: 1 - trait * 0.75, green: 1 - trait * 0.75, blue: 1 - trait * 0.75, alpha: 1).setFill()
+                NSBezierPath(roundedRect: cadre, xRadius: 4, yRadius: 4).fill()
+            }
+            dessiner(dans: cadre)
+            return true
+        }
     }
 }
 
@@ -39,6 +86,15 @@ final class Loupes {
     private var fenetres: [(fenetre: Flottante, vue: VueLoupe)] = []
     var quandClic: ((Trouvaille, NSRect) -> Void)?
 
+    /// Redessine les loupes déjà posées après un changement de style.
+    func changerStyle() {
+        for (f, v) in fenetres {
+            f.hasShadow = StyleLoupe.actuel.pastille != nil
+            v.needsDisplay = true
+            f.invalidateShadow()
+        }
+    }
+
     func afficher(_ trouvailles: [Trouvaille]) {
         while fenetres.count < trouvailles.count {
             let cadre = NSRect(x: 0, y: 0, width: 18, height: 18)
@@ -47,6 +103,7 @@ final class Loupes {
             v.setAccessibilityElement(true)
             v.setAccessibilityRole(.button)
             f.contentView = v
+            f.hasShadow = StyleLoupe.actuel.pastille != nil
             fenetres.append((f, v))
         }
         for (i, t) in trouvailles.enumerated() {
