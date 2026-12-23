@@ -168,6 +168,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         ligneChoixVerre = ligneType
         let ligneVerre = ligne("Translucidité", [translucidite, valeurTranslucidite])
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
+        let soutien = NSButton(title: "Soutenir sur Ko-fi", target: self, action: #selector(ouvrirKofi))
+        soutien.toolTip = "ko-fi.com/osaaa"
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
         actionsMaj.spacing = 8
         general = [
@@ -178,7 +180,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             intitule("Apparence de l'encart"), ligneType, ligneVerre, exemple,
             ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
-            intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj,
+            intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj, soutien,
         ]
         textes = [
             intitule("Base officielle des codes (recommandée)"), etatBase, barre, actionsBase,
@@ -567,6 +569,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     @objc private func relancerApplication() { redemarrer() }
+    @objc private func ouvrirKofi() { NSWorkspace.shared.open(URL(string: "https://ko-fi.com/osaaa")!) }
     @objc private func ouvrirPiste() { NSWorkspace.shared.open(URL(string: "https://piste.gouv.fr/registration")!) }
     @objc private func ouvrirAutorisations() { Self.ouvrirAutorisationEcran() }
     static func ouvrirAutorisationEcran() {
