@@ -633,10 +633,15 @@ actor Bibliotheque {
 
     private func contenu(_ d: Decision, _ r: Reference) -> Contenu {
         // La base complète ce que la mention ne dit pas : formation, date ou numéro.
-        let morceaux = ["Cour de cassation", r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.numeroVrai ?? r.pourvoi).map { "n° \($0)" }]
+        let autre = Formation.contredite(r.formation, d.chamber)
+        let morceaux = ["Cour de cassation", autre ?? r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.numeroVrai ?? r.pourvoi).map { "n° \($0)" }]
         var c = Contenu(titre: morceaux.compactMap { $0 }.joined(separator: ", "), corps: "",
                         lien: URL(string: d.id.hasPrefix("JURITEXT") ? "https://www.legifrance.gouv.fr/juri/id/\(d.id)" : "https://www.courdecassation.fr/decision/\(d.id)"),
                         nomLien: d.id.hasPrefix("JURITEXT") ? "Ouvrir sur Légifrance" : "Ouvrir sur Judilibre")
+        if let autre, let lue = Formation.normaliser(r.formation) {
+            c.details.append("Attention : cet arrêt a été rendu par \(Formation.avecArticle(autre)), et non par \(Formation.avecArticle(lue))")
+            c.aVerifier = true
+        }
         // Une date qui ne colle pas trahit une erreur de lecture ou de prise de notes.
         if let jour = r.date.flatMap(dateISO), let vrai = d.decision_date?.prefix(10), jour != vrai {
             c.details.append("Attention : ce pourvoi correspond à un arrêt du \(vrai.split(separator: "-").reversed().joined(separator: "/"))")
@@ -664,27 +669,47 @@ actor Bibliotheque {
             precise.pourvoi = n
             var c = try await chercher(precise)
             c.details.insert("Arrêt que tu as choisi pour cette mention", at: 0)
-            c.candidats = (try? await arretsDuJour(r))?.map(candidat).filter { $0.numero != n }
+            c.candidats = (try? await arretsPossibles(r))?.arrets.map(candidat).filter { $0.numero != n }
             return c
         }
-        let arrets = try await arretsDuJour(r)
+        let (arrets, elargie) = try await arretsPossibles(r)
+        // Rien dans la copie libre : PISTE connaît peut-être un arrêt plus récent, de la bonne formation.
+        if elargie, pisteConfigure, let c = try? await arretJudilibre(r), c.trouve { return c }
         guard !arrets.isEmpty else {
-            // Rien dans la copie libre : PISTE connaît peut-être un arrêt plus récent.
-            return try await arret(r)
+            var c = try await arret(r)
+            if !c.trouve, r.formation != nil { c.details.append("Cherché aussi dans les autres formations, à la même date") }
+            return c
         }
+        let absent = Formation.normaliser(r.formation).map { "Aucun arrêt trouvé pour \(Formation.avecArticle($0)) ce jour-là" } ?? "Aucun arrêt trouvé pour cette formation ce jour-là"
         let v = r.voisinage ?? ["", ""]
-        let c = Contexte.classer(proche: v[0], large: v[1], arrets.map { ($0.themes?.valeurs.joined(separator: " ") ?? "", $0.summary ?? "", $0.text ?? "") })
+        let c = Contexte.classer(proche: v[0], large: v[1], arrets.map { ($0.themes?.valeurs.joined(separator: " ") ?? "", $0.summary ?? "", String(($0.text ?? "").prefix(arrets.count > 60 ? 4000 : 200_000))) })
         let classes = c.ordre.map { arrets[$0] }
         if arrets.count == 1 || c.net {
             var trouve = contenu(classes[0], r)
-            trouve.details.insert(arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date\(r.formation == nil ? "" : " et cette chambre") dans la base"
+            trouve.details.insert(arrets.count == 1 && elargie ? "Retrouvé sans numéro : seul arrêt de cette date dans la base"
+                : arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date\(r.formation == nil ? "" : " et cette chambre") dans la base"
                 : "Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
-            trouve.aVerifier = arrets.count > 1
-            trouve.candidats = classes.dropFirst().map(candidat)
+            trouve.aVerifier = arrets.count > 1 || elargie
+            trouve.candidats = classes.dropFirst().prefix(40).map(candidat)
             return trouve
         }
-        return Contenu(titre: r.titre, details: ["Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
-                       corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: classes.map(candidat))
+        return Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
+                           : "Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
+                       corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: classes.prefix(40).map(candidat))
+    }
+
+    /// Les arrêts de la formation citée ; à défaut ceux des autres, car une chambre est vite mal notée ou mal lue.
+    private func arretsPossibles(_ r: Reference) async throws -> (arrets: [Decision], elargie: Bool) {
+        var l: [Decision] = [], panne: Error?
+        do { l = try await arretsDuJour(r) } catch { panne = error }
+        if l.isEmpty, r.formation != nil {
+            var toutes = r
+            toutes.formation = nil
+            // Hors connexion, la base locale peut encore répondre pour les autres formations.
+            if let autres = try? await arretsDuJour(toutes), !autres.isEmpty { return (autres, true) }
+        }
+        if let panne { throw panne }
+        return (l, false)
     }
 
     private var jours: [String: [Decision]] = [:]
@@ -714,7 +739,7 @@ actor Bibliotheque {
 
     private func candidat(_ d: Decision) -> Candidat {
         let s = texteBrut(d.summary ?? "").replacingOccurrences(of: "\n", with: " ")
-        return Candidat(numero: d.number ?? "", publication: d.mentionPublication, themes: d.themes?.valeurs ?? [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
+        return Candidat(numero: d.number ?? "", publication: [Formation.normaliser(d.chamber) ?? d.chamber, d.mentionPublication].compactMap { $0 }.joined(separator: ", "), themes: d.themes?.valeurs ?? [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
     }
 
     private func filtreJour(_ r: Reference) -> String? {

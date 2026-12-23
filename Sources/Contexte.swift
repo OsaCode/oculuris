@@ -80,6 +80,31 @@ enum Contexte {
     }
 }
 
+/// Les sources ne nomment pas toutes les formations de la même façon : « Troisième chambre civile », « civ3 », « 3e chambre civile ».
+enum Formation {
+    private static let noms = ["1re chambre civile": ["premiere chambre civile", "1re chambre civile", "civ1"], "2e chambre civile": ["deuxieme chambre civile", "seconde chambre civile", "2e chambre civile", "civ2"],
+                               "3e chambre civile": ["troisieme chambre civile", "3e chambre civile", "civ3"], "Chambre commerciale": ["commerciale", "comm"], "Chambre sociale": ["sociale", "soc"],
+                               "Chambre criminelle": ["criminelle", "cr"], "Assemblée plénière": ["pleniere", "pl"], "Chambre mixte": ["mixte", "mi"], "Chambres réunies": ["reunies"]]
+
+    /// Le nom courant, ou nil si la formation n'est pas précise (« Chambre civile ») ou pas reconnue.
+    static func normaliser(_ s: String?) -> String? {
+        guard let f = s?.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased().trimmingCharacters(in: .whitespaces) else { return nil }
+        // Les codes courts (« cr », « mi ») ne comptent que seuls.
+        return noms.first { $0.value.contains { f == $0 || ($0.count > 4 && f.contains($0)) } }?.key
+    }
+
+    /// La vraie formation, si elle contredit celle de la mention.
+    static func contredite(_ lue: String?, _ vraie: String?) -> String? {
+        guard let a = normaliser(lue), let b = normaliser(vraie), a != b else { return nil }
+        return b
+    }
+
+    /// « 3e chambre civile » donne « la 3e chambre civile ».
+    static func avecArticle(_ f: String) -> String {
+        f == "Assemblée plénière" ? "l'assemblée plénière" : f == "Chambres réunies" ? "les chambres réunies" : "la " + f.prefix(1).lowercased() + f.dropFirst()
+    }
+}
+
 /// Retient les arrêts que l'utilisateur a désignés : la même mention les rouvre directement.
 enum ChoixArrets {
     private static let cle = "choixArrets"

@@ -128,7 +128,7 @@ La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de ma
 
 ### Arrêts sans numéro de pourvoi
 
-Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction. Les décisions administratives et constitutionnelles citées sans numéro suivent la même règle.
+Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction. Les décisions administratives et constitutionnelles citées sans numéro suivent la même règle. Si cette chambre n'a rien rendu ce jour-là, Oculuris cherche dans les autres formations et signale que l'arrêt vient d'une autre chambre.
 
 Le nom de l'affaire peut être écrit avant la date, et le rang de la chambre avant « cass. » : « 3ème cass. ERDF 28 janvier 2015 ».
 

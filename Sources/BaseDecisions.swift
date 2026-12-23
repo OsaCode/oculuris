@@ -67,8 +67,9 @@ struct BaseDecisions: SourceOfficielle {
             if let nature = numero.split(separator: " ").dropFirst().last.map(String.init), r.contains(where: { $0.num.hasSuffix(" " + nature) }) { r.removeAll { !$0.num.hasSuffix(" " + nature) } }
         } else if let date {
             // Une date citée sans numéro vise presque toujours une décision publiée ; les inédites ne servent qu'à défaut.
+            // La Cour de cassation rend parfois des centaines d'arrêts le même jour : la chambre est triée ensuite, il les faut tous.
             for filtre in ["CC", "CASS"].contains(juridiction) ? [""] : ["AND publication='A' ", "AND publication='B' ", ""] where r.isEmpty {
-                r = (try? db.lignes(colonnes + "WHERE date=? AND juridiction=? \(filtre)ORDER BY d.id DESC LIMIT 60", [date, juridiction], lire)) ?? []
+                r = (try? db.lignes(colonnes + "WHERE date=? AND juridiction=? \(filtre)ORDER BY d.id DESC LIMIT \(juridiction == "CASS" ? 500 : 60)", [date, juridiction], lire)) ?? []
             }
         }
         var vus = Set<String>()
