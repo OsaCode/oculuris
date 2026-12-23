@@ -41,9 +41,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let caseItalique = NSButton(checkboxWithTitle: "Mettre le texte en italique", target: nil, action: nil)
     private let caseGras = NSButton(checkboxWithTitle: "Mettre la référence en gras", target: nil, action: nil)
     private let caseLien = NSButton(checkboxWithTitle: "Faire de la référence un lien vers Légifrance ou Judilibre", target: nil, action: nil)
-    private let casePublication = NSButton(checkboxWithTitle: "Préciser si l'arrêt est publié", target: nil, action: nil)
+    private let casePublication = NSButton(checkboxWithTitle: "Préciser si la décision est publiée", target: nil, action: nil)
     /// Les mêmes contrôles servent aux deux, selon ce qui est choisi ici.
-    private let genreCopie = NSSegmentedControl(labels: ["Articles", "Arrêts"], trackingMode: .selectOne, target: nil, action: nil)
+    private let genreCopie = NSSegmentedControl(labels: ["Disposition", "Jurisprudence"], trackingMode: .selectOne, target: nil, action: nil)
     private let icone = NSTextField()
     private let couleurEncadre = NSPopUpButton()
     private var ligneEncadre: NSView?
