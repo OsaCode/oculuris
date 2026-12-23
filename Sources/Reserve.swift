@@ -92,6 +92,13 @@ func reprendreAncienneVersion() {
     deplacerReferences(de: racine.appendingPathComponent("Loupe juridique/Références", isDirectory: true), vers: nouveau)
 }
 
+/// Version 1.0.2 : demander la source au clic devient le réglage de tous, une seule fois. Un choix fait ensuite est respecté.
+func passerALaQuestion(_ d: UserDefaults = .standard) {
+    guard !d.bool(forKey: "sourceDemandeeAuClic") else { return }
+    d.set(true, forKey: "sourceDemandeeAuClic")
+    d.set(Reglages.demander, forKey: "codeParDefaut")
+}
+
 func deplacerReferences(de ancien: URL, vers nouveau: URL) {
     let f = FileManager.default
     guard let fichiers = try? f.contentsOfDirectory(at: ancien, includingPropertiesForKeys: nil), !fichiers.isEmpty,

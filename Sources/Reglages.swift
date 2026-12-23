@@ -90,7 +90,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Valeur de `codeParDefaut` qui fait poser la question au clic.
     nonisolated static let demander = "?"
     static var codeParDefaut: String {
-        get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "" }
+        get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? demander }
         set { UserDefaults.standard.set(newValue, forKey: "codeParDefaut") }
     }
 
@@ -106,8 +106,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         fenetre.isReleasedWhenClosed = false
         fenetre.delegate = self
 
-        choixCode.addItem(withTitle: "Ignorer l'article (par défaut)")
-        choixCode.addItem(withTitle: "Demander la source au clic")
+        choixCode.addItem(withTitle: "Ignorer l'article")
+        choixCode.addItem(withTitle: "Demander la source au clic (par défaut)")
         for c in codes { choixCode.addItem(withTitle: c.nom) }
         choixCode.target = self
         choixCode.action = #selector(changerCode)

@@ -146,7 +146,7 @@ Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », �
 
 Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac est téléchargé au premier clic, puis gardé. La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
 
-Un article cité sans code ni loi est ignoré. Dans les réglages, on peut choisir de le rattacher à un code, ou de **demander la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…).
+Pour un article cité sans code ni loi, Oculuris **demande la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…). Les réglages permettent aussi d'ignorer ces articles, ou de les rattacher toujours au même code.
 
 ## Sources locales (recommandées)
 

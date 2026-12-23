@@ -33,6 +33,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         reprendreAncienneVersion()
+        passerALaQuestion()
         guard let chemin = Bundle.main.url(forResource: "detecteur", withExtension: "js"),
               let script = try? String(contentsOf: chemin, encoding: .utf8), let d = Detecteur(script: script) else {
             let a = NSAlert()
