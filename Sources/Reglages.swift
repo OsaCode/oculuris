@@ -19,6 +19,8 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let exempleLoupe = NSImageView()
     private var lignesPerso: [NSView] = []
     private let translucidite = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let choixVerre = NSSegmentedControl(labels: ["Dépoli", "Clair"], trackingMode: .selectOne, target: nil, action: nil)
+    private var ligneChoixVerre: NSView?
     private let valeurTranslucidite = NSTextField(labelWithString: "")
     private let choixDelai = NSPopUpButton()
     private let stockage = NSTextField(labelWithString: "")
@@ -76,6 +78,9 @@ final class Reglages: NSObject, NSWindowDelegate {
             c.target = self
             c.action = #selector(changerPerso)
         }
+        choixVerre.target = self
+        choixVerre.action = #selector(changerVerre)
+        choixVerre.toolTip = "Dépoli : le fond est flouté, le texte reste lisible. Clair : on voit nettement au travers."
         translucidite.target = self
         translucidite.action = #selector(changerTranslucidite)
         for d in Reserve.delais { choixDelai.addItem(withTitle: d.nom) }
@@ -138,6 +143,8 @@ final class Reglages: NSObject, NSWindowDelegate {
             ligne("Opacité de la pastille", [opacitePastille, valeurPastille]),
         ]
         let exemple = NSButton(title: "Voir un exemple", target: self, action: #selector(montrerExemple))
+        let ligneType = ligne("Type de verre", [choixVerre])
+        ligneChoixVerre = ligneType
         let ligneVerre = ligne("Translucidité", [translucidite, valeurTranslucidite])
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
@@ -146,7 +153,7 @@ final class Reglages: NSObject, NSWindowDelegate {
             intitule("Article cité sans code"), choixCode,
             intitule("Apparence de la loupe"), ligneStyle,
         ] + lignesPerso + [
-            intitule("Apparence de l'encart"), ligneVerre, exemple,
+            intitule("Apparence de l'encart"), ligneType, ligneVerre, exemple,
             ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
             intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj,
@@ -228,6 +235,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     @objc private func changerOnglet() {
         let premier = onglets.selectedSegment == 0
         for v in general { v.isHidden = !premier }
+        if !Verre.disponible { ligneChoixVerre?.isHidden = true }
         for v in lignesPerso { v.isHidden = !premier || !StyleLoupe.personnalise }
         for v in textes { v.isHidden = premier }
         if !premier { actualiserBase() } else { actualiserMaj() }
@@ -309,6 +317,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         if let p = s.pastille { couleurPastille.color = p.couleur() }
         opaciteLoupe.doubleValue = Double(s.opaciteTrait)
         opacitePastille.doubleValue = Double(s.opacitePastille)
+        choixVerre.selectedSegment = Verre.depoli ? 0 : 1
         translucidite.doubleValue = Double(Verre.translucidite)
         legendes()
     }
@@ -323,6 +332,13 @@ final class Reglages: NSObject, NSWindowDelegate {
 
     @objc private func changerTranslucidite() {
         Verre.translucidite = CGFloat(translucidite.doubleValue)
+        legendes()
+        quandTransluciditeChange?()
+    }
+
+    @objc private func changerVerre() {
+        Verre.depoli = choixVerre.selectedSegment == 0
+        translucidite.doubleValue = Double(Verre.translucidite)
         legendes()
         quandTransluciditeChange?()
     }

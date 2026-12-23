@@ -164,21 +164,44 @@ struct StyleLoupe {
 /// Fond de l'encart : le verre d'Apple quand macOS le propose, un flou classique sinon.
 enum Verre {
     static let rayon: CGFloat = 14
-    /// 0 : opaque. 1 : le plus translucide.
-    static var translucidite: CGFloat {
-        get { CGFloat(min(1, max(0, UserDefaults.standard.object(forKey: "translucidite2") as? Double ?? 0.5))) }
-        set { UserDefaults.standard.set(Double(newValue), forKey: "translucidite2") }
+    /// Le Liquid Glass demande macOS 26, et des outils d'Apple qui le connaissent.
+    static var disponible: Bool {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) { return true }
+        #endif
+        return false
     }
 
-    /// Toujours la variante claire : la normale est presque opaque sur une page blanche.
-    /// C'est le voile, continu, qui règle la lisibilité ; changer de variante ferait un saut.
+    /// Dépoli : le fond est flouté, on n'en voit que les masses. Clair : on le devine nettement.
+    static var depoli: Bool {
+        get { UserDefaults.standard.object(forKey: "verreDepoli") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "verreDepoli") }
+    }
+
+    /// 0 : opaque. 1 : le plus translucide. Retenu séparément pour chaque verre, car ils n'ont pas la même densité.
+    static var translucidite: CGFloat {
+        get { CGFloat(min(1, max(0, UserDefaults.standard.object(forKey: cle) as? Double ?? (depoli ? 0.9 : 0.5)))) }
+        set { UserDefaults.standard.set(Double(newValue), forKey: cle) }
+    }
+    private static var cle: String { depoli ? "transluciditeDepoli" : "transluciditeClair" }
+
+    /// Densité du voile. Le verre dépoli est lisible seul ; le clair en garde toujours un peu.
+    static var voile: CGFloat { 1 - (depoli ? 1 : 0.88) * translucidite }
+
+    @MainActor
+    static func regler(_ vue: NSView) {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), let v = vue as? NSGlassEffectView { v.style = depoli ? .regular : .clear }
+        #endif
+    }
+
     @MainActor
     static func installer(dans fenetre: NSWindow) -> NSView {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {
             let v = NSGlassEffectView()
             v.cornerRadius = rayon
-            v.style = .clear
+            v.style = depoli ? .regular : .clear
             // L'ombre du système suit le rectangle de la fenêtre et laisse des triangles gris dans les coins.
             fenetre.hasShadow = false
             garderClair(fenetre)
@@ -218,8 +241,7 @@ enum Verre {
 /// Voile posé entre le verre et le texte : il estompe ce qu'on voit au travers, et trace le bord de l'encart.
 final class VueVoile: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        // Même au maximum, un reste de voile garde le texte lisible.
-        NSColor.windowBackgroundColor.withAlphaComponent(1 - 0.88 * Verre.translucidite).setFill()
+        NSColor.windowBackgroundColor.withAlphaComponent(Verre.voile).setFill()
         let forme = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: Verre.rayon, yRadius: Verre.rayon)
         forme.fill()
         NSColor.separatorColor.setStroke()
@@ -583,6 +605,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Applique tout de suite un changement de translucidité à l'encart ouvert.
     func changerTranslucidite() {
+        Verre.regler(verre)
         voile.needsDisplay = true
     }
 
