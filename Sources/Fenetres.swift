@@ -24,6 +24,7 @@ final class FenetreEncart: Flottante {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "c": if firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: self) == true { return true }
             case "a": if firstResponder?.tryToPerform(#selector(NSText.selectAll(_:)), with: self) == true { return true }
+            case "v": if firstResponder?.tryToPerform(#selector(NSText.paste(_:)), with: self) == true { return true }
             default: break
             }
         }
@@ -419,6 +420,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let ouvrir = NSButton(title: "", target: nil, action: nil)
     private let copier = NSButton(title: "Copier", target: nil, action: nil)
     private let boutons = NSStackView()
+    /// « De quel texte vient cet article ? », affiché quand la mention ne le dit pas.
+    private let champSource = NSComboBox()
+    private let boutonSource = NSButton(title: "Chercher", target: nil, action: nil)
+    private let ligneSource = NSStackView()
+    private var enQuestion = false
+    /// Complète la référence avec ce que l'utilisateur a tapé, ou renvoie nil si ce n'est pas compris.
+    var completer: ((Reference, String) -> Reference?)?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
     private let largeurFenetre: NSLayoutConstraint
@@ -434,7 +442,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var demande = 0
     private let bibliotheque: Bibliotheque
 
-    init(bibliotheque: Bibliotheque) {
+    init(bibliotheque: Bibliotheque, codes: [CodeConnu]) {
         self.bibliotheque = bibliotheque
         fenetre = FenetreEncart(NSRect(x: 0, y: 0, width: 420, height: 200))
         // Priorités basses : elles donnent la taille de départ, mais cèdent quand on étire la fenêtre.
@@ -512,7 +520,22 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         for b in [ouvrir, copier, copierReference] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
-        let pile = NSStackView(views: [titre, lignePeriode, details, defilement, boutons])
+        champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom))
+        champSource.completes = true
+        champSource.numberOfVisibleItems = 12
+        champSource.placeholderString = "code civil, cciv, loi n° 85-677…"
+        // Entrée ou un choix dans la liste lancent la recherche, pas un simple clic ailleurs.
+        champSource.cell?.sendsActionOnEndEditing = false
+        champSource.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        for c in [champSource, boutonSource] as [NSControl] {
+            c.target = self
+            c.action = #selector(donnerSource)
+        }
+        for v in [champSource, boutonSource] as [NSView] { ligneSource.addArrangedSubview(v) }
+        ligneSource.spacing = 8
+        ligneSource.isHidden = true
+        ligneSource.setHuggingPriority(.required, for: .vertical)
+        let pile = NSStackView(views: [titre, lignePeriode, details, ligneSource, defilement, boutons])
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -572,9 +595,14 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private func charger(_ lue: Reference, verifier: (() async -> Reference)? = nil) {
         demande += 1
         let numero = demande
+        enQuestion = false
         remplir(Contenu(titre: lue.titre, corps: "Recherche en cours…"), lue)
         Task {
             let r = await verifier?() ?? lue
+            if r.estArticle, r.code == nil {
+                if numero == demande && fenetre.isVisible { demanderSource(r) }
+                return
+            }
             var c: Contenu
             do { c = try await bibliotheque.chercher(r) } catch {
                 c = Contenu(titre: r.titre, corps: "La recherche a échoué : \(error.localizedDescription).",
@@ -583,6 +611,29 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
             if numero == demande && fenetre.isVisible { remplir(c, r) }
         }
+    }
+
+    private func demanderSource(_ r: Reference) {
+        enQuestion = true
+        remplir(Contenu(titre: r.titre, details: ["De quel texte vient cet article ?"], corps: ""), r)
+        // La dernière réponse est proposée : dans un même cours, c'est souvent la même.
+        champSource.stringValue = UserDefaults.standard.string(forKey: "derniereSource") ?? ""
+        fenetre.makeKey()
+        champSource.selectText(nil)
+    }
+
+    @objc private func donnerSource() {
+        guard enQuestion, let r = reference else { return }
+        // Juste après un choix dans la liste, le champ peut encore contenir l'ancien texte.
+        let i = champSource.indexOfSelectedItem
+        let saisie = (champSource.stringValue.isEmpty && i >= 0 ? champSource.itemObjectValue(at: i) as? String ?? "" : champSource.stringValue).trimmingCharacters(in: .whitespaces)
+        guard !saisie.isEmpty else { return }
+        guard let complete = completer?(r, saisie) else {
+            remplir(Contenu(titre: r.titre, details: ["Je ne reconnais pas « \(saisie) ». Essaie avec le nom du code, une abréviation (cciv, cpc…) ou une loi (loi n° 85-677)."], corps: ""), r)
+            return
+        }
+        UserDefaults.standard.set(saisie, forKey: "derniereSource")
+        charger(complete)
     }
 
     private static let police = NSFont(name: "Times New Roman", size: 15) ?? NSFont.systemFont(ofSize: 14)
@@ -664,7 +715,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         apres.isEnabled = i < nombre - 1
         rang.stringValue = "\(i + 1) sur \(nombre)"
         var d = c.details
-        if r.codeSuppose == true { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
+        ligneSource.isHidden = !enQuestion
+        boutons.isHidden = enQuestion
+        if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
         let t = NSMutableAttributedString(string: c.titre, attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
         // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
@@ -705,8 +758,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Somme des éléments : un texte court garde un encart court, même après un long arrêt.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
-        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + 8 + boutons.fittingSize.height + 14
-        let taille = NSSize(width: largeur, height: min(max(voulue, 160), ecran.height - 16))
+        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + 8 + (enQuestion ? ligneSource : boutons).fittingSize.height + 14
+        let taille = NSSize(width: largeur, height: min(max(voulue, enQuestion ? 120 : 160), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }

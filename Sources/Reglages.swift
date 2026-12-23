@@ -83,6 +83,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var quandTransluciditeChange: (() -> Void)?
     var quandExemple: ((NSRect) -> Void)?
 
+    /// Valeur de `codeParDefaut` qui fait poser la question au clic.
+    nonisolated static let demander = "?"
     static var codeParDefaut: String {
         get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "codeParDefaut") }
@@ -101,6 +103,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         fenetre.delegate = self
 
         choixCode.addItem(withTitle: "Ignorer l'article (par défaut)")
+        choixCode.addItem(withTitle: "Demander la source au clic")
         for c in codes { choixCode.addItem(withTitle: c.nom) }
         choixCode.target = self
         choixCode.action = #selector(changerCode)
@@ -319,7 +322,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     func montrer() {
-        choixCode.selectItem(at: (codes.firstIndex { $0.id == Self.codeParDefaut } ?? -1) + 1)
+        choixCode.selectItem(at: Self.codeParDefaut == Self.demander ? 1 : codes.firstIndex { $0.id == Self.codeParDefaut }.map { $0 + 2 } ?? 0)
         ouverture.state = SMAppService.mainApp.status == .enabled ? .on : .off
         choixStyle.selectItem(at: StyleLoupe.tous.firstIndex { $0.id == StyleLoupe.choisi.id } ?? 0)
         actualiserPerso()
@@ -345,7 +348,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     @objc private func changerCode() {
         let i = choixCode.indexOfSelectedItem
-        Self.codeParDefaut = i > 0 ? codes[i - 1].id : ""
+        Self.codeParDefaut = i > 1 ? codes[i - 2].id : i == 1 ? Self.demander : ""
         quandCodeChange?(Self.codeParDefaut)
     }
 

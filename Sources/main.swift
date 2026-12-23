@@ -44,7 +44,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
         gardien.surveiller()
         miseAJour.surveiller()
-        encart = Encart(bibliotheque: bibliotheque)
+        encart = Encart(bibliotheque: bibliotheque, codes: d.codes)
+        encart.completer = { d.completer($0, source: $1) }
         reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien, miseAJour: miseAJour)
         guetteur = Guetteur(detecteur: d)
         guetteur.codeParDefaut = Reglages.codeParDefaut
@@ -202,7 +203,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let saisie = champ.stringValue
         let code = Reglages.codeParDefaut
         func lire(_ s: String) -> Reference? { detecteur.detecter(s, codeParDefaut: code).first { !$0.estArticle || $0.code != nil } }
-        guard let r = lire(saisie) ?? lire("art. " + saisie) else {
+        // « 2276 » seul : l'encart demandera d'où vient l'article.
+        guard let r = lire(saisie) ?? lire("art. " + saisie) ?? detecteur.detecter("art. " + saisie, codeParDefaut: "").first else {
             let b = NSAlert()
             b.messageText = "Référence non reconnue"
             b.informativeText = "Essaie avec le numéro suivi du code ou de la loi, par exemple 1240 cciv."

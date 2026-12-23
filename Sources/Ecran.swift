@@ -281,7 +281,7 @@ final class Guetteur {
             var r = trouvee
             if !r.estArticle && r.pourvoi == nil { r.voisinage = voisinage(texte, r.debut, r.fin) }
             if r.codeSuppose == true { r.contexte = extrait(texte, r.debut - 25, r.ancre + 30) }
-            if r.estArticle && r.code == nil { return nil }
+            if r.estArticle && r.code == nil && codeParDefaut != Reglages.demander { return nil }
             // La loupe va à la fin de la mention, sur la ligne où elle se termine.
             guard let l = debuts.last(where: { $0.debut < r.ancre }) else { return nil }
             let debut = max(r.debut, l.debut) - l.debut

@@ -79,6 +79,20 @@ final class Detecteur {
         return (try? JSONDecoder().decode([Verdict].self, from: Data(json.utf8))) ?? []
     }
 
+    /// « 2276 » et « cciv » donnent l'article 2276 du Code civil. Les abréviations de l'utilisateur comptent aussi.
+    func completer(_ r: Reference, source: String) -> Reference? {
+        for debut in ["", "loi ", "loi n° "] {
+            let lues = detecter("art. \(r.numeroLisible) \(debut)\(source)", codeParDefaut: "")
+            if var x = lues.first, x.estArticle, x.code != nil, x.numero == r.numero {
+                x.extrait = r.extrait
+                x.alinea = r.alinea ?? x.alinea
+                x.ancien = x.ancien ?? r.ancien
+                return x
+            }
+        }
+        return nil
+    }
+
     func detecter(_ texte: String, codeParDefaut: String) -> [Reference] {
         guard let json = contexte.objectForKeyedSubscript("_detecter")?.call(withArguments: [texte, codeParDefaut])?.toString() else { return [] }
         return (try? JSONDecoder().decode([Reference].self, from: Data(json.utf8))) ?? []

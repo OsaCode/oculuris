@@ -114,6 +114,7 @@ actor Bibliotheque {
     }
 
     func chercher(_ r: Reference) async throws -> Contenu {
+        if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature != nil { return articleDeLoi(r) }
         if r.juridiction != nil { return decision(r) }
