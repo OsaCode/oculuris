@@ -1,0 +1,438 @@
+import Foundation
+import Security
+
+struct Contenu: Codable {
+    var titre: String
+    var details: [String] = []
+    var corps: String
+    var lien: URL?
+    var nomLien = "Ouvrir sur Légifrance"
+    /// Vrai si le texte a été trouvé ; les messages d'échec ne sont pas gardés sur le disque.
+    var trouve = false
+    /// Vrai si PISTE a échoué et que le texte vient d'une copie libre à la place.
+    var repli = false
+}
+
+struct Erreur: LocalizedError {
+    var errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+struct Rangs<T: Decodable>: Decodable {
+    struct Rang: Decodable { var row: T }
+    var rows: [Rang]
+}
+
+/// Identifiants PISTE, gardés dans le trousseau du Mac.
+enum Trousseau {
+    private static func base(_ nom: String) -> [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "fr.loupejuridique.piste",
+         kSecAttrAccount as String: nom]
+    }
+    static func lire(_ nom: String) -> String {
+        var q = base(nom)
+        q[kSecReturnData as String] = true
+        var r: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &r) == errSecSuccess, let d = r as? Data else { return "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+    static func ecrire(_ nom: String, _ valeur: String) {
+        SecItemDelete(base(nom) as CFDictionary)
+        guard !valeur.isEmpty else { return }
+        var q = base(nom)
+        q[kSecValueData as String] = Data(valeur.utf8)
+        SecItemAdd(q as CFDictionary, nil)
+    }
+}
+
+/// Va chercher le texte des articles et des arrêts.
+actor Bibliotheque {
+    /// Jeux de données ouverts, un par code, tirés de la base LEGI (louisbrulenaudet sur Hugging Face).
+    private static let jeux: [String: String] = [
+        "civ": "code-civil", "cpc": "code-procedure-civile", "cpp": "code-procedure-penale",
+        "cpce": "code-procedures-civiles-execution", "ccp": "code-commande-publique", "com": "code-commerce",
+        "cp": "code-penal", "trav": "code-travail", "cpi": "code-propriete-intellectuelle",
+        "conso": "code-consommation", "assur": "code-assurances", "mut": "code-mutualite",
+        "css": "code-securite-sociale", "cmf": "code-monetaire-financier", "cgi": "code-impots",
+        "csp": "code-sante-publique", "cch": "code-construction-habitation", "urb": "code-urbanisme",
+        "env": "code-environnement", "route": "code-route", "cja": "code-justice-administrative",
+        "coj": "code-organisation-judiciaire", "crpa": "code-relations-public-administration",
+        "cgct": "code-collectivites-territoriales", "cgppp": "code-propriete-personnes-publiques",
+        "cgfp": "code-fonction-publique", "casf": "code-action-sociale-familles",
+        "ceseda": "code-entree-sejour-etrangers-droit-asile", "csi": "code-securite-interieure",
+        "cjpm": "code-justice-penale-mineurs", "rur": "code-rural-peche-maritime", "educ": "code-education",
+        "patr": "code-patrimoine", "transp": "code-transports", "energ": "code-energie",
+        "sport": "code-sport", "elec": "code-electoral",
+    ]
+
+    private var cache: [String: Fiche] = [:]
+    private let reserve = Reserve.habituelle
+    private var datesJeux: [String: String] = [:]
+    private var jeton: (valeur: String, expire: Date)?
+
+    func oublier() {
+        cache = [:]
+        jeton = nil
+    }
+
+    func chercher(_ r: Reference) async throws -> Contenu {
+        let jours = Reserve.jours
+        // Une application ouverte longtemps ne doit pas garder un vieux texte en mémoire.
+        if let f = cache[r.cle], Reserve.valable(f, max(jours, 1), Date()) { return f.contenu }
+        let gardee = jours > 0 ? reserve.lire(r, jours: jours) : nil
+        // Avec PISTE, une copie libre gardée plus tôt cède la place au texte à jour.
+        if let f = gardee, f.officielle || !pisteConfigure {
+            cache[r.cle] = f
+            return f.contenu
+        }
+        do {
+            let c = r.estArticle ? try await article(r) : try await arret(r)
+            let f = Fiche(cle: r.cle, recupereeLe: Date(), officielle: pisteConfigure && !c.repli, contenu: c)
+            // Après un échec de PISTE, on le réessaiera au prochain clic.
+            if !c.repli { cache[r.cle] = f }
+            if Reserve.jours > 0 && c.trouve && !c.repli { try? reserve.garder(f, r) }
+            return c
+        } catch {
+            guard var c = gardee?.contenu else { throw error }
+            c.details.append("Copie gardée sur ce Mac : la recherche en ligne a échoué")
+            return c
+        }
+    }
+
+    func purger() {
+        reserve.purger(jours: Reserve.jours)
+        cache = cache.filter { Reserve.valable($0.value, max(Reserve.jours, 1), Date()) }
+    }
+
+    func testerPiste() async throws {
+        jeton = nil
+        _ = try await jetonPiste()
+    }
+
+    private var pisteConfigure: Bool { !Trousseau.lire("id").isEmpty && !Trousseau.lire("secret").isEmpty }
+
+    // MARK: Articles
+
+    private func article(_ r: Reference) async throws -> Contenu {
+        var erreurPiste: Error?
+        if pisteConfigure {
+            do { return try await articleLegifrance(r) } catch { erreurPiste = error }
+        }
+        // La base ouverte n'a que les versions en vigueur : le nouvel article 1382 n'est pas l'ancien.
+        if r.ancien == true {
+            return Contenu(titre: r.titre, details: ["Ancienne version"],
+                           corps: "L'ancienne rédaction n'est pas disponible dans la base ouverte, qui ne contient que le droit en vigueur.",
+                           lien: Self.rechercheLegifrance(r))
+        }
+        var c = try await articleOuvert(r)
+        if let e = erreurPiste {
+            c.repli = true
+            c.details.append("Légifrance (PISTE) n'a pas répondu : \(e.localizedDescription)")
+        }
+        return c
+    }
+
+    private func articleOuvert(_ r: Reference) async throws -> Contenu {
+        let introuvable = Contenu(titre: r.titre, corps: "Je n'ai pas trouvé cet article. Vérifie le numéro, ou cherche-le sur Légifrance.",
+                                  lien: Self.rechercheLegifrance(r))
+        guard let code = r.code, let numero = r.numero, let jeu = Self.jeux[code] else { return introuvable }
+        // Seuls des caractères attendus entrent dans la requête.
+        let propre = numero.filter { $0.isLetter || $0.isNumber || "-* ".contains($0) }
+        var filtre = "\"num\"='\(propre)'"
+        if propre == "1" { filtre += " OR \"num\"='1er'" }
+        let articles: [Article] = try await filtrer("louisbrulenaudet/\(jeu)", "default", filtre, 20)
+        let enVigueur = articles.filter { ($0.etat ?? "").hasPrefix("VIGUEUR") }
+        guard let a = (enVigueur.isEmpty ? articles : enVigueur).max(by: { ($0.dateDebut ?? 0) < ($1.dateDebut ?? 0) }) else { return introuvable }
+        var c = contenu(a, r)
+        if let d = await dateDuJeu(jeu) { c.details.append("Base ouverte mise à jour le \(d) : vérifie sur Légifrance si l'article a pu changer depuis") }
+        return c
+    }
+
+    private func dateDuJeu(_ jeu: String) async -> String? {
+        if let d = datesJeux[jeu] { return d }
+        struct Infos: Decodable { var lastModified: String? }
+        guard let u = URL(string: "https://huggingface.co/api/datasets/louisbrulenaudet/\(jeu)"),
+              let d = try? await envoyer(URLRequest(url: u, timeoutInterval: 8)),
+              let iso = try? JSONDecoder().decode(Infos.self, from: d).lastModified else { return nil }
+        let p = iso.prefix(10).split(separator: "-")
+        guard p.count == 3 else { return nil }
+        let date = "\(p[2])/\(p[1])/\(p[0])"
+        datesJeux[jeu] = date
+        return date
+    }
+
+    private struct Article: Decodable {
+        var id: String?
+        var num: String?
+        var texte: String?
+        var texteHtml: String?
+        var etat: String?
+        var dateDebut: Double?
+    }
+
+    private func contenu(_ a: Article, _ r: Reference) -> Contenu {
+        var details: [String] = []
+        if let d = a.dateDebut, d > -6e12 {
+            let f = DateFormatter()
+            f.calendar = Calendar(identifier: .gregorian)
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "Europe/Paris")
+            f.dateFormat = "yyyy-MM-dd"
+            details.append("Version en vigueur depuis le " + (dateLisible(f.string(from: Date(timeIntervalSince1970: d / 1000))) ?? "?"))
+        }
+        if (a.etat ?? "").hasPrefix("ABROGE") { details = ["Article abrogé"] }
+        let corps = texteBrut(a.texteHtml ?? a.texte ?? "")
+        return Contenu(titre: r.titre, details: details, corps: corps.isEmpty ? "Texte vide dans la base." : corps,
+                       lien: a.id.flatMap { URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\($0)") } ?? Self.rechercheLegifrance(r),
+                       trouve: !corps.isEmpty)
+    }
+
+    private func articleLegifrance(_ r: Reference) async throws -> Contenu {
+        guard let numero = r.numero, let nom = r.nomCode else { throw Erreur("référence incomplète") }
+        // « anc. art. 1382 C. civ. » : la veille de la réforme du droit des contrats.
+        var date = Date()
+        if r.ancien == true {
+            guard r.code == "civ" else { throw Erreur("date de l'ancienne version inconnue") }
+            date = ISO8601DateFormatter().date(from: "2016-09-30T00:00:00Z")!
+        }
+        let recherche: [String: Any] = ["fond": "CODE_DATE", "recherche": [
+            "champs": [["typeChamp": "NUM_ARTICLE", "operateur": "ET",
+                        "criteres": [["typeRecherche": "EXACTE", "valeur": numero, "operateur": "ET"]]]],
+            "filtres": [["facette": "NOM_CODE", "valeurs": [nom]], ["facette": "DATE_VERSION", "singleDate": Int(date.timeIntervalSince1970 * 1000)]],
+            "pageNumber": 1, "pageSize": 10, "operateur": "ET", "sort": "PERTINENCE", "typePagination": "ARTICLE",
+        ] as [String: Any]]
+        let trouve = try JSONSerialization.jsonObject(with: try await legifrance("search", recherche)) as? [String: Any]
+        var ident: String?
+        for resultat in trouve?["results"] as? [[String: Any]] ?? [] {
+            for section in resultat["sections"] as? [[String: Any]] ?? [] {
+                for x in section["extracts"] as? [[String: Any]] ?? [] where ident == nil {
+                    let n = (x["num"] as? String ?? "").replacingOccurrences(of: ". ", with: "")
+                    if n == numero { ident = x["id"] as? String }
+                }
+            }
+        }
+        guard let id = ident else { throw Erreur("article introuvable") }
+        struct Reponse: Decodable { var article: Article? }
+        guard let a = try JSONDecoder().decode(Reponse.self, from: try await legifrance("consult/getArticle", ["id": id])).article else { throw Erreur("réponse vide") }
+        var c = contenu(a, r)
+        if r.ancien == true { c.details = ["Rédaction antérieure au 1er octobre 2016"] }
+        return c
+    }
+
+    // MARK: Arrêts
+
+    private struct Decision: Decodable {
+        var id: String
+        var number: String?
+        var chamber: String?
+        var decision_date: String?
+        var solution: String?
+        var summary: String?
+        var text: String?
+        var publication: [String]?
+
+        /// « Publié au Bulletin », « Non publié »… L'API de PISTE peut renvoyer des codes d'une lettre.
+        var mentionPublication: String {
+            let codes = ["b": "Publié au Bulletin", "r": "Publié au Rapport", "l": "Publié aux Lettres de chambre",
+                         "c": "Communiqué", "n": "Non publié"]
+            let m = (publication ?? []).filter { !$0.isEmpty }.map { codes[$0.lowercased()] ?? $0 }
+            return m.isEmpty ? "Publication non renseignée" : m.joined(separator: ", ")
+        }
+    }
+
+    private func arret(_ r: Reference) async throws -> Contenu {
+        var erreurPiste: Error?
+        if pisteConfigure {
+            do { return try await arretJudilibre(r) } catch { erreurPiste = error }
+        }
+        var c = try await arretOuvert(r)
+        if let e = erreurPiste {
+            c.repli = true
+            c.details.append("Judilibre (PISTE) n'a pas répondu : \(e.localizedDescription)")
+        }
+        return c
+    }
+
+    /// Copie ouverte de Judilibre sur Hugging Face (antoinejeannot/jurisprudence).
+    private func arretOuvert(_ r: Reference) async throws -> Contenu {
+        let filtre: String
+        if let p = r.pourvoi {
+            filtre = "\"number\"='\(p.filter { $0.isNumber || "-.".contains($0) })'"
+        } else if let jour = r.date.flatMap(dateISO) {
+            let mots = ["1re chambre civile": "Première%civile", "2e chambre civile": "Deuxi%civile", "3e chambre civile": "Troisi%civile",
+                        "Chambre civile": "%civile", "Chambre commerciale": "%commerciale%", "Chambre sociale": "%sociale%",
+                        "Chambre criminelle": "%criminelle%", "Assemblée plénière": "Assemblée%", "Chambre mixte": "%mixte%"]
+            filtre = "\"decision_date\"='\(jour)' AND \"chamber\" LIKE '\(mots[r.formation ?? ""] ?? "%")'"
+        } else { throw Erreur("référence incomplète") }
+        var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, 2)
+        // Numéro inconnu mais date connue : la fin du numéro suffit souvent à retrouver l'arrêt.
+        if trouves.isEmpty, let p = r.pourvoi, let jour = r.date.flatMap(dateISO) {
+            for motif in ["%-\(p.suffix(6))", "\(p.prefix(5))%"] where trouves.isEmpty {
+                let proches: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation",
+                                                            "\"decision_date\"='\(jour)' AND \"number\" LIKE '\(motif)'", 2)
+                if proches.count == 1 { trouves = proches }
+            }
+        }
+        guard let d = trouves.first, trouves.count == 1 || r.pourvoi != nil else {
+            return Contenu(titre: r.titre,
+                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Cherche-le sur Judilibre."
+                               : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
+                           lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre")
+        }
+        return contenu(d, r)
+    }
+
+    private func contenu(_ d: Decision, _ r: Reference) -> Contenu {
+        // La base complète ce que la mention ne dit pas : formation, date ou numéro.
+        let morceaux = ["Cour de cassation", r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.number ?? r.pourvoi).map { "n° \($0)" }]
+        var c = Contenu(titre: morceaux.compactMap { $0 }.joined(separator: ", "), corps: "",
+                        lien: URL(string: "https://www.courdecassation.fr/decision/\(d.id)"), nomLien: "Ouvrir sur Judilibre")
+        // Une date qui ne colle pas trahit une erreur de lecture ou de prise de notes.
+        if let jour = r.date.flatMap(dateISO), let vrai = d.decision_date?.prefix(10), jour != vrai {
+            c.details.append("Attention : ce pourvoi correspond à un arrêt du \(vrai.split(separator: "-").reversed().joined(separator: "/"))")
+        }
+        if let p = r.pourvoi, let n = d.number, n.filter(\.isNumber) != p.filter(\.isNumber) {
+            c.details.append("Attention : aucun arrêt n° \(p) ; voici celui du même jour au numéro le plus proche")
+        }
+        c.details.append(d.mentionPublication)
+        if let s = d.solution { c.details.append("Solution : \(s)") }
+        let sommaire = texteBrut(d.summary ?? "")
+        c.corps = (sommaire.isEmpty ? "" : "SOMMAIRE\n\(sommaire)\n\nTEXTE INTÉGRAL\n") + texteBrut(d.text ?? "")
+        c.trouve = !c.corps.isEmpty
+        return c
+    }
+
+    private func arretJudilibre(_ r: Reference) async throws -> Contenu {
+        var u = URLComponents(string: "https://api.piste.gouv.fr/cassation/judilibre/v1.0/search")!
+        var q: [URLQueryItem] = [.init(name: "jurisdiction", value: "cc"), .init(name: "page_size", value: "10")]
+        if let p = r.pourvoi {
+            q.append(.init(name: "query", value: p))
+        } else if let jour = r.date.flatMap(dateISO) {
+            q += [.init(name: "query", value: "cassation"), .init(name: "date_start", value: jour), .init(name: "date_end", value: jour)]
+            if let ch = chambre(r.formation) { q.append(.init(name: "chamber", value: ch)) }
+        }
+        u.queryItems = q
+        struct Reponse: Decodable { var results: [Decision] }
+        var trouves = try JSONDecoder().decode(Reponse.self, from: try await judilibre(u.url!)).results
+        if let p = r.pourvoi {
+            let chiffres = p.filter(\.isNumber)
+            trouves = trouves.filter { ($0.number ?? "").filter(\.isNumber) == chiffres }
+        }
+        guard let d = trouves.first, trouves.count == 1 || r.pourvoi != nil else { throw Erreur("pas de résultat unique") }
+        var v = URLComponents(string: "https://api.piste.gouv.fr/cassation/judilibre/v1.0/decision")!
+        v.queryItems = [.init(name: "id", value: d.id), .init(name: "resolve_references", value: "true")]
+        return contenu(try JSONDecoder().decode(Decision.self, from: try await judilibre(v.url!)), r)
+    }
+
+    /// Interroge un jeu de données ouvert. Le serveur se réveille parfois lentement : on insiste un peu.
+    private func filtrer<T: Decodable>(_ jeu: String, _ partie: String, _ filtre: String, _ nombre: Int) async throws -> [T] {
+        var u = URLComponents(string: "https://datasets-server.huggingface.co/filter")!
+        u.queryItems = [.init(name: "dataset", value: jeu), .init(name: "config", value: partie), .init(name: "split", value: "train"),
+                        .init(name: "where", value: filtre), .init(name: "length", value: String(nombre))]
+        for essai in 0... {
+            do {
+                let d = try await envoyer(URLRequest(url: u.url!, timeoutInterval: 30))
+                return try JSONDecoder().decode(Rangs<T>.self, from: d).rows.map(\.row)
+            } catch let e where essai < 3 && !(e is DecodingError) {
+                try await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+        }
+        return []
+    }
+
+    private func chambre(_ f: String?) -> String? {
+        ["1re chambre civile": "civ1", "2e chambre civile": "civ2", "3e chambre civile": "civ3", "Chambre commerciale": "comm",
+         "Chambre sociale": "soc", "Chambre criminelle": "cr", "Assemblée plénière": "pl", "Chambre mixte": "mi"][f ?? ""]
+    }
+
+    // MARK: Réseau
+
+    private func jetonPiste() async throws -> String {
+        if let j = jeton, j.expire > Date() { return j.valeur }
+        var q = URLRequest(url: URL(string: "https://oauth.piste.gouv.fr/api/oauth/token")!, timeoutInterval: 20)
+        q.httpMethod = "POST"
+        q.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let permis = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let champs = ["grant_type": "client_credentials", "scope": "openid", "client_id": Trousseau.lire("id"), "client_secret": Trousseau.lire("secret")]
+        q.httpBody = Data(champs.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: permis) ?? "")" }.joined(separator: "&").utf8)
+        struct Reponse: Decodable {
+            var access_token: String
+            var expires_in: Double?
+        }
+        let r = try JSONDecoder().decode(Reponse.self, from: try await envoyer(q))
+        jeton = (r.access_token, Date().addingTimeInterval((r.expires_in ?? 600) - 60))
+        return r.access_token
+    }
+
+    private func legifrance(_ chemin: String, _ corps: [String: Any]) async throws -> Data {
+        var q = URLRequest(url: URL(string: "https://api.piste.gouv.fr/dila/legifrance/lf-engine-app/\(chemin)")!, timeoutInterval: 25)
+        q.httpMethod = "POST"
+        q.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        q.setValue("application/json", forHTTPHeaderField: "Accept")
+        q.setValue("Bearer \(try await jetonPiste())", forHTTPHeaderField: "Authorization")
+        q.httpBody = try JSONSerialization.data(withJSONObject: corps)
+        return try await envoyer(q)
+    }
+
+    private func judilibre(_ url: URL) async throws -> Data {
+        var q = URLRequest(url: url, timeoutInterval: 25)
+        q.setValue("application/json", forHTTPHeaderField: "Accept")
+        q.setValue("Bearer \(try await jetonPiste())", forHTTPHeaderField: "Authorization")
+        return try await envoyer(q)
+    }
+
+    private func envoyer(_ q: URLRequest) async throws -> Data {
+        let (d, r) = try await URLSession.shared.data(for: q)
+        let statut = (r as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(statut) else {
+            throw Erreur(statut == 401 || statut == 403 ? "accès refusé (identifiants ou conditions d'utilisation à valider sur PISTE)" : "le serveur a répondu par l'erreur \(statut)")
+        }
+        return d
+    }
+
+    // MARK: Liens
+
+    static func rechercheLegifrance(_ r: Reference) -> URL? {
+        var u = URLComponents(string: "https://www.legifrance.gouv.fr/search/all")!
+        u.queryItems = [.init(name: "tab_selection", value: "all"), .init(name: "searchField", value: "ALL"),
+                        .init(name: "query", value: "article \(r.numeroLisible) \(r.nomCode ?? "")"), .init(name: "page", value: "1"), .init(name: "init", value: "true")]
+        return u.url
+    }
+    static func rechercheJudilibre(_ r: Reference) -> URL? {
+        var u = URLComponents(string: "https://www.courdecassation.fr/recherche-judilibre")!
+        u.queryItems = [.init(name: "search_api_fulltext", value: r.pourvoi ?? "")]
+        if let jour = r.date.flatMap(dateISO) { u.queryItems! += [.init(name: "date_du", value: jour), .init(name: "date_au", value: jour)] }
+        return u.url
+    }
+}
+
+/// « 12 janv. 2022 » ou « 12/01/2022 » devient « 2022-01-12 ».
+func dateISO(_ s: String) -> String? {
+    let t = s.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "fr_FR"))
+    let p = t.split(whereSeparator: { " /.".contains($0) || $0.isWhitespace }).map(String.init)
+    guard p.count == 3, let j = Int(p[0].prefix(while: \.isNumber)), let a = Int(p[2]) else { return nil }
+    let mois = ["janv", "fev", "mars", "avr", "mai", "juin", "juil", "aout", "sept", "oct", "nov", "dec"]
+    guard let m = Int(p[1]) ?? mois.firstIndex(where: { p[1].hasPrefix($0) }).map({ $0 + 1 }) else { return nil }
+    return String(format: "%04d-%02d-%02d", a, m, j)
+}
+
+/// « 2006-10-06 » devient « 6 octobre 2006 ».
+func dateLisible(_ iso: String) -> String? {
+    let p = iso.prefix(10).split(separator: "-").compactMap { Int($0) }
+    let mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
+    guard p.count == 3, (1...12).contains(p[1]) else { return nil }
+    return "\(p[2] == 1 ? "1er" : String(p[2])) \(mois[p[1] - 1]) \(p[0])"
+}
+
+/// Retire les balises HTML en gardant les paragraphes.
+func texteBrut(_ html: String) -> String {
+    var s = html.replacingOccurrences(of: "\r", with: "")
+    s = s.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</div>|</li>|</tr>", with: "\n", options: .regularExpression)
+    s = s.replacingOccurrences(of: "<[a-zA-Z/!][^>]*>", with: "", options: .regularExpression)
+    for (a, b) in [("&nbsp;", " "), ("&#160;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] {
+        s = s.replacingOccurrences(of: a, with: b)
+    }
+    s = s.replacingOccurrences(of: "[ \\t]*\\n\\s*", with: "\n\n", options: .regularExpression)
+    return s.trimmingCharacters(in: .whitespacesAndNewlines)
+}

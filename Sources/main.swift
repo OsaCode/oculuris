@@ -1,0 +1,180 @@
+import AppKit
+
+@MainActor
+final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static let unique = Application()
+
+    private var icone: NSStatusItem!
+    private let etat = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let pause = NSMenuItem(title: "", action: #selector(Application.basculerPause), keyEquivalent: "")
+    private let autoriser = NSMenuItem(title: "Autoriser la lecture de l'écran…", action: #selector(Application.demanderAutorisation), keyEquivalent: "")
+    private let bibliotheque = Bibliotheque()
+    private let loupes = Loupes()
+    private var detecteur: Detecteur!
+    private var guetteur: Guetteur!
+    private var encart: Encart!
+    private var reglages: Reglages!
+    private var temoin: Flottante!
+    private var nombre = 0
+    private var souci: String?
+    private var endormi = false
+
+    private var enPause: Bool {
+        get { UserDefaults.standard.bool(forKey: "enPause") }
+        set { UserDefaults.standard.set(newValue, forKey: "enPause") }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let chemin = Bundle.main.url(forResource: "detecteur", withExtension: "js"),
+              let script = try? String(contentsOf: chemin, encoding: .utf8), let d = Detecteur(script: script) else {
+            let a = NSAlert()
+            a.messageText = "Loupe juridique est incomplète"
+            a.informativeText = "Le fichier detecteur.js manque. Relance l'installation."
+            a.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        detecteur = d
+        encart = Encart(bibliotheque: bibliotheque)
+        reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque)
+        guetteur = Guetteur(detecteur: d)
+        guetteur.codeParDefaut = Reglages.codeParDefaut
+        guetteur.quandChange = { [weak self] t in
+            self?.nombre = t.count
+            self?.souci = nil
+            self?.loupes.afficher(t)
+        }
+        guetteur.quandErreur = { [weak self] e in
+            self?.souci = e.localizedDescription
+            self?.loupes.afficher([])
+        }
+        loupes.quandClic = { [weak self] t, cadre in
+            guard let self else { return }
+            self.encart.montrer(t.reference, pres: cadre) { await self.guetteur.verifier(t) }
+        }
+        reglages.quandCodeChange = { [weak self] c in
+            self?.guetteur.codeParDefaut = c
+            self?.guetteur.relire()
+        }
+
+        // Une fenêtre invisible toujours présente, pour que la capture d'écran sache exclure les loupes.
+        temoin = Flottante(NSRect(x: 0, y: 0, width: 1, height: 1))
+        temoin.alphaValue = 0.01
+        temoin.ignoresMouseEvents = true
+        temoin.orderFrontRegardless()
+
+        creerMenus()
+        Task { await bibliotheque.purger() }
+        let centre = NSWorkspace.shared.notificationCenter
+        for (nom, dort) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.sessionDidResignActiveNotification, true),
+                            (NSWorkspace.screensDidWakeNotification, false), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
+            _ = centre.addObserver(forName: nom, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    self?.endormi = dort
+                    self?.actualiser()
+                }
+            }
+        }
+        if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
+        actualiser()
+    }
+
+    private func creerMenus() {
+        icone = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        let image = NSImage(systemSymbolName: "text.magnifyingglass", accessibilityDescription: "Loupe juridique")
+        image?.isTemplate = true
+        icone.button?.image = image
+
+        let menu = NSMenu()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        etat.isEnabled = false
+        let chercher = NSMenuItem(title: "Chercher une référence…", action: #selector(chercherReference), keyEquivalent: "f")
+        let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
+        for i in [pause, autoriser, chercher, ouvrirReglages] { i.target = self }
+        let quitter = NSMenuItem(title: "Quitter Loupe juridique", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        for i in [etat, autoriser, pause, .separator(), chercher, ouvrirReglages, .separator(), quitter] { menu.addItem(i) }
+        icone.menu = menu
+
+        // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
+        let principal = NSMenu()
+        let edition = NSMenuItem()
+        let sousMenu = NSMenu(title: "Édition")
+        sousMenu.addItem(withTitle: "Couper", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        sousMenu.addItem(withTitle: "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        sousMenu.addItem(withTitle: "Coller", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        sousMenu.addItem(withTitle: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        sousMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        edition.submenu = sousMenu
+        principal.addItem(edition)
+        NSApp.mainMenu = principal
+    }
+
+    private func actualiser() {
+        let marche = !enPause && !endormi && CGPreflightScreenCaptureAccess()
+        if marche { guetteur.demarrer() } else {
+            guetteur.arreter()
+            encart.cacher()
+        }
+        icone.button?.appearsDisabled = !marche
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        let permis = CGPreflightScreenCaptureAccess()
+        if permis && !guetteur.actif && !enPause { actualiser() }
+        autoriser.isHidden = permis
+        pause.isHidden = !permis
+        pause.title = enPause ? "Reprendre" : "Mettre en pause"
+        if !permis { etat.title = "Autorisation manquante" }
+        else if enPause { etat.title = "En pause" }
+        else if let s = souci { etat.title = "Lecture impossible : \(s)" }
+        else { etat.title = nombre == 0 ? "Aucune référence à l'écran" : nombre == 1 ? "1 référence à l'écran" : "\(nombre) références à l'écran" }
+    }
+
+    @objc private func basculerPause() {
+        enPause.toggle()
+        actualiser()
+    }
+
+    @objc private func demanderAutorisation() {
+        CGRequestScreenCaptureAccess()
+        Reglages.ouvrirAutorisationEcran()
+    }
+
+    @objc private func montrerReglages() { reglages.montrer() }
+
+    /// Saisie à la main, pour ce que la lecture de l'écran aurait manqué.
+    @objc private func chercherReference() {
+        let a = NSAlert()
+        a.messageText = "Chercher une référence"
+        a.informativeText = "Par exemple : 1240 cciv, L. 225-38 ccom"
+        let champ = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        if let copie = NSPasteboard.general.string(forType: .string), copie.count < 80,
+           !detecteur.detecter(copie, codeParDefaut: "").isEmpty { champ.stringValue = copie }
+        a.accessoryView = champ
+        a.addButton(withTitle: "Chercher")
+        a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = champ
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let saisie = champ.stringValue
+        let code = Reglages.codeParDefaut
+        guard let r = detecteur.detecter(saisie, codeParDefaut: code).first ?? detecteur.detecter("art. " + saisie, codeParDefaut: code).first else {
+            let b = NSAlert()
+            b.messageText = "Référence non reconnue"
+            b.informativeText = "Essaie avec le numéro suivi du code, par exemple 1240 cciv."
+            b.runModal()
+            return
+        }
+        let souris = NSEvent.mouseLocation
+        encart.montrer(r, pres: NSRect(x: souris.x, y: souris.y, width: 1, height: 1))
+    }
+}
+
+// NSApplication ne garde pas son délégué : la propriété statique le maintient en vie.
+MainActor.assumeIsolated {
+    let application = NSApplication.shared
+    application.delegate = Application.unique
+    application.setActivationPolicy(.accessory)
+    application.run()
+}

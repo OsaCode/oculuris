@@ -1,0 +1,157 @@
+import Foundation
+import JavaScriptCore
+
+struct Reference: Codable, Hashable {
+    var type: String
+    var debut: Int
+    var fin: Int
+    var ancre: Int
+    var extrait: String
+    var numero: String?
+    var code: String?
+    var nomCode: String?
+    var alinea: Int?
+    var ancien: Bool?
+    var etSuivants: Bool?
+    var codeSuppose: Bool?
+    var formation: String?
+    var date: String?
+    var pourvoi: String?
+    /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
+    var contexte: String?
+
+    var estArticle: Bool { type == "article" }
+
+    /// « L225-38 » devient « L. 225-38 ».
+    var numeroLisible: String {
+        guard let n = numero else { return "" }
+        guard let i = n.firstIndex(where: { $0.isNumber || $0 == "*" }), i != n.startIndex else { return n }
+        return n[..<i] + ". " + n[i...]
+    }
+
+    var titre: String {
+        if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
+        return (["Cour de cassation", formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
+    }
+
+    var cle: String { [type, code, numero, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
+}
+
+struct CodeConnu: Codable {
+    var id: String
+    var nom: String
+}
+
+/// Fait tourner detecteur.js, le même fichier que la page d'essai.
+final class Detecteur {
+    private let contexte = JSContext()!
+    let codes: [CodeConnu]
+
+    init?(script: String) {
+        contexte.evaluateScript(script)
+        contexte.evaluateScript("""
+        function _detecter(t, d) { return JSON.stringify(DetecteurJuridique.detecter(t, { codeParDefaut: d })); }
+        function _codes() { return JSON.stringify(DetecteurJuridique.CODES); }
+        """)
+        guard let json = contexte.objectForKeyedSubscript("_codes")?.call(withArguments: [])?.toString(),
+              let liste = try? JSONDecoder().decode([CodeConnu].self, from: Data(json.utf8)) else { return nil }
+        codes = liste
+    }
+
+    func detecter(_ texte: String, codeParDefaut: String) -> [Reference] {
+        guard let json = contexte.objectForKeyedSubscript("_detecter")?.call(withArguments: [texte, codeParDefaut])?.toString() else { return [] }
+        return (try? JSONDecoder().decode([Reference].self, from: Data(json.utf8))) ?? []
+    }
+}
+
+/// Une ligne lue à l'écran. Coordonnées entre 0 et 1, origine en bas à gauche.
+struct Ligne {
+    var texte: String
+    var cadre: CGRect
+}
+
+/// Remet les lignes dans l'ordre de lecture : une référence coupée en fin de ligne reste entière,
+/// et deux colonnes voisines ne se mélangent pas.
+func ordonner(_ lignes: [Ligne], rapport: CGFloat) -> [(indice: Int, separateur: String)] {
+    // 1. Recoller les morceaux d'une même ligne (gras, lien, emoji : la lecture les sépare souvent).
+    // rapport = largeur / hauteur de l'écran, pour comparer les distances dans la même unité.
+    struct Rang {
+        var morceaux: [Int]
+        var cadre: CGRect
+        var hauteur: CGFloat
+    }
+    var rangs: [Rang] = []
+    for i in lignes.indices.sorted(by: { lignes[$0].cadre.minX < lignes[$1].cadre.minX }) {
+        let b = lignes[i].cadre
+        var choisi: (rang: Int, ecart: CGFloat)?
+        for (n, r) in rangs.enumerated() {
+            let a = lignes[r.morceaux.last!].cadre
+            let h = min(a.height, b.height)
+            let ecart = (b.minX - a.maxX) * rapport
+            guard abs(a.midY - b.midY) < h * 0.5, ecart > -h * 1.5, ecart < h * 1.5 else { continue }
+            if abs(ecart) < abs(choisi?.ecart ?? .infinity) { choisi = (n, ecart) }
+        }
+        if let c = choisi {
+            rangs[c.rang].morceaux.append(i)
+            rangs[c.rang].cadre = rangs[c.rang].cadre.union(b)
+            rangs[c.rang].hauteur = min(rangs[c.rang].hauteur, b.height)
+        } else {
+            rangs.append(Rang(morceaux: [i], cadre: b, hauteur: b.height))
+        }
+    }
+
+    // 2. Suivre chaque paragraphe vers le bas, en se fiant à la ligne entière et non à son dernier morceau.
+    let ordre = rangs.indices.sorted { rangs[$0].cadre.midY > rangs[$1].cadre.midY }
+    var vus = Set<Int>()
+    var resultat: [(indice: Int, separateur: String)] = []
+    for depart in ordre where !vus.contains(depart) {
+        var courant = depart
+        var separateur = "\n¤\n"
+        while true {
+            vus.insert(courant)
+            for (n, i) in rangs[courant].morceaux.enumerated() { resultat.append((i, n == 0 ? separateur : " ")) }
+            let a = rangs[courant]
+            let suivant = ordre.filter { j in
+                let b = rangs[j]
+                let pas = a.cadre.midY - b.cadre.midY
+                let h = max(a.hauteur, b.hauteur)
+                return !vus.contains(j) && pas > h * 0.6 && pas < h * 2.6 && b.cadre.minX < a.cadre.maxX && b.cadre.maxX > a.cadre.minX
+                    && b.hauteur < a.hauteur * 1.7 && b.hauteur > a.hauteur * 0.55
+            }.max { rangs[$0].cadre.midY < rangs[$1].cadre.midY }
+            guard let s = suivant else { break }
+            courant = s
+            separateur = "\n"
+        }
+    }
+    return resultat
+}
+
+/// Départage plusieurs lectures d'une même mention : le numéro lu le plus souvent l'emporte,
+/// puis la lecture la plus complète (code, formation, date).
+func departager(_ origine: Reference, _ relectures: [[Reference]]) -> Reference {
+    func numero(_ r: Reference) -> String { r.numero ?? r.pourvoi ?? r.date ?? "" }
+    func ressemblance(_ a: Reference, _ b: Reference) -> Double {
+        let x = Array(numero(a).filter(\.isNumber)), y = Array(numero(b).filter(\.isNumber))
+        guard a.type == b.type, !x.isEmpty, x.count == y.count else { return 0 }
+        return Double(zip(x, y).filter { $0 == $1 }.count) / Double(x.count)
+    }
+    func richesse(_ r: Reference) -> Int {
+        (r.code != nil && r.codeSuppose != true ? 2 : 0) + (r.formation != nil ? 1 : 0) + (r.date != nil ? 1 : 0) + (r.pourvoi != nil ? 1 : 0)
+    }
+    let voix = [origine] + relectures.compactMap { l in
+        l.filter { ressemblance(origine, $0) >= 0.6 }.max { (ressemblance(origine, $0), richesse($0)) < (ressemblance(origine, $1), richesse($1)) }
+    }
+    let compte = Dictionary(grouping: voix, by: numero)
+    let meilleur = compte.max { $0.value.count < $1.value.count }!
+    // Sans majorité nette, on garde la première lecture.
+    let gagnants = meilleur.value.count > 1 ? meilleur.value : [origine]
+    return gagnants.enumerated().max { (richesse($0.element), -$0.offset) < (richesse($1.element), -$1.offset) }!.element
+}
+
+/// Compare deux vignettes grises de l'écran, case par case.
+func casesChangees(_ a: [UInt8], _ b: [UInt8], seuil: Int = 14) -> Int {
+    guard a.count == b.count else { return Int.max }
+    var n = 0
+    for i in a.indices where abs(Int(a[i]) - Int(b[i])) > seuil { n += 1 }
+    return n
+}
