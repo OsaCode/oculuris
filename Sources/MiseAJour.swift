@@ -39,7 +39,7 @@ struct Installateur {
         return p.valide ? p : nil
     }
 
-    /// À appeler hors du fil principal. En cas de succès, installer.sh ferme l'application puis rouvre la nouvelle.
+    /// À appeler hors du fil principal. En cas de succès, il reste à redémarrer l'application.
     func installer(_ p: Publication) throws {
         guard p.valide else { throw Erreur("numéro de version inattendu") }
         let f = FileManager.default
@@ -52,7 +52,7 @@ struct Installateur {
               let racine = try f.contentsOfDirectory(at: sources, includingPropertiesForKeys: nil).first(where: { f.fileExists(atPath: $0.appendingPathComponent("installer.sh").path) })
         else { throw Erreur("l'archive téléchargée est illisible") }
         try controler(racine, p)
-        // La sortie va dans un fichier : ce script survit à la fermeture de l'application.
+        // La sortie va dans un fichier, pour pouvoir expliquer un échec.
         guard lancer("/bin/bash", [racine.appendingPathComponent("installer.sh").path], journal: journal) == 0 else { throw Erreur(derniereLigne()) }
     }
 
@@ -78,6 +78,7 @@ struct Installateur {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: programme)
         p.arguments = arguments
+        p.environment = ProcessInfo.processInfo.environment.merging(["OCULURIS_REDEMARRE_SEUL": "1"]) { _, b in b }
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
@@ -147,9 +148,10 @@ final class MiseAJour {
         Task {
             do {
                 try await Task.detached(priority: .userInitiated) { try i.installer(p) }.value
-                // installer.sh nous a normalement déjà fermés.
                 occupe = false
-                dire("Version \(p.version) installée. Redémarre Oculuris pour l'utiliser.")
+                disponible = nil
+                dire("Version \(p.version) installée, redémarrage…")
+                redemarrer()
             } catch {
                 occupe = false
                 dire("Mise à jour impossible : \(error.localizedDescription)")

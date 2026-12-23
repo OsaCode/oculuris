@@ -42,9 +42,13 @@ if ! mv "$NOUVELLE" "$DEST/Oculuris.app"; then
 fi
 echo "Installée dans $DEST." | tee -a journal.txt
 
-# Ce script peut avoir été lancé par Oculuris lui-même : il doit survivre à sa fermeture.
+# Depuis la 0.4.1, Oculuris redémarre lui-même après une mise à jour.
+[ -n "$OCULURIS_REDEMARRE_SEUL" ] && exit 0
+
+# Les versions 0.3 et 0.4 comptent sur ce script, qui doit alors survivre à leur fermeture.
+# Sans -a, pkill épargne l'application qui l'a lancé.
 trap '' HUP PIPE
-pkill -x Oculuris && sleep 1
+pkill -a -x Oculuris && sleep 1
 # L'application s'appelait « Loupe juridique » : les deux ne doivent pas tourner ensemble.
 pkill -x LoupeJuridique && sleep 1
 for ANCIENNE in "/Applications/Loupe juridique.app" "$HOME/Applications/Loupe juridique.app"; do

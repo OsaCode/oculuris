@@ -187,12 +187,13 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 // NSApplication ne garde pas son délégué : la propriété statique le maintient en vie.
-/// Quitte, puis rouvre l'application une seconde plus tard.
+/// Quitte, puis rouvre l'application dès que celle-ci est vraiment fermée.
 @MainActor
 func redemarrer() {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/bin/sh")
-    p.arguments = ["-c", "sleep 1; exec /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+    p.arguments = ["-c", "i=0; while kill -0 \"$1\" 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done; exec /usr/bin/open \"$0\"",
+                   Bundle.main.bundlePath, String(ProcessInfo.processInfo.processIdentifier)]
     do {
         try p.run()
         NSApp.terminate(nil)
