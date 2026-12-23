@@ -104,7 +104,7 @@ La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de ma
 
 Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres licences.
 
-**Les copies libres ont du retard**, parfois de plus d'un an. L'encart indique la date de la base pour les articles. Vérifiez sur Légifrance ou Judilibre avant de citer un texte.
+**Les copies libres ont du retard**, parfois de plus d'un an. À côté du titre d'un article, l'encart indique la date à laquelle le texte était applicable, en rouge au-delà de 15 jours. Vérifiez sur Légifrance ou Judilibre avant de citer un texte.
 
 ## Limites connues
 

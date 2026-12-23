@@ -15,6 +15,19 @@ struct Contenu: Codable {
     var aCopier: String?
     /// Faux pour un arrêt sans résumé : seule la référence est alors copiée.
     var resumePresent: Bool?
+    /// Jour auquel la source garantit le texte d'un article.
+    var applicableAu: Date?
+
+    /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
+    func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
+        guard let d = applicableAu else { return nil }
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone(identifier: "Europe/Paris")
+        f.dateFormat = "dd/MM/yyyy"
+        return ("(applicable au \(f.string(from: d)))", maintenant.timeIntervalSince(d) > 15 * 86_400)
+    }
 }
 
 struct Erreur: LocalizedError {
@@ -72,7 +85,7 @@ actor Bibliotheque {
 
     private var cache: [String: Fiche] = [:]
     private let reserve = Reserve.habituelle
-    private var datesJeux: [String: String] = [:]
+    private var datesJeux: [String: Date] = [:]
     private var jeton: (valeur: String, expire: Date)?
 
     func oublier() {
@@ -86,7 +99,8 @@ actor Bibliotheque {
         if let f = cache[r.cle], Reserve.valable(f, max(jours, 1), Date()) { return f.contenu }
         let gardee = jours > 0 ? reserve.lire(r, jours: jours) : nil
         // Avec PISTE, une copie libre gardée plus tôt cède la place au texte à jour.
-        if let f = gardee, f.officielle || !pisteConfigure, f.contenu.aCopier != nil {
+        if let f = gardee, f.officielle || !pisteConfigure, f.contenu.aCopier != nil,
+           !r.estArticle || r.ancien == true || f.contenu.applicableAu != nil {
             cache[r.cle] = f
             return f.contenu
         }
@@ -149,19 +163,17 @@ actor Bibliotheque {
         let enVigueur = articles.filter { ($0.etat ?? "").hasPrefix("VIGUEUR") }
         guard let a = (enVigueur.isEmpty ? articles : enVigueur).max(by: { ($0.dateDebut ?? 0) < ($1.dateDebut ?? 0) }) else { return introuvable }
         var c = contenu(a, r)
-        if let d = await dateDuJeu(jeu) { c.details.append("Base ouverte mise à jour le \(d) : vérifie sur Légifrance si l'article a pu changer depuis") }
+        c.applicableAu = await dateDuJeu(jeu)
         return c
     }
 
-    private func dateDuJeu(_ jeu: String) async -> String? {
+    private func dateDuJeu(_ jeu: String) async -> Date? {
         if let d = datesJeux[jeu] { return d }
         struct Infos: Decodable { var lastModified: String? }
         guard let u = URL(string: "https://huggingface.co/api/datasets/louisbrulenaudet/\(jeu)"),
               let d = try? await envoyer(URLRequest(url: u, timeoutInterval: 8)),
-              let iso = try? JSONDecoder().decode(Infos.self, from: d).lastModified else { return nil }
-        let p = iso.prefix(10).split(separator: "-")
-        guard p.count == 3 else { return nil }
-        let date = "\(p[2])/\(p[1])/\(p[0])"
+              let iso = try? JSONDecoder().decode(Infos.self, from: d).lastModified,
+              let date = ISO8601DateFormatter().date(from: iso.prefix(19) + "Z") else { return nil }
         datesJeux[jeu] = date
         return date
     }
@@ -221,7 +233,7 @@ actor Bibliotheque {
         struct Reponse: Decodable { var article: Article? }
         guard let a = try JSONDecoder().decode(Reponse.self, from: try await legifrance("consult/getArticle", ["id": id])).article else { throw Erreur("réponse vide") }
         var c = contenu(a, r)
-        if r.ancien == true { c.details = ["Rédaction antérieure au 1er octobre 2016"] }
+        if r.ancien == true { c.details = ["Rédaction antérieure au 1er octobre 2016"] } else { c.applicableAu = Date() }
         return c
     }
 

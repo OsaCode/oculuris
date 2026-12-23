@@ -291,7 +291,15 @@ final class Encart: NSObject, NSWindowDelegate {
         var d = c.details
         if r.codeSuppose == true { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
-        titre.stringValue = c.titre
+        let t = NSMutableAttributedString(string: c.titre, attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
+        // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
+        let date = c.fraicheur() ?? (r.estArticle && c.trouve && r.ancien != true ? ("(date inconnue)", true) : nil)
+        if let (texteDate, perimee) = date {
+            t.append(NSAttributedString(string: "  " + texteDate, attributes: [.font: NSFont.systemFont(ofSize: 11),
+                                                                              .foregroundColor: perimee ? NSColor.systemRed : NSColor.secondaryLabelColor]))
+        }
+        titre.attributedStringValue = t
+        titre.toolTip = date?.1 == true ? "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance." : nil
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
         texte.string = c.corps
