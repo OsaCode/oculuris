@@ -26,8 +26,12 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
     private let miseAJour: MiseAJour
-    private let onglets = NSSegmentedControl(labels: ["Général", "Textes et sources", "Copiage"], trackingMode: .selectOne, target: nil, action: nil)
+    private let onglets = NSSegmentedControl(labels: ["Général", "Apparence", "Textes et sources", "Copiage"], trackingMode: .selectOne, target: nil, action: nil)
+    /// Dans l'ordre des onglets.
+    private enum Onglet: Int { case general, apparence, textes, copiage }
+    private var onglet: Onglet { Onglet(rawValue: onglets.selectedSegment) ?? .general }
     private var general: [NSView] = []
+    private var apparence: [NSView] = []
     private var textes: [NSView] = []
     private var copiage: [NSView] = []
     private let choixFormat = NSPopUpButton()
@@ -178,16 +182,16 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
         actionsMaj.spacing = 8
         general = [
-            intitule("Article cité sans code ni loi"), choixCode,
-            intitule("Apparence de la loupe"), ligneStyle,
-        ] + lignesPerso + [
-            caseReactivite,
-            intitule("Apparence de l'encart"), ligneType, ligneVerre, exemple,
-            ouverture,
+            intitule("Démarrage"), ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
             intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj, soutien,
         ]
+        apparence = [intitule("Loupe"), ligneStyle] + lignesPerso + [
+            caseReactivite,
+            intitule("Encart"), ligneType, ligneVerre, exemple,
+        ]
         textes = [
+            intitule("Article cité sans code ni loi"), choixCode,
             intitule("Base officielle des codes et des lois (recommandée)"), etatBase, barre, actionsBase,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
@@ -230,11 +234,11 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         onglets.target = self
         onglets.action = #selector(changerOnglet)
         onglets.selectedSegment = 0
-        let pile = NSStackView(views: [onglets] + general + textes + copiage)
+        let pile = NSStackView(views: [onglets] + general + apparence + textes + copiage)
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [onglets, genreCopie, noteFormat, choixCode, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [onglets, genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         let vue = NSView()
         vue.addSubview(pile)
@@ -296,16 +300,17 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     @objc private func changerOnglet() {
-        let onglet = onglets.selectedSegment, premier = onglet == 0
-        for v in general { v.isHidden = !premier }
-        for v in copiage { v.isHidden = onglet != 2 }
+        for v in general { v.isHidden = onglet != .general }
+        for v in apparence { v.isHidden = onglet != .apparence }
+        for v in copiage { v.isHidden = onglet != .copiage }
         if !Verre.disponible { ligneChoixVerre?.isHidden = true }
-        for v in lignesPerso { v.isHidden = !premier || !StyleLoupe.personnalise }
-        for v in textes { v.isHidden = onglet != 1 }
+        for v in lignesPerso { v.isHidden = onglet != .apparence || !StyleLoupe.personnalise }
+        for v in textes { v.isHidden = onglet != .textes }
         switch onglet {
-        case 0: actualiserMaj()
-        case 1: actualiserBase()
-        default: actualiserCopie()
+        case .general: actualiserMaj()
+        case .apparence: break
+        case .textes: actualiserBase()
+        case .copiage: actualiserCopie()
         }
         ajusterFenetre()
     }
@@ -372,7 +377,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     private func actualiserCopie() {
-        let arret = pourArrets, c = Copie.reglages(arret: arret), visible = onglets.selectedSegment == 2
+        let arret = pourArrets, c = Copie.reglages(arret: arret), visible = onglet == .copiage
         choixNiveau.removeAllItems()
         for n in Copie.Niveau.allCases { choixNiveau.addItem(withTitle: n.nom(arret: arret)) }
         choixFormat.selectItem(at: Copie.Format.allCases.firstIndex(of: c.format) ?? 0)
@@ -419,7 +424,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func actualiserMaj() {
         etatMaj.stringValue = miseAJour.message
-        etatMaj.isHidden = miseAJour.message.isEmpty || onglets.selectedSegment != 0
+        etatMaj.isHidden = miseAJour.message.isEmpty || onglet != .general
         boutonMaj.title = miseAJour.disponible.map { "Mettre à jour vers \($0.version)" } ?? "Rechercher une mise à jour"
         boutonMaj.isEnabled = !miseAJour.occupe
         if fenetre.isVisible { ajusterFenetre() }
@@ -434,7 +439,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func actualiserBase() {
         // Un message d'échec reste affiché au-dessus du bilan jusqu'à la prochaine action.
         etatBase.stringValue = gardien.enCours ? gardien.message : [gardien.message, gardien.bilan].filter { !$0.isEmpty }.joined(separator: "\n")
-        barre.isHidden = !gardien.enCours || gardien.progression == nil || onglets.selectedSegment != 1
+        barre.isHidden = !gardien.enCours || gardien.progression == nil || onglet != .textes
         barre.doubleValue = gardien.progression ?? 0
         boutonBase.title = gardien.enCours ? "Interrompre" : !gardien.installee ? "Télécharger" : gardien.contientLois ? "Mettre à jour" : "Ajouter les lois"
         supprimerBase.isHidden = gardien.enCours || !gardien.installee
