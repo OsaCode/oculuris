@@ -9,7 +9,7 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 | | Place sur le Mac | À télécharger |
 |---|---|---|
 | **Sans source locale** | moins de 10 Mo, plus les textes consultés gardés deux semaines | rien : chaque texte est cherché en ligne au clic |
-| **Avec les sources cochées par défaut** (Conseil constitutionnel, textes européens, codes, lois, arrêts publiés) | 1,6 Go | 1,5 Go |
+| **Avec les sources cochées par défaut** (Conseil constitutionnel, CEDH, textes de l'Union, codes, lois, arrêts publiés) | 1,6 Go | 1,5 Go |
 | **Les mêmes, avec le Conseil d'État et le Tribunal des conflits** | 2,2 Go | 2,7 Go |
 | **Avec toutes les sources** | environ 5 Go (estimation) | 3,4 Go |
 
@@ -148,8 +148,9 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 |---|---|---|---|
 | Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
 | Sources constitutionnelles | Constitution de 1958, en vigueur ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
-| Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux | 3 Mo (estimation) | 2 Mo (estimation) |
-| Règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
+| Normes de la CEDH | Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16 | 1 Mo (estimation) | moins de 1 Mo |
+| Union européenne : traités et Charte | TUE, TFUE, Charte des droits fondamentaux | 2 Mo (estimation) | 1 Mo (estimation) |
+| Union européenne : règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
 | Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
 | CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | 680 Mo sans les CAA ; environ 1 à 2 Go de plus avec (estimation) |
 | Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 610 Mo |

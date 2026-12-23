@@ -65,7 +65,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
     private let casesSources: [(partie: PartieLocale, case: NSButton)] = [
         (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.const58, "Const. 1958", "Constitution du 4 octobre 1958, dans sa version en vigueur. La source « Lois » y ajoute les versions antérieures"),
-        (.traites, "ConvEDH, traités", "Convention européenne des droits de l'homme et ses protocoles, traités de l'Union européenne et Charte des droits fondamentaux"),
+        (.cedh, "Convention et protocoles", "Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16"),
+        (.traites, "Traités et Charte", "TUE, TFUE et Charte des droits fondamentaux de l'Union européenne"),
         (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
         (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
@@ -250,7 +251,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
             sourcesConstitutionnelles,
             source("Conseil constitutionnel", [.constit]),
-            source("Textes européens", [.traites, .ue]),
+            source("Normes de la CEDH", [.cedh]),
+            source("Textes de l'Union européenne", [.traites, .ue]),
             source("Dispositions légales", [.codes, .lois]),
             source("Jurisprudence administrative", [.ce, .caa]),
             source("Jurisprudence judiciaire", [.cass, .inca]),

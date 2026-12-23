@@ -61,10 +61,12 @@ struct Traite {
 struct BaseTraites: SourceOfficielle {
     private static let racine = Reserve.habituelle.dossier.deletingLastPathComponent()
     static let habituelle = BaseTraites(dossier: racine.appendingPathComponent("Traités", isDirectory: true),
-                                        source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:", groupes: ["tue", "tfue", "charte", "convedh"], partie: .traites)
-    /// Texte français, rangé à part des traités européens.
+                                        source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:", groupes: ["tue", "tfue", "charte"], partie: .traites)
+    /// Conseil de l'Europe, et non Union européenne : à part.
+    static let cedh = BaseTraites(dossier: racine.appendingPathComponent("CEDH", isDirectory: true), source: adresseEDH, groupes: ["convedh"], partie: .cedh)
+    /// Texte français.
     static let constitution1958 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1958", isDirectory: true), source: adresse1958, groupes: ["const58"], partie: .const58)
-    static func pour(_ id: String) -> BaseTraites { id == "const58" ? constitution1958 : habituelle }
+    static func pour(_ id: String) -> BaseTraites { id == "const58" ? constitution1958 : contenu("convedh").contains(id) ? cedh : habituelle }
     private static func contenu(_ groupe: String) -> [String] { groupe == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [groupe] }
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
     /// Texte du Bureau des traités, sans les protocoles additionnels.
