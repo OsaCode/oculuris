@@ -83,7 +83,7 @@ final class TexteEncart: NSTextView {
         let tout = NSRange(location: 0, length: s.length)
         s.enumerateAttribute(.link, in: tout) { v, zone, _ in
             guard v != nil else { return }
-            for a in [.link, .toolTip, .underlineStyle, .foregroundColor] as [NSAttributedString.Key] { s.removeAttribute(a, range: zone) }
+            for a in [.link, .toolTip, .underlineStyle] as [NSAttributedString.Key] { s.removeAttribute(a, range: zone) }
         }
         let p = NSPasteboard.general
         p.clearContents()
@@ -556,6 +556,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Ouvre l'un d'eux dans un encart voisin.
     var quandRenvoi: ((Reference, NSRect, NSRect) -> Void)?
     private var renvois: [Reference] = []
+    private let colonnes = VueComparaison(frame: .zero)
     /// Encart d'où l'on vient : celui-ci s'ouvre à côté.
     private var voisin: NSRect?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
@@ -660,6 +661,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         texte.delegate = self
         // Chaque lien garde sa couleur : en comparaison, le rouge et le vert doivent rester visibles.
         texte.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        for v in [colonnes.gauche, colonnes.droite] { v.delegate = self }
         defilement.documentView = texte
         defilement.drawsBackground = false
         defilement.hasVerticalScroller = true
@@ -970,23 +972,21 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     /// Rend cliquables les articles et arrêts cités dans le texte affiché.
-    private func lierRenvois(_ c: Contenu, _ r: Reference) {
-        renvois = []
-        guard c.trouve, !enQuestion, let t = texte.textStorage, let citer else { return }
+    private func lierRenvois(_ vue: NSTextView, _ c: Contenu, _ r: Reference) {
+        guard c.trouve, !enQuestion, let t = vue.textStorage, let citer else { return }
         let s = t.string as NSString
         var depuis = r
         // La date de l'arrêt dit de quelle rédaction il parle.
         if let d = c.citation?.date ?? r.date {
             depuis.date = d.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}", options: .regularExpression).map { String(d[$0]) } ?? dateISO(d)
         }
-        renvois = citer(t.string, depuis)
+        let premier = renvois.count, cites = citer(t.string, depuis)
+        renvois += cites
         t.beginEditing()
-        for (i, x) in renvois.enumerated() {
+        for (i, x) in cites.enumerated() {
             let zone = Renvois.etendue(x, dans: s)
             guard t.attribute(.link, at: zone.location, effectiveRange: nil) == nil else { continue }
-            t.addAttributes([.link: "renvoi:\(i)", .toolTip: "Ouvrir : " + x.titre], range: zone)
-            if ancienne == nil { t.addAttribute(.foregroundColor, value: NSColor.linkColor, range: zone) }
-            else { t.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: zone) }
+            t.addAttributes([.link: "renvoi:\(premier + i)", .toolTip: "Ouvrir : " + x.titre, .underlineStyle: NSUnderlineStyle.single.rawValue], range: zone)
         }
         t.endEditing()
     }
@@ -1000,7 +1000,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             remplir(liste, r)
         } else if l.hasPrefix("renvoi:"), let i = Int(l.dropFirst(7)), renvois.indices.contains(i) {
             // L'encart de départ reste ouvert, pour pouvoir y revenir.
-            let zone = texte.firstRect(forCharacterRange: NSRange(location: charIndex, length: 1), actualRange: nil)
+            let zone = textView.firstRect(forCharacterRange: NSRange(location: charIndex, length: 1), actualRange: nil)
             epingler()
             quandRenvoi?(renvois[i], zone, cadre)
         } else if l.hasPrefix("choix:") {
@@ -1128,11 +1128,14 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
         if let a = ancienne {
-            texte.textStorage?.setAttributedString(a.ecarts.rendre(police: Self.police, titres: (a.contenu.periode ?? "Ancienne version", c.periode ?? "Nouvelle version")))
+            colonnes.montrer(a.ecarts, police: Self.police, titres: (a.contenu.periode ?? "Ancienne version", c.periode ?? "Nouvelle version"))
         } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
             texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
         }
-        lierRenvois(c, r)
+        renvois = []
+        for v in ancienne == nil ? [texte] : [colonnes.gauche, colonnes.droite] { lierRenvois(v, c, r) }
+        let page: NSView = ancienne == nil ? texte : colonnes
+        if defilement.documentView !== page { defilement.documentView = page }
         lien = c.lien
         contenu = c
         montrerCopie(false)
@@ -1154,8 +1157,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // En comparaison, l'encart s'élargit ; il reprend sa largeur ensuite.
         let largeur = min(ancienne != nil ? choix.largeur : fixe ? largeurSimple ?? cadre.width : choix.largeur, ecran.width - 16)
         adapterLargeur(largeur)
-        texte.setFrameSize(NSSize(width: largeur - 32, height: texte.frame.height))
-        if let gestion = texte.layoutManager, let conteneur = texte.textContainer {
+        if ancienne != nil {
+            colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0))
+            hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4))
+        } else { texte.setFrameSize(NSSize(width: largeur - 32, height: texte.frame.height)) }
+        if ancienne == nil, let gestion = texte.layoutManager, let conteneur = texte.textContainer {
             gestion.ensureLayout(for: conteneur)
             hauteurTexte.constant = min(choix.hauteurTexte, max(24, gestion.usedRect(for: conteneur).height + 8))
         }
@@ -1196,7 +1202,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
         }
         poser(NSRect(x: x, y: y, width: taille.width, height: taille.height))
-        texte.scrollToBeginningOfDocument(nil)
+        if ancienne == nil { texte.scrollToBeginningOfDocument(nil) } else { colonnes.scroll(.zero) }
     }
 
     /// Applique tout de suite un changement de translucidité à l'encart ouvert.

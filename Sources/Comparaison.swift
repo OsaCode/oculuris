@@ -189,43 +189,125 @@ struct Comparaison: Sendable {
 
     // MARK: Affichage
 
-    /// Deux colonnes : en rouge à gauche ce qui a disparu, en vert à droite ce qui a été ajouté.
-    @MainActor
-    func rendre(police: NSFont, titres: (String, String)) -> NSAttributedString {
+    /// Le texte d'une colonne : un alinéa par ligne du tableau, vide si l'autre version est seule à l'avoir.
+    func colonne(gauche: Bool, police: NSFont) -> NSAttributedString {
         // Un peu de noir ou de blanc selon le mode : le vert du système est trop pâle pour du texte.
-        let rouge = NSColor.systemRed.blended(withFraction: 0.12, of: .labelColor) ?? .systemRed
-        let vert = NSColor.systemGreen.blended(withFraction: 0.35, of: .labelColor) ?? .systemGreen
-        let tableau = NSTextTable()
-        tableau.numberOfColumns = 2
-        tableau.layoutAlgorithm = .fixedLayoutAlgorithm
-        tableau.setContentWidth(100, type: .percentageValueType)
+        let teinte = gauche ? NSColor.systemRed.blended(withFraction: 0.12, of: .labelColor) ?? .systemRed
+            : NSColor.systemGreen.blended(withFraction: 0.35, of: .labelColor) ?? .systemGreen
+        let base: [NSAttributedString.Key: Any] = [.font: police, .foregroundColor: NSColor.labelColor]
         let r = NSMutableAttributedString(string: "")
-        func cellule(_ rang: Int, _ colonne: Int, _ contenu: [Morceau], _ base: [NSAttributedString.Key: Any], _ teinte: NSColor) {
-            let c = NSTextTableBlock(table: tableau, startingRow: rang, rowSpan: 1, startingColumn: colonne, columnSpan: 1)
-            c.setContentWidth(50, type: .percentageValueType)
-            c.setWidth(12, type: .absoluteValueType, for: .padding, edge: colonne == 0 ? .maxX : .minX)
-            c.setWidth(8, type: .absoluteValueType, for: .padding, edge: .maxY)
-            c.verticalAlignment = .topAlignment
-            let p = NSMutableParagraphStyle()
-            p.textBlocks = [c]
-            let debut = r.length
-            for m in contenu {
+        for (i, l) in lignes.enumerated() {
+            if i > 0 { r.append(NSAttributedString(string: "\n", attributes: base)) }
+            for m in (gauche ? l.gauche : l.droite) ?? [] {
                 var a = base
                 if m.change { a[.foregroundColor] = teinte }
-                r.append(NSAttributedString(string: m.texte, attributes: a))
+                // Un retour à la ligne interne décalerait tous les alinéas suivants.
+                r.append(NSAttributedString(string: m.texte.replacingOccurrences(of: "\n", with: "\u{2028}"), attributes: a))
             }
-            // Chaque case d'un tableau se termine par un retour à la ligne, même vide.
-            r.append(NSAttributedString(string: "\n", attributes: base))
-            r.addAttribute(.paragraphStyle, value: p, range: NSRange(location: debut, length: r.length - debut))
-        }
-        let entete: [NSAttributedString.Key: Any] = [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
-        let corps: [NSAttributedString.Key: Any] = [.font: police, .foregroundColor: NSColor.labelColor]
-        cellule(0, 0, [Morceau(texte: titres.0, change: false)], entete, rouge)
-        cellule(0, 1, [Morceau(texte: titres.1, change: false)], entete, vert)
-        for (i, l) in lignes.enumerated() {
-            cellule(i + 1, 0, l.gauche ?? [], corps, rouge)
-            cellule(i + 1, 1, l.droite ?? [], corps, vert)
         }
         return r
+    }
+}
+
+/// Deux zones de texte indépendantes, qui défilent ensemble, leurs alinéas face à face.
+final class VueComparaison: NSView {
+    let gauche = TexteEncart(frame: .zero)
+    let droite = TexteEncart(frame: .zero)
+    private let titres = [NSTextField(labelWithString: ""), NSTextField(labelWithString: "")]
+    private static let ecart: CGFloat = 24, entete: CGFloat = 22, interligne: CGFloat = 8
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        autoresizingMask = [.width]
+        for t in titres {
+            t.font = .boldSystemFont(ofSize: 11)
+            t.textColor = .secondaryLabelColor
+            t.lineBreakMode = .byTruncatingTail
+            addSubview(t)
+        }
+        for v in [gauche, droite] {
+            v.isEditable = false
+            v.drawsBackground = false
+            v.isVerticallyResizable = false
+            v.isHorizontallyResizable = false
+            v.textContainerInset = .zero
+            v.textContainer?.lineFragmentPadding = 0
+            v.textContainer?.widthTracksTextView = true
+            v.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+            addSubview(v)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func montrer(_ c: Comparaison, police: NSFont, titres t: (String, String)) {
+        titres[0].stringValue = t.0
+        titres[1].stringValue = t.1
+        gauche.textStorage?.setAttributedString(c.colonne(gauche: true, police: police))
+        droite.textStorage?.setAttributedString(c.colonne(gauche: false, police: police))
+    }
+
+    /// La hauteur découle de la largeur : elle est recalculée à chaque étirement.
+    override func setFrameSize(_ t: NSSize) { super.setFrameSize(NSSize(width: t.width, height: disposer(t.width))) }
+
+    private func disposer(_ largeur: CGFloat) -> CGFloat {
+        let l = max(40, ((largeur - Self.ecart) / 2).rounded(.down))
+        for (i, t) in titres.enumerated() { t.frame = NSRect(x: CGFloat(i) * (l + Self.ecart), y: 0, width: l, height: 16) }
+        let vues = [gauche, droite]
+        for (i, v) in vues.enumerated() { v.frame = NSRect(x: CGFloat(i) * (l + Self.ecart), y: Self.entete, width: l, height: v.frame.height) }
+        let paragraphes = vues.map { Self.paragraphes($0) }
+        let mesures = zip(vues, paragraphes).map { Self.mesurer($0, $1) }
+        // L'alinéa le plus court est suivi d'un blanc, pour que le suivant commence à la même hauteur des deux côtés.
+        for i in 0..<2 {
+            guard let texte = vues[i].textStorage else { continue }
+            texte.beginEditing()
+            for (k, zone) in paragraphes[i].enumerated() where k < mesures[i].count {
+                let autre = k < mesures[1 - i].count ? mesures[1 - i][k] : 0
+                Self.espacer(texte, zone, max(mesures[i][k], autre) - mesures[i][k] + Self.interligne)
+            }
+            texte.endEditing()
+        }
+        var haut: CGFloat = 0
+        for v in vues {
+            guard let g = v.layoutManager, let c = v.textContainer else { continue }
+            g.ensureLayout(for: c)
+            haut = max(haut, g.usedRect(for: c).height)
+        }
+        // Même hauteur des deux côtés : on peut commencer une sélection sous le texte le plus court.
+        for v in vues { v.frame = NSRect(x: v.frame.minX, y: Self.entete, width: l, height: haut + 4) }
+        return Self.entete + haut + 4
+    }
+
+    private static func paragraphes(_ v: NSTextView) -> [NSRange] {
+        let s = (v.textStorage?.string ?? "") as NSString
+        var r: [NSRange] = [], debut = 0
+        while debut < s.length {
+            let p = s.paragraphRange(for: NSRange(location: debut, length: 0))
+            r.append(p)
+            debut = NSMaxRange(p)
+        }
+        return r
+    }
+
+    private static func espacer(_ t: NSTextStorage, _ zone: NSRange, _ apres: CGFloat) {
+        let p = NSMutableParagraphStyle()
+        p.paragraphSpacing = apres
+        t.addAttribute(.paragraphStyle, value: p, range: zone)
+    }
+
+    /// Hauteur de chaque alinéa, sans l'espace qui le suit.
+    private static func mesurer(_ v: NSTextView, _ zones: [NSRange]) -> [CGFloat] {
+        guard let t = v.textStorage, let g = v.layoutManager, let c = v.textContainer else { return [] }
+        t.beginEditing()
+        for z in zones { espacer(t, z, 0) }
+        t.endEditing()
+        g.ensureLayout(for: c)
+        return zones.map { z in
+            let glyphes = g.glyphRange(forCharacterRange: z, actualCharacterRange: nil)
+            guard glyphes.length > 0 else { return 0 }
+            return g.lineFragmentRect(forGlyphAt: NSMaxRange(glyphes) - 1, effectiveRange: nil).maxY - g.lineFragmentRect(forGlyphAt: glyphes.location, effectiveRange: nil).minY
+        }
     }
 }

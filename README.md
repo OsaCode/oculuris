@@ -110,7 +110,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Plusieurs encarts à la fois.** Saisissez un encart par le haut pour le déplacer : il reste alors au premier plan, et le prochain clic sur une loupe en ouvre un nouveau. L'épingle, en haut à droite, le garde sans le déplacer. Elle devient ensuite une croix, pour le fermer.
 
-**Suivre un renvoi.** Les articles et arrêts cités dans le texte d'un encart sont en bleu. Un clic ouvre le leur à côté, et l'encart de départ reste épinglé. Un « article 1231-1 » cité dans le Code civil est bien celui du Code civil, et l'article 1147 cité par un arrêt de 2012 s'ouvre dans sa rédaction d'avant la réforme de 2016.
+**Suivre un renvoi.** Les articles et arrêts cités dans le texte d'un encart sont soulignés. Un clic ouvre le leur à côté, et l'encart de départ reste épinglé. Un « article 1231-1 » cité dans le Code civil est bien celui du Code civil, et l'article 1147 cité par un arrêt de 2012 s'ouvre dans sa rédaction d'avant la réforme de 2016.
 
 **Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète) et copient le texte (les deux carrés).
 
