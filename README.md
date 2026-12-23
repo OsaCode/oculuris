@@ -9,10 +9,11 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 | | Place sur le Mac | À télécharger |
 |---|---|---|
 | **Sans source locale** | moins de 10 Mo, plus les textes consultés gardés deux semaines | rien : chaque texte est cherché en ligne au clic |
-| **Avec les sources cochées par défaut** (Conseil constitutionnel, codes, lois, arrêts publiés) | environ 1 Go | 1,5 Go |
-| **Avec toutes les sources** | environ 3 Go | 3,4 Go |
+| **Avec les sources cochées par défaut** (Conseil constitutionnel, codes, lois, arrêts publiés) | 1,6 Go | 1,5 Go |
+| **Les mêmes, avec le Conseil d'État et le Tribunal des conflits** | 2,2 Go | 2,7 Go |
+| **Avec toutes les sources** | environ 5 Go (estimation) | 3,4 Go |
 
-La place prise par les sources est une estimation ; l'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
+Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
 L'installation demande aussi les outils de développement d'Apple, qui occupent quelques Go s'ils ne sont pas déjà sur le Mac.
 
@@ -139,13 +140,13 @@ Un article cité sans code ni loi est ignoré. Dans les réglages, on peut chois
 
 Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Ils viennent des bases publiées par la DILA, l'administration qui édite Légifrance.
 
-| Source | Contenu | Téléchargement | Place estimée |
+| Source | Contenu | Téléchargement | Place sur le Mac |
 |---|---|---|---|
-| Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 15 Mo |
-| Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 0,5 à 1 Go |
-| CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | jusqu'à 1,2 Go |
-| Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 300 Mo |
-| Inédits | Cour de cassation, autres arrêts | 660 Mo | 700 Mo |
+| Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
+| Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
+| CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | 680 Mo sans les CAA ; environ 1 à 2 Go de plus avec (estimation) |
+| Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 610 Mo |
+| Inédits | Cour de cassation, autres arrêts | 660 Mo | environ 1,5 Go (estimation) |
 
 Elles apportent :
 
