@@ -170,6 +170,11 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
         let soutien = NSButton(title: "Soutenir sur Ko-fi", target: self, action: #selector(ouvrirKofi))
         soutien.toolTip = "ko-fi.com/osaaa"
+        if let logo = Bundle.main.url(forResource: "kofi", withExtension: "pdf").flatMap({ NSImage(contentsOf: $0) }) {
+            logo.size = NSSize(width: 16, height: 16)
+            soutien.image = logo
+            soutien.imagePosition = .imageLeading
+        }
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
         actionsMaj.spacing = 8
         general = [

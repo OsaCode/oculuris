@@ -168,7 +168,9 @@ node tests/detecteur.test.js
 
 ## Soutenir le projet
 
-Oculuris est gratuit. Si l'application vous est utile, vous pouvez soutenir son auteur sur [Ko-fi](https://ko-fi.com/osaaa).
+Oculuris est gratuit. Si l'application vous est utile, vous pouvez soutenir son auteur sur Ko-fi :
+
+<a href="https://ko-fi.com/osaaa"><img src="kofi.svg" alt="Logo Ko-fi" width="28" align="middle"> <b>ko-fi.com/osaaa</b></a>
 
 ## Code généré par IA
 

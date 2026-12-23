@@ -20,7 +20,7 @@ if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sour
   echo "La compilation a échoué. Le détail est dans journal.txt, à côté de ce script."; exit 1
 fi
 cp Info.plist "$APP/Contents/"
-cp detecteur.js icone.icns "$APP/Contents/Resources/"
+cp detecteur.js icone.icns kofi.pdf "$APP/Contents/Resources/"
 # Identité stable, pour que macOS retienne l'autorisation d'une version à l'autre.
 if ! codesign --force --sign - --identifier $ID -r="designated => identifier \"$ID\"" "$APP" >> journal.txt 2>&1; then
   echo "La signature a échoué : le détail est dans journal.txt."; exit 1
