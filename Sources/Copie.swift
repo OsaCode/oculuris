@@ -47,7 +47,13 @@ struct Citation: Codable {
 struct Copie {
     enum Niveau: String, CaseIterable {
         case courte, abregee, entiere
-        var nom: String { ["courte": "Très abrégée (art. 1240 C. civ.)", "abregee": "Abrégée (art. 1240 Code civil)", "entiere": "En entier (article 1240 du Code civil)"][rawValue]! }
+func nom(arret: Bool) -> String {
+            switch self {
+            case .courte: return arret ? "Très abrégée (Com. 8 mars 2017)" : "Très abrégée (art. 1240 C. civ.)"
+            case .abregee: return arret ? "Abrégée (Cass. com., 8 mars 2017)" : "Abrégée (art. 1240 Code civil)"
+            case .entiere: return arret ? "En entier (Cour de cassation, chambre…)" : "En entier (article 1240 du Code civil)"
+            }
+        }
     }
     enum Place: String, CaseIterable {
         case fin, debut, dessous, aucune
@@ -91,8 +97,7 @@ struct Copie {
         }.map(String.init)
     }
 
-    var article = Encadre(icone: "📖")
-    var arret = Encadre(icone: "⚖️")
+    var encadre = Encadre(icone: "📖")
     var niveau = Niveau.abregee
     var place = Place.fin
     var format = Format.simple
@@ -102,25 +107,24 @@ struct Copie {
     var lien = false
     var publication = false
 
-    static var reglages: Copie {
-        get {
-            let d = UserDefaults.standard
-            func texte(_ c: String) -> String { d.string(forKey: "copie." + c) ?? "" }
-            func encadre(_ c: String, _ defaut: Encadre) -> Encadre {
-                Encadre(icone: d.string(forKey: "copie.icone." + c) ?? defaut.icone, couleur: Couleur(rawValue: texte("couleur." + c)) ?? defaut.couleur)
-            }
-            return Copie(article: encadre("article", Copie().article), arret: encadre("arret", Copie().arret), niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
-                         guillemets: d.bool(forKey: "copie.guillemets"), italique: d.bool(forKey: "copie.italique"), gras: d.bool(forKey: "copie.gras"), lien: d.bool(forKey: "copie.lien"), publication: d.bool(forKey: "copie.publication"))
+    /// Articles et arrêts ont chacun leurs réglages.
+    static func reglages(arret: Bool) -> Copie {
+        let d = UserDefaults.standard, prefixe = arret ? "copie.arret." : "copie.article."
+        // Avant la 0.7, les réglages étaient communs : ils servent de point de départ.
+        func valeur(_ c: String) -> Any? { d.object(forKey: prefixe + c) ?? d.object(forKey: "copie." + c) }
+        func texte(_ c: String) -> String { valeur(c) as? String ?? "" }
+        func coche(_ c: String) -> Bool { valeur(c) as? Bool ?? false }
+        return Copie(encadre: Encadre(icone: d.string(forKey: prefixe + "icone") ?? (arret ? "⚖️" : "📖"), couleur: Couleur(rawValue: texte("couleur")) ?? .gris),
+                     niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
+                     guillemets: coche("guillemets"), italique: coche("italique"), gras: coche("gras"), lien: coche("lien"), publication: coche("publication"))
+    }
+
+    func enregistrer(arret: Bool) {
+        let d = UserDefaults.standard, prefixe = arret ? "copie.arret." : "copie.article."
+        for (c, v) in [("niveau", niveau.rawValue), ("place", place.rawValue), ("format", format.rawValue), ("icone", encadre.icone), ("couleur", encadre.couleur.rawValue)] {
+            d.set(v, forKey: prefixe + c)
         }
-        set {
-            let d = UserDefaults.standard
-            for (c, v) in [("niveau", newValue.niveau.rawValue), ("place", newValue.place.rawValue), ("format", newValue.format.rawValue)] { d.set(v, forKey: "copie." + c) }
-            for (c, e) in [("article", newValue.article), ("arret", newValue.arret)] {
-                d.set(e.icone, forKey: "copie.icone." + c)
-                d.set(e.couleur.rawValue, forKey: "copie.couleur." + c)
-            }
-            for (c, v) in [("guillemets", newValue.guillemets), ("italique", newValue.italique), ("gras", newValue.gras), ("lien", newValue.lien), ("publication", newValue.publication)] { d.set(v, forKey: "copie." + c) }
-        }
+        for (c, v) in [("guillemets", guillemets), ("italique", italique), ("gras", gras), ("lien", lien), ("publication", publication)] { d.set(v, forKey: prefixe + c) }
     }
 
     /// Un bout de texte avec sa mise en forme.
@@ -184,7 +188,7 @@ struct Copie {
         }
         let citation = markdown.map { "> " + $0 }.joined(separator: "\n")
         // Si Notion refuse l'encadré, il restera la citation plutôt que des balises.
-        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, c.estArret ? arret : article) : nil)
+        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, encadre) : nil)
     }
 
     /// Applique `f` à chaque bout, sans jamais faire courir une balise d'un paragraphe à l'autre.

@@ -522,7 +522,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func copierSeule() {
-        guard let s = contenu?.citation?.reference(Copie.reglages.niveau) else { return }
+        guard let s = contenu?.citation?.reference(Copie.reglages(arret: true).niveau) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
         copierReference.title = "Référence copiée"
@@ -637,7 +637,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard let c = contenu, c.trouve else { return }
         NSPasteboard.general.clearContents()
         if let citation = c.citation {
-            let d = Copie.reglages.composer(citation)
+            let d = Copie.reglages(arret: citation.estArret).composer(citation)
             NSPasteboard.general.setString(d.texte, forType: .string)
             if let h = d.html { NSPasteboard.general.setString(h, forType: .html) }
             if let n = d.notion { NSPasteboard.general.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }

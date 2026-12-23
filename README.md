@@ -91,7 +91,7 @@ bash oculuris/installer.sh
 
 ## Utilisation
 
-Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation Notion… Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
+Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les articles et les arrêts. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
 L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code supposé quand une mention n'en précise pas, l'apparence de la loupe et de l'encart, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
 
