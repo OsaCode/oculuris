@@ -142,6 +142,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 |---|---|
 | `detecteur.js` | repère les références dans un texte ; ajouter une abréviation se fait dans la liste `CODES` |
 | `Sources/Ecran.swift` | capture et lecture de l'écran |
+| `Sources/Reactivite.swift` | masquage des loupes dès le défilement, désactivable |
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
 | `Sources/Copie.swift` | mise en forme des textes copiés |
 | `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |

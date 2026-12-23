@@ -58,6 +58,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let autorisation = NSTextField(wrappingLabelWithString: "")
     var quandCodeChange: ((String) -> Void)?
     var quandStyleChange: (() -> Void)?
+    var quandReactiviteChange: (() -> Void)?
+    private let caseReactivite = NSButton(checkboxWithTitle: "Cacher les loupes dès que la page défile", target: nil, action: nil)
     var quandTransluciditeChange: (() -> Void)?
     var quandExemple: ((NSRect) -> Void)?
 
@@ -88,6 +90,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
         choixStyle.target = self
         choixStyle.action = #selector(changerStyle)
+        caseReactivite.target = self
+        caseReactivite.action = #selector(changerReactivite)
+        caseReactivite.toolTip = "Décoché, Oculuris attend sa prochaine comparaison de l'écran, environ une demi-seconde."
         personnaliser.target = self
         personnaliser.action = #selector(basculerPerso)
         for c in [couleurLoupe, couleurPastille, opaciteLoupe, opacitePastille] as [NSControl] {
@@ -169,6 +174,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             intitule("Article cité sans code"), choixCode,
             intitule("Apparence de la loupe"), ligneStyle,
         ] + lignesPerso + [
+            caseReactivite,
             intitule("Apparence de l'encart"), ligneType, ligneVerre, exemple,
             ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
@@ -267,6 +273,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         secret.stringValue = Trousseau.lire("secret")
         etat.stringValue = ""
         autorisation.stringValue = CGPreflightScreenCaptureAccess() ? "Autorisée." : "Pas encore autorisée : coche Oculuris dans Enregistrement de l'écran, puis relance l'application."
+        caseReactivite.state = Reactivite.actif ? .on : .off
         verifAuto.state = MiseAJour.automatique ? .on : .off
         actualiserMaj()
         changerOnglet()
@@ -438,6 +445,11 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         a.addButton(withTitle: "Supprimer")
         guard a.runModal() == .alertSecondButtonReturn else { return }
         gardien.supprimer()
+    }
+
+    @objc private func changerReactivite() {
+        Reactivite.actif = caseReactivite.state == .on
+        quandReactiviteChange?()
     }
 
     @objc private func basculerPerso() {

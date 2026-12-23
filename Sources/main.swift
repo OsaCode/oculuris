@@ -16,6 +16,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
     private var encart: Encart!
+    private var reactivite: Reactivite!
     private var reglages: Reglages!
     private var temoin: Flottante!
     private var nombre = 0
@@ -46,6 +47,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien, miseAJour: miseAJour)
         guetteur = Guetteur(detecteur: d)
         guetteur.codeParDefaut = Reglages.codeParDefaut
+        reactivite = Reactivite(guetteur: guetteur)
+        reactivite.appliquer()
+        reglages.quandReactiviteChange = { [weak self] in self?.reactivite.appliquer() }
         guetteur.quandChange = { [weak self] t in
             self?.nombre = t.count
             self?.souci = nil

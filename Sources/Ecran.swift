@@ -61,10 +61,63 @@ final class Guetteur {
         quandChange?([])
     }
 
+    // MARK: Masquage immédiat (voir Reactivite.swift)
+
+    private var masqueJusqua = Date.distantPast
+    private var zoneMasquee: NSRect?
+    private var dernierMouvement = Date.distantPast
+    private var aReafficher = false
+
+    var masquage: Bool { Date() < masqueJusqua }
+
+    /// Cache les loupes de cette zone, ou toutes, jusqu'à ce que le mouvement s'arrête.
+    func masquer(_ zone: NSRect?) {
+        guard actif else { return }
+        zoneMasquee = zone.map { $0.insetBy(dx: -4, dy: -4) }
+        prolongerMasquage()
+        aReafficher = true
+        publier()
+    }
+
+    func prolongerMasquage() {
+        dernierMouvement = Date()
+        masqueJusqua = dernierMouvement.addingTimeInterval(0.25)
+    }
+
+    /// Compare l'écran sans attendre le prochain tour, et retire les loupes dont le texte a bougé.
+    func verifierVite() {
+        guard actif else { return }
+        Task {
+            for pause in [60_000_000, 200_000_000] as [UInt64] {
+                try? await Task.sleep(nanoseconds: pause)
+                for (ecran, filtre) in filtres {
+                    let hauteur = max(1, largeur * ecran.height / max(1, ecran.width))
+                    guard let image = try? await capturer(filtre, largeur, hauteur), let grille = gris(image, largeur, hauteur), actif,
+                          var e = etats[ecran.displayID], e.lue.count == grille.count else { continue }
+                    let avant = e.trouvailles.count
+                    retirer(&e, grille)
+                    guard e.trouvailles.count != avant else { continue }
+                    etats[ecran.displayID] = e
+                    publier()
+                }
+            }
+        }
+    }
+
+    /// Une loupe disparaît dès que le texte sous elle a bougé.
+    private func retirer(_ e: inout Etat, _ grille: [UInt8]) {
+        guard !e.lue.isEmpty else { return }
+        e.trouvailles.removeAll { t in
+            let bougees = t.cases.filter { abs(Int(grille[$0]) - Int(e.lue[$0])) > 14 }.count
+            return bougees * 3 > t.cases.count
+        }
+    }
+
     /// Force une nouvelle lecture, par exemple après un changement de réglage.
     func relire() { etats = [:] }
 
     private func tour() async throws {
+        let debutTour = Date()
         if Date().timeIntervalSince(filtresDu) > 10 { try await actualiserFiltres() }
         for (ecran, filtre) in filtres {
             let hauteur = max(1, largeur * ecran.height / max(1, ecran.width))
@@ -73,13 +126,7 @@ final class Guetteur {
             var e = etats[ecran.displayID] ?? Etat()
             let avant = e.trouvailles.count
 
-            // Une loupe disparaît dès que le texte sous elle a bougé.
-            if !e.lue.isEmpty {
-                e.trouvailles.removeAll { t in
-                    let bougees = t.cases.filter { abs(Int(grille[$0]) - Int(e.lue[$0])) > 14 }.count
-                    return bougees * 3 > t.cases.count
-                }
-            }
+            retirer(&e, grille)
             let stable = casesChangees(grille, e.precedente) < 200
             let nouveau = casesChangees(grille, e.lue) >= 8 || e.trouvailles.count != avant
             e.precedente = grille
@@ -88,13 +135,22 @@ final class Guetteur {
             if e.trouvailles.count != avant { publier() }
 
             if nouveau && ((stable && attente > 1) || attente > 4) {
-                e.trouvailles = try await lire(ecran, filtre, hauteur)
+                let debut = Date()
+                let lues = try await lire(ecran, filtre, hauteur)
                 guard !Task.isCancelled else { return }
+                // Un défilement pendant la lecture la rend fausse : on recommencera une fois l'écran calme.
+                if dernierMouvement > debut { continue }
+                e.trouvailles = lues
                 e.lue = grille
                 e.derniereLecture = Date()
                 etats[ecran.displayID] = e
                 publier()
             }
+        }
+        // Le mouvement était fini avant ce tour, donc l'écran a été comparé depuis : ce qui n'a pas bougé revient.
+        if aReafficher && masqueJusqua <= debutTour {
+            aReafficher = false
+            publier()
         }
     }
 
@@ -167,7 +223,11 @@ final class Guetteur {
             .replacingOccurrences(of: " +", with: " ", options: .regularExpression)
     }
 
-    private func publier() { quandChange?(etats.values.flatMap(\.trouvailles)) }
+    private func publier() {
+        var l = etats.values.flatMap(\.trouvailles)
+        if aReafficher { l.removeAll { zoneMasquee?.contains($0.point) ?? true } }
+        quandChange?(l)
+    }
 
     private func actualiserFiltres() async throws {
         let contenu = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
