@@ -41,11 +41,48 @@ final class TexteEncart: NSTextView {
 }
 
 final class VueLoupe: NSView {
+    enum Etat { case loupe, recherche, copie }
+
     var clic: (() -> Void)?
+    var appuiLong: (() -> Void)?
+    var etat = Etat.loupe { didSet { if etat != oldValue { needsDisplay = true } } }
+    /// Durée après laquelle un clic devient un appui long.
+    private static let delai: UInt64 = 450_000_000
+    private var attente: Task<Void, Never>?
+    private var auRelachement: (() -> Void)?
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { clic?() }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
-    override func draw(_ dirtyRect: NSRect) { StyleLoupe.actuel.dessiner(dans: bounds) }
+
+    override func mouseDown(with event: NSEvent) {
+        attente?.cancel()
+        guard etat != .recherche else { return }
+        // Retenus dès maintenant : la loupe peut être réattribuée à une autre mention pendant l'appui.
+        auRelachement = clic
+        let long = appuiLong
+        attente = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.delai)
+            guard !Task.isCancelled else { return }
+            self?.auRelachement = nil
+            long?()
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        attente?.cancel()
+        let f = auRelachement
+        auRelachement = nil
+        f?()
+    }
+
+    /// Glisser hors de la loupe annule tout.
+    override func mouseDragged(with event: NSEvent) {
+        guard !bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        attente?.cancel()
+        auRelachement = nil
+    }
+
+    override func draw(_ dirtyRect: NSRect) { StyleLoupe.actuel.dessiner(dans: bounds, etat) }
 }
 
 /// Rouge, vert, bleu, entre 0 et 1.
@@ -131,7 +168,7 @@ struct StyleLoupe {
     var ombre: Bool { pastille != nil && opacitePastille > 0.6 }
 
     /// Dessinée pour un carré de 18 points.
-    func dessiner(dans cadre: NSRect) {
+    func dessiner(dans cadre: NSRect, _ etat: VueLoupe.Etat = .loupe) {
         // Voile imperceptible : sans lui, un clic à côté du trait traverserait la fenêtre.
         NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 0.02).setFill()
         NSBezierPath(ovalIn: cadre).fill()
@@ -139,11 +176,29 @@ struct StyleLoupe {
             p.couleur(opacitePastille).setFill()
             NSBezierPath(ovalIn: cadre.insetBy(dx: 1, dy: 1)).fill()
         }
-        // Un seul tracé pour le verre et le manche : deux se verraient à leur croisement s'ils sont transparents.
-        let t = NSBezierPath(ovalIn: NSRect(x: cadre.minX + 5, y: cadre.minY + 7, width: 6, height: 6))
-        t.move(to: NSPoint(x: cadre.minX + 10.1, y: cadre.minY + 7.9))
-        t.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 5))
-        t.lineWidth = 1.5
+        let t: NSBezierPath
+        switch etat {
+        case .loupe:
+            // Un seul tracé pour le verre et le manche : deux se verraient à leur croisement s'ils sont transparents.
+            t = NSBezierPath(ovalIn: NSRect(x: cadre.minX + 5, y: cadre.minY + 7, width: 6, height: 6))
+            t.move(to: NSPoint(x: cadre.minX + 10.1, y: cadre.minY + 7.9))
+            t.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 5))
+            t.lineWidth = 1.5
+        case .copie:
+            t = NSBezierPath()
+            t.move(to: NSPoint(x: cadre.minX + 5, y: cadre.minY + 9))
+            t.line(to: NSPoint(x: cadre.minX + 8, y: cadre.minY + 6))
+            t.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 12))
+            t.lineWidth = 2
+        case .recherche:
+            // Trois points, le temps d'aller chercher le texte.
+            t = NSBezierPath()
+            for x in [5.5, 9, 12.5] as [CGFloat] {
+                t.move(to: NSPoint(x: cadre.minX + x - 0.75, y: cadre.minY + 9))
+                t.line(to: NSPoint(x: cadre.minX + x + 0.75, y: cadre.minY + 9))
+            }
+            t.lineWidth = 1.8
+        }
         trait.couleur(opaciteTrait).setStroke()
         t.stroke()
     }
@@ -267,6 +322,30 @@ final class VueVoile: NSView {
 final class Loupes {
     private var fenetres: [(fenetre: Flottante, vue: VueLoupe)] = []
     var quandClic: ((Trouvaille, NSRect) -> Void)?
+    /// Copie sans ouvrir l'encart ; renvoie faux si l'encart a dû s'ouvrir.
+    var quandAppuiLong: ((Trouvaille, NSRect) async -> Bool)?
+    /// Loupes qui montrent autre chose que la loupe, repérées par leur mention et leur place.
+    private var etats: [String: VueLoupe.Etat] = [:]
+    private var identites: [String] = []
+
+    private func identite(_ t: Trouvaille) -> String { "\(t.reference.cle)|\(Int(t.point.x / 4))|\(Int(t.point.y / 4))" }
+
+    private func marquer(_ id: String, _ e: VueLoupe.Etat?) {
+        etats[id] = e
+        for (i, x) in identites.enumerated() where x == id && i < fenetres.count { fenetres[i].vue.etat = e ?? .loupe }
+    }
+
+    private func copier(_ t: Trouvaille, _ cadre: NSRect) {
+        let id = identite(t)
+        marquer(id, .recherche)
+        Task {
+            let copie = await quandAppuiLong?(t, cadre) ?? false
+            guard copie else { return marquer(id, nil) }
+            marquer(id, .copie)
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            marquer(id, nil)
+        }
+    }
 
     /// Redessine les loupes déjà posées après un changement de style.
     func changerStyle() {
@@ -288,19 +367,40 @@ final class Loupes {
             f.hasShadow = StyleLoupe.actuel.ombre
             fenetres.append((f, v))
         }
+        identites = trouvailles.map(identite)
         for (i, t) in trouvailles.enumerated() {
             let (f, v) = fenetres[i]
+            v.etat = etats[identites[i]] ?? .loupe
             f.setFrameOrigin(NSPoint(x: t.point.x - 3, y: t.point.y - 7))
-            v.toolTip = t.reference.titre
+            v.toolTip = t.reference.titre + "\nClic : ouvrir. Appui long : copier."
             v.setAccessibilityLabel(t.reference.titre)
             v.clic = { [weak self, weak f] in
                 guard let f else { return }
                 self?.quandClic?(t, f.frame)
             }
+            v.appuiLong = { [weak self, weak f] in
+                guard let f else { return }
+                self?.copier(t, f.frame)
+            }
             f.orderFrontRegardless()
         }
         for (f, _) in fenetres.dropFirst(trouvailles.count) { f.orderOut(nil) }
     }
+}
+
+/// Met le texte trouvé dans le presse-papiers, selon les réglages de l'onglet « Copiage ».
+@MainActor
+func deposer(_ c: Contenu) {
+    let p = NSPasteboard.general
+    p.clearContents()
+    guard let citation = c.citation else {
+        p.setString(c.titre + "\n\n" + c.corps, forType: .string)
+        return
+    }
+    let d = Copie.reglages(arret: citation.estArret).composer(citation)
+    p.setString(d.texte, forType: .string)
+    if let h = d.html { p.setString(h, forType: .html) }
+    if let n = d.notion { p.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }
 }
 
 /// L'encart qui montre le texte de l'article ou de l'arrêt.
@@ -635,13 +735,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     @objc private func copierTexte() {
         guard let c = contenu, c.trouve else { return }
-        NSPasteboard.general.clearContents()
-        if let citation = c.citation {
-            let d = Copie.reglages(arret: citation.estArret).composer(citation)
-            NSPasteboard.general.setString(d.texte, forType: .string)
-            if let h = d.html { NSPasteboard.general.setString(h, forType: .html) }
-            if let n = d.notion { NSPasteboard.general.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }
-        } else { NSPasteboard.general.setString(c.titre + "\n\n" + c.corps, forType: .string) }
+        deposer(c)
         copier.title = c.citation?.texte.isEmpty == true ? "Référence copiée (pas de résumé)" : "Copié"
         let numero = demande
         Task { [weak self] in

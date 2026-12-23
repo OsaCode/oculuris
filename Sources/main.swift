@@ -60,6 +60,17 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.encart.montrer(t.reference, pres: cadre) { await self.guetteur.verifier(t) }
         }
         reglages.quandStyleChange = { [weak self] in self?.loupes.changerStyle() }
+        loupes.quandAppuiLong = { [weak self] t, cadre in
+            guard let self else { return false }
+            let r = await self.guetteur.verifier(t)
+            if let c = try? await self.bibliotheque.chercher(r), c.trouve, c.aVerifier != true {
+                deposer(c)
+                return true
+            }
+            // Introuvable, plusieurs arrêts possibles ou simple déduction : mieux vaut montrer que copier à l'aveugle.
+            self.encart.montrer(r, pres: cadre)
+            return false
+        }
         reglages.quandTransluciditeChange = { [weak self] in self?.encart.changerTranslucidite() }
         // À droite des réglages, pour voir l'effet du curseur en direct.
         reglages.quandExemple = { [weak self] cadre in

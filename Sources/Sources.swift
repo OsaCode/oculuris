@@ -13,6 +13,8 @@ struct Contenu: Codable {
     var repli = false
     /// Matière du bouton Copier, mise en forme selon les réglages. Vide tant que le texte n'est pas trouvé.
     var citation: Citation?
+    /// Vrai si l'arrêt est une déduction : à relire avant de le copier.
+    var aVerifier: Bool?
     /// Jour auquel la source garantit le texte d'un article.
     var applicableAu: Date?
     /// « Version en vigueur depuis le … », affiché sur sa propre ligne avec les flèches.
@@ -374,9 +376,11 @@ actor Bibliotheque {
         // Une date qui ne colle pas trahit une erreur de lecture ou de prise de notes.
         if let jour = r.date.flatMap(dateISO), let vrai = d.decision_date?.prefix(10), jour != vrai {
             c.details.append("Attention : ce pourvoi correspond à un arrêt du \(vrai.split(separator: "-").reversed().joined(separator: "/"))")
+            c.aVerifier = true
         }
         if let p = r.pourvoi, let n = d.number, n.filter(\.isNumber) != p.filter(\.isNumber) {
             c.details.append("Attention : aucun arrêt n° \(p) ; voici celui du même jour au numéro le plus proche")
+            c.aVerifier = true
         }
         c.details.append(d.mentionPublication)
         if let s = d.solution { c.details.append("Solution : \(s)") }
@@ -410,6 +414,7 @@ actor Bibliotheque {
             var trouve = contenu(classes[0], r)
             trouve.details.insert(arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date et cette chambre dans la base"
                 : "Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
+            trouve.aVerifier = arrets.count > 1
             trouve.candidats = classes.dropFirst().map(candidat)
             return trouve
         }
