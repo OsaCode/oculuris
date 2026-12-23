@@ -2,7 +2,7 @@ import AppKit
 import ServiceManagement
 
 @MainActor
-final class Reglages: NSObject, NSWindowDelegate {
+final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let fenetre: NSWindow
     private let codes: [CodeConnu]
     private let bibliotheque: Bibliotheque
@@ -38,6 +38,11 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let caseGras = NSButton(checkboxWithTitle: "Mettre la référence en gras", target: nil, action: nil)
     private let caseLien = NSButton(checkboxWithTitle: "Faire de la référence un lien vers Légifrance ou Judilibre", target: nil, action: nil)
     private let casePublication = NSButton(checkboxWithTitle: "Préciser si l'arrêt est publié", target: nil, action: nil)
+    private let iconeArticle = NSTextField()
+    private let iconeArret = NSTextField()
+    private let couleurArticle = NSPopUpButton()
+    private let couleurArret = NSPopUpButton()
+    private var lignesEncadre: [NSView] = []
     private let apercuCopie = NSTextField(wrappingLabelWithString: "")
     private let noteFormat = NSTextField(wrappingLabelWithString: "")
     private let verifAuto = NSButton(checkboxWithTitle: "Vérifier chaque jour s'il existe une nouvelle version", target: nil, action: nil)
@@ -188,9 +193,27 @@ final class Reglages: NSObject, NSWindowDelegate {
             l.font = .systemFont(ofSize: 11)
             l.textColor = .secondaryLabelColor
         }
+        for p in [couleurArticle, couleurArret] {
+            for c in Copie.Couleur.allCases {
+                p.addItem(withTitle: c.nom)
+                p.lastItem?.image = pastille(c)
+            }
+            p.target = self
+            p.action = #selector(changerCopie)
+        }
+        for f in [iconeArticle, iconeArret] {
+            f.alignment = .center
+            f.font = .systemFont(ofSize: 16)
+            f.delegate = self
+            f.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        }
+        let choisirArticle = NSButton(title: "Emoji…", target: self, action: #selector(choisirIconeArticle))
+        let choisirArret = NSButton(title: "Emoji…", target: self, action: #selector(choisirIconeArret))
+        lignesEncadre = [ligne("Encadré des articles", [iconeArticle, choisirArticle, couleurArticle]),
+                         ligne("Encadré des arrêts", [iconeArret, choisirArret, couleurArret])]
         copiage = [
             intitule("Bouton Copier"),
-            ligne("Format", [choixFormat]), ligne("Référence", [choixNiveau]), ligne("Emplacement", [choixPlace]),
+            ligne("Format", [choixFormat])] + lignesEncadre + [ligne("Référence", [choixNiveau]), ligne("Emplacement", [choixPlace]),
             caseGuillemets, caseItalique, caseGras, caseLien, casePublication, noteFormat,
             intitule("Ce qui sera copié"), apercuCopie,
         ]
@@ -265,6 +288,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         let onglet = onglets.selectedSegment, premier = onglet == 0
         for v in general { v.isHidden = !premier }
         for v in copiage { v.isHidden = onglet != 2 }
+        for v in lignesEncadre { v.isHidden = onglet != 2 || Copie.reglages.format != .encadre }
         if !Verre.disponible { ligneChoixVerre?.isHidden = true }
         for v in lignesPerso { v.isHidden = !premier || !StyleLoupe.personnalise }
         for v in textes { v.isHidden = onglet != 1 }
@@ -276,8 +300,51 @@ final class Reglages: NSObject, NSWindowDelegate {
         ajusterFenetre()
     }
 
+    /// Rond de couleur proche du fond que donnera Notion.
+    private func pastille(_ c: Copie.Couleur) -> NSImage {
+        let t: Teinte
+        switch c {
+        case .aucune: t = .blanc
+        case .gris: t = Teinte(r: 0.80, v: 0.80, b: 0.78)
+        case .marron: t = Teinte(r: 0.80, v: 0.68, b: 0.60)
+        case .orange: t = Teinte(r: 0.98, v: 0.73, b: 0.48)
+        case .jaune: t = Teinte(r: 0.97, v: 0.85, b: 0.45)
+        case .vert: t = Teinte(r: 0.58, v: 0.80, b: 0.62)
+        case .bleu: t = Teinte(r: 0.55, v: 0.76, b: 0.92)
+        case .violet: t = Teinte(r: 0.76, v: 0.65, b: 0.88)
+        case .rose: t = Teinte(r: 0.95, v: 0.66, b: 0.80)
+        case .rouge: t = Teinte(r: 0.96, v: 0.60, b: 0.56)
+        }
+        return NSImage(size: NSSize(width: 14, height: 14), flipped: false) { cadre in
+            let rond = NSBezierPath(ovalIn: cadre.insetBy(dx: 1, dy: 1))
+            t.couleur().setFill()
+            rond.fill()
+            NSColor.separatorColor.setStroke()
+            rond.stroke()
+            return true
+        }
+    }
+
+    @objc private func choisirIconeArticle() { ouvrirEmojis(iconeArticle) }
+    @objc private func choisirIconeArret() { ouvrirEmojis(iconeArret) }
+
+    private func ouvrirEmojis(_ champ: NSTextField) {
+        fenetre.makeFirstResponder(champ)
+        NSApp.orderFrontCharacterPalette(nil)
+    }
+
+    /// Un seul emoji par champ : le dernier saisi remplace le précédent.
+    func controlTextDidChange(_ notification: Notification) {
+        guard let champ = notification.object as? NSTextField, champ === iconeArticle || champ === iconeArret else { return }
+        let e = Copie.emoji(champ.stringValue) ?? ""
+        if champ.stringValue != e { champ.stringValue = e }
+        changerCopie()
+    }
+
     @objc private func changerCopie() {
         var c = Copie()
+        c.article = Copie.Encadre(icone: iconeArticle.stringValue, couleur: Copie.Couleur.allCases[max(0, couleurArticle.indexOfSelectedItem)])
+        c.arret = Copie.Encadre(icone: iconeArret.stringValue, couleur: Copie.Couleur.allCases[max(0, couleurArret.indexOfSelectedItem)])
         c.format = Copie.Format.allCases[max(0, choixFormat.indexOfSelectedItem)]
         c.place = Copie.Place.allCases[max(0, choixPlace.indexOfSelectedItem)]
         c.niveau = Copie.Niveau.allCases[max(0, choixNiveau.indexOfSelectedItem)]
@@ -297,8 +364,13 @@ final class Reglages: NSObject, NSWindowDelegate {
         choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
         choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
         for (b, v) in [(caseGuillemets, c.guillemets), (caseItalique, c.italique), (caseGras, c.gras), (caseLien, c.lien), (casePublication, c.publication)] { b.state = v ? .on : .off }
+        for (champ, liste, e) in [(iconeArticle, couleurArticle, c.article), (iconeArret, couleurArret, c.arret)] {
+            if champ.stringValue != e.icone { champ.stringValue = e.icone }
+            liste.selectItem(at: Copie.Couleur.allCases.firstIndex(of: e.couleur) ?? 0)
+        }
+        for v in lignesEncadre { v.isHidden = onglets.selectedSegment != 2 || c.format != .encadre }
         noteFormat.stringValue = ["simple": "", "citation": "Notion en fera un bloc citation au collage. Ailleurs, les signes de mise en forme resteront visibles.",
-                                  "encadre": "Notion n'a pas de méthode officielle pour coller un encadré. S'il n'accepte pas celui-ci, tu obtiendras une citation : clique sur ⋮⋮ puis « Transformer en » pour en faire un encadré."][c.format.rawValue] ?? ""
+                                  "encadre": "Laisse l'emoji vide pour un encadré sans icône. Hors de Notion, c'est une citation qui sera collée."][c.format.rawValue] ?? ""
         noteFormat.isHidden = noteFormat.stringValue.isEmpty || onglets.selectedSegment != 2
         let article = Citation(texte: "Une servitude est une charge imposée sur un héritage pour l'usage et l'utilité d'un héritage appartenant à un autre propriétaire.",
                                lien: "https://www.legifrance.gouv.fr/…", numero: "637", code: "civ", nomCode: "Code civil")
@@ -308,6 +380,8 @@ final class Reglages: NSObject, NSWindowDelegate {
         let t = NSMutableAttributedString(string: "")
         for (i, x) in [article, arret].enumerated() {
             if i > 0 { t.append(NSAttributedString(string: "\n\n")) }
+            let icone = x.estArret ? c.arret.icone : c.article.icone
+            if c.format == .encadre, !icone.isEmpty { t.append(NSAttributedString(string: icone + "  ")) }
             for m in c.morceaux(x) {
                 var police = m.gras ? NSFont.boldSystemFont(ofSize: 12) : NSFont.systemFont(ofSize: 12)
                 if m.italique { police = NSFontManager.shared.convert(police, toHaveTrait: .italicFontMask) }

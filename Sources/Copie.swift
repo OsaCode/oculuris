@@ -55,9 +55,44 @@ struct Copie {
     }
     enum Format: String, CaseIterable {
         case simple, citation, encadre
-        var nom: String { ["simple": "Texte simple", "citation": "Citation Notion", "encadre": "Encadré Notion (à l'essai)"][rawValue]! }
+        var nom: String { ["simple": "Texte simple", "citation": "Citation Notion", "encadre": "Encadré Notion"][rawValue]! }
     }
 
+    /// Couleurs de fond des encadrés. Notion nomme son vert « teal » en interne.
+    enum Couleur: String, CaseIterable {
+        case aucune = "default", gris = "gray_background", marron = "brown_background", orange = "orange_background", jaune = "yellow_background",
+             vert = "teal_background", bleu = "blue_background", violet = "purple_background", rose = "pink_background", rouge = "red_background"
+        var nom: String {
+            switch self {
+            case .aucune: return "Sans couleur"
+            case .gris: return "Gris"
+            case .marron: return "Marron"
+            case .orange: return "Orange"
+            case .jaune: return "Jaune"
+            case .vert: return "Vert"
+            case .bleu: return "Bleu"
+            case .violet: return "Violet"
+            case .rose: return "Rose"
+            case .rouge: return "Rouge"
+            }
+        }
+    }
+
+    /// Icône et couleur d'un encadré ; une icône vide donne un encadré sans icône.
+    struct Encadre: Equatable {
+        var icone: String
+        var couleur = Couleur.gris
+    }
+
+    /// Le dernier emoji saisi, ou nil s'il n'y en a pas : le champ n'en garde qu'un.
+    static func emoji(_ s: String) -> String? {
+        s.last { c in
+            c.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F || ($0.properties.isEmoji && $0.value > 0x238C) }
+        }.map(String.init)
+    }
+
+    var article = Encadre(icone: "📖")
+    var arret = Encadre(icone: "⚖️")
     var niveau = Niveau.abregee
     var place = Place.fin
     var format = Format.simple
@@ -71,12 +106,19 @@ struct Copie {
         get {
             let d = UserDefaults.standard
             func texte(_ c: String) -> String { d.string(forKey: "copie." + c) ?? "" }
-            return Copie(niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
+            func encadre(_ c: String, _ defaut: Encadre) -> Encadre {
+                Encadre(icone: d.string(forKey: "copie.icone." + c) ?? defaut.icone, couleur: Couleur(rawValue: texte("couleur." + c)) ?? defaut.couleur)
+            }
+            return Copie(article: encadre("article", Copie().article), arret: encadre("arret", Copie().arret), niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
                          guillemets: d.bool(forKey: "copie.guillemets"), italique: d.bool(forKey: "copie.italique"), gras: d.bool(forKey: "copie.gras"), lien: d.bool(forKey: "copie.lien"), publication: d.bool(forKey: "copie.publication"))
         }
         set {
             let d = UserDefaults.standard
             for (c, v) in [("niveau", newValue.niveau.rawValue), ("place", newValue.place.rawValue), ("format", newValue.format.rawValue)] { d.set(v, forKey: "copie." + c) }
+            for (c, e) in [("article", newValue.article), ("arret", newValue.arret)] {
+                d.set(e.icone, forKey: "copie.icone." + c)
+                d.set(e.couleur.rawValue, forKey: "copie.couleur." + c)
+            }
             for (c, v) in [("guillemets", newValue.guillemets), ("italique", newValue.italique), ("gras", newValue.gras), ("lien", newValue.lien), ("publication", newValue.publication)] { d.set(v, forKey: "copie." + c) }
         }
     }
@@ -142,7 +184,7 @@ struct Copie {
         }
         let citation = markdown.map { "> " + $0 }.joined(separator: "\n")
         // Si Notion refuse l'encadré, il restera la citation plutôt que des balises.
-        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, icone: c.estArret ? "⚖️" : "📖") : nil)
+        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, c.estArret ? arret : article) : nil)
     }
 
     /// Applique `f` à chaque bout, sans jamais faire courir une balise d'un paragraphe à l'autre.
@@ -208,7 +250,10 @@ struct Copie {
 enum Notion {
     static let type = "text/_notion-blocks-v3-production"
 
-    static func encadre(_ m: [Copie.Morceau], icone: String) -> Data? {
+    static func encadre(_ m: [Copie.Morceau], _ e: Copie.Encadre) -> Data? {
+        var format: [String: String] = [:]
+        if !e.icone.isEmpty { format["page_icon"] = e.icone }
+        if e.couleur != .aucune { format["block_color"] = e.couleur.rawValue }
         let id = UUID().uuidString.lowercased(), parent = UUID().uuidString.lowercased(), espace = UUID().uuidString.lowercased(), auteur = UUID().uuidString.lowercased()
         let titre: [[Any]] = m.map { x in
             var styles: [[String]] = []
@@ -220,7 +265,7 @@ enum Notion {
         let maintenant = Int(Date().timeIntervalSince1970 * 1000)
         let bloc: [String: Any] = [
             "id": id, "space_id": espace, "version": 1, "type": "callout", "properties": ["title": titre],
-            "format": ["page_icon": icone, "block_color": "gray_background"],
+            "format": format,
             "created_time": maintenant, "last_edited_time": maintenant, "parent_id": parent, "parent_table": "block", "alive": true,
             "created_by_table": "notion_user", "created_by_id": auteur, "last_edited_by_table": "notion_user", "last_edited_by_id": auteur,
         ]
