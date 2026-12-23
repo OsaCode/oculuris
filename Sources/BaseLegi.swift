@@ -68,7 +68,7 @@ struct BaseLegi {
 
     // MARK: Lois, ordonnances et décrets
 
-    /// Faux pour une base installée avant la version 0.8.5, qui ne gardait que les codes.
+    /// Faux pour une base installée avant la version 0.9, qui ne gardait que les codes.
     var contientLois: Bool {
         guard installee, let db = try? Sqlite(fichier, creer: false) else { return false }
         return db.aLaTable("textes")

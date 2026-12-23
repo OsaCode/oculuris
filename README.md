@@ -125,7 +125,7 @@ Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie
 - toutes les versions antérieures de chaque article, avec deux flèches pour passer de l'une à l'autre ;
 - une consultation immédiate, même hors connexion.
 
-Le téléchargement initial pèse 1,2 Go et demande 5 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Une base installée avant la version 0.8.5 ne contient que les codes : le bouton **Ajouter les lois** la retélécharge. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
+Le téléchargement initial pèse 1,2 Go et demande 5 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Une base installée avant la version 0.9 ne contient que les codes : le bouton **Ajouter les lois** la retélécharge. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
 
 Les flèches suivent l'article comme Légifrance : une version antérieure peut donc porter sur un tout autre sujet si l'article a été renuméroté. L'ancien article 1240 du Code civil, par exemple, traitait du paiement ; l'équivalent de l'actuel 1240 était l'article 1382.
 
