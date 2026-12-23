@@ -61,6 +61,8 @@ struct BaseTraites: SourceOfficielle {
     static let habituelle = BaseTraites(dossier: Reserve.habituelle.dossier.deletingLastPathComponent().appendingPathComponent("Traités", isDirectory: true),
                                         source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:")
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
+    /// Texte du Bureau des traités, sans les protocoles additionnels.
+    static let adresseSecours = "https://rm.coe.int/1680a2353e"
     static let adresse1946 = "https://www.conseil-constitutionnel.fr/les-constitutions-dans-l-histoire/constitution-de-1946-ive-republique"
     /// Oculuris se présente sous son nom : ces sites sont ouverts à la réutilisation.
     static let agent = "Oculuris (https://github.com/OsaCode/oculuris)"
@@ -90,11 +92,15 @@ struct BaseTraites: SourceOfficielle {
             try verifierAnnulation()
             progres(.misesAJour(faites: i, total: 5))
             // Un site indisponible ne prive pas des autres textes ; la copie précédente de celui-ci est gardée.
-            do { tous += try telechargerTraite(id) } catch {
-                echecs.append(error.localizedDescription)
-                let anciens = id == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [id]
-                for a in anciens where contient(a) { tous.append((a, articles(a))) }
-            }
+            let attendus = id == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [id]
+            var lus: [(String, [ArticleTraite])] = []
+            do {
+                lus = try telechargerTraite(id)
+                let absents = attendus.filter { a in !lus.contains { $0.0 == a } }
+                if !absents.isEmpty { echecs.append("textes non découpés : " + absents.compactMap { Traite.trouver("traite:" + $0)?.sigle }.joined(separator: ", ")) }
+            } catch { echecs.append(error.localizedDescription) }
+            tous += lus
+            for a in attendus where contient(a) && !lus.contains(where: { $0.0 == a }) { tous.append((a, articles(a))) }
         }
         try verifierAnnulation()
         guard !tous.isEmpty else { throw Erreur(echecs.joined(separator: " ; ")) }
@@ -125,9 +131,18 @@ struct BaseTraites: SourceOfficielle {
         guard let t = Traite.trouver("traite:" + id) else { return [] }
         switch id {
         case "convedh":
-            guard let d = lire(Self.adresseEDH), let texte = Self.textePDF(d) else { throw Erreur("la Convention européenne des droits de l'homme n'a pas pu être téléchargée") }
-            guard let l = Self.decouperEDH(texte) else { throw Erreur("la Convention européenne des droits de l'homme n'a pas pu être découpée en articles") }
-            return l
+            let livret = lire(Self.adresseEDH).map(Self.lecturesPDF) ?? []
+            var lu = Self.decouperEDH(livret: livret), secours: [String] = []
+            if !lu.textes.contains(where: { $0.0 == "convedh" }) {
+                secours = lire(Self.adresseSecours).map(Self.lecturesPDF) ?? []
+                for x in secours where !lu.textes.contains(where: { $0.0 == "convedh" }) { lu = Self.decouperEDH(livret: livret, convention: x) }
+            }
+            guard !livret.isEmpty || !secours.isEmpty else { throw Erreur("la Convention européenne des droits de l'homme n'a pas pu être téléchargée") }
+            // En cas d'échec, ce qui a été lu est gardé à côté de la base, pour comprendre pourquoi.
+            let trace = dossier.appendingPathComponent("convention-lue.txt")
+            if lu.manque == nil { try? FileManager.default.removeItem(at: trace) } else { try? (livret + secours).joined(separator: "\n\n########## LECTURE SUIVANTE ##########\n\n").write(to: trace, atomically: true, encoding: .utf8) }
+            if lu.textes.isEmpty { throw Erreur("textes non découpés : \(lu.manque ?? "")") }
+            return lu.textes
         case "const46":
             guard let d = lire(Self.adresse1946) else { throw Erreur("la Constitution de 1946 n'a pas pu être téléchargée") }
             guard let l = Self.decouper(Self.lignes(html: d), t) else { throw Erreur("la Constitution de 1946 n'a pas pu être découpée en articles") }
@@ -170,14 +185,13 @@ struct BaseTraites: SourceOfficielle {
     }
 
     /// Coupe le document à chaque article premier : une page contient parfois un sommaire, des protocoles et des annexes numérotés aussi à partir de 1.
-    private static func suites(_ lignes: [String], dernier: Int, coupees: Bool = false) -> [[Int: [String]]] {
+    private static func suites(_ lignes: [String], dernier: Int) -> [[Int: [String]]] {
         // Un intitulé (« TITRE II ») ou une fin de texte suspend la lecture jusqu'au prochain article.
         let coupure = "^(?:(?:PREMIÈRE|DEUXIÈME|TROISIÈME|QUATRIÈME|CINQUIÈME|SIXIÈME|SEPTIÈME) PARTIE|(?:TITRE|Titre) [IVXL]+\\b|(?:CHAPITRE|Chapitre|SECTION|Section|SOUS-SECTION|Sous-section) [\\dIVX]+\\b|PROTOCOLES?\\b|ANNEXES?\\b|DÉCLARATIONS?\\b|Protocole (?:additionnel|n[o°])|Loi constitutionnelle du |En foi de quoi|EN FOI DE QUOI|Fait à )"
-        let mot = coupees ? "ARTICLE" : "(?:Article|ARTICLE)"
         var r: [[Int: [String]]] = [], actuel: Int?
         for l in lignes {
             var numero: Int?, reste = ""
-            if let m = correspond(l, "^\(mot) (?:(premier|PREMIER|1er)|(\\d{1,3}))(?: ?\\( ?\\d+ ?\\))*(?:\\.? ?[-–—] ?(.*)|\\.)?$") {
+            if let m = correspond(l, "^(?:Article|ARTICLE) (?:(premier|PREMIER|1er)|(\\d{1,3}))(?: ?\\( ?\\d+ ?\\))*(?:\\.? ?[-–—] ?(.*)|\\.)?$") {
                 numero = m[1].isEmpty ? Int(m[2]) : 1
                 reste = m[3]
             }
@@ -188,10 +202,7 @@ struct BaseTraites: SourceOfficielle {
                     r[r.count - 1][n] = reste.isEmpty ? [] : [reste]
                     actuel = n
                 }
-            } else if correspond(l, coupure) != nil, !coupees || actuel.flatMap({ r[r.count - 1][$0]?.last?.last }).map({ ".;»".contains($0) }) != false {
-                // Dans un PDF, « Protocole additionnel » peut aussi commencer une ligne au milieu d'une phrase.
-                actuel = nil
-            } else if let n = actuel { r[r.count - 1][n]!.append(l) }
+            } else if correspond(l, coupure) != nil { actuel = nil } else if let n = actuel { r[r.count - 1][n]!.append(l) }
         }
         return r
     }
@@ -224,25 +235,81 @@ struct BaseTraites: SourceOfficielle {
         return p
     }
 
-    static func decouperEDH(_ texte: String) -> [(String, [ArticleTraite])]? {
-        let lignes = nettoyer(texte.components(separatedBy: .newlines)).filter { correspond($0, "^\\d{1,3}(?: \\d{1,3})?$") == nil }
-        let ids = ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"], s = suites(lignes, dernier: 59, coupees: true).filter { !$0.isEmpty }
-        guard let debut = s.firstIndex(where: { complete($0, 59) }), s.count >= debut + ids.count else { return nil }
-        var r: [(String, [ArticleTraite])] = []
-        for (i, id) in ids.enumerated() {
-            guard let t = Traite.trouver("traite:" + id), complete(s[debut + i], t.dernier) else { return nil }
-            r.append((id, (1...t.dernier).map { n in
-                var l = s[debut + i][n]!
-                // Le titre peut tenir sur deux lignes ; le texte, lui, commence toujours par une majuscule ou un chiffre.
-                var titre = l.removeFirst()
-                while let p = l.first, p.first?.isLowercase == true, correspond(p, "^[a-z][.)] ") == nil { titre += " " + l.removeFirst() }
-                return ArticleTraite(num: String(n), titre: titre, texte: recoller(l).joined(separator: "\n\n"))
-            }))
+    /// Lit une convention du Conseil de l'Europe. `livret` : « ARTICLE 6 » puis le titre dessous ; sinon « Article 6 – Droit à un procès équitable ».
+    /// Chaque « article 1 » ouvre un nouveau texte : la Convention, puis ses protocoles.
+    private static func suitesEDH(_ texte: String, livret: Bool) -> [[Int: [String]]] {
+        var lignes: [String] = []
+        for l in nettoyer(texte.components(separatedBy: .newlines)) {
+            // « ARTICLE » et son numéro sont parfois lus séparément.
+            if lignes.last == "ARTICLE", correspond(l, "^\\d{1,2}$") != nil { lignes[lignes.count - 1] += " " + l } else { lignes.append(l) }
         }
-        // Trois repères sûrs : si l'un manque, c'est que la mise en page a changé.
-        func titre(_ i: Int, _ n: Int) -> String { r[i].1[n - 1].titre.lowercased() }
-        guard titre(0, 6).contains("procès équitable"), titre(0, 8).contains("vie privée"), titre(1, 1).contains("propriété") else { return nil }
+        let parasite = "^(?:\\d{1,3}(?: \\d{1,3})?|_{3,}|STC?E (?:n[°o] ?)?\\d+ [–-].*|\\d ?Texte amendé conformément.*|vigueur le 1er août 2021\\.?|\\*.*)$"
+        let coupure = "^(?:TITRE [IVX]+\\b|Protocole (?:additionnel|n[°o])|PROTOCOLE|Fait à |EN FOI DE QUOI|En foi de quoi)"
+        let entete = livret ? "^ARTICLE (\\d{1,2})(?:er)?(?: ?[–—:.-])?(?: (.+))?$" : "^Article (\\d{1,2}) ?[–—-] ?(.+?)(?: ?\\d)?$"
+        var r: [[Int: [String]]] = [], actuel: Int?
+        for l in lignes where correspond(l, parasite) == nil {
+            if let m = correspond(l, entete), let n = Int(m[1]) {
+                if n == 1 { r.append([:]) }
+                actuel = nil
+                if !r.isEmpty, r[r.count - 1][n] == nil {
+                    r[r.count - 1][n] = m[2].isEmpty ? [] : [m[2]]
+                    actuel = n
+                }
+            } else if correspond(l, coupure) != nil, actuel.flatMap({ r[r.count - 1][$0]?.last?.last }).map({ ".;»".contains($0) }) != false {
+                // « Protocole additionnel » peut aussi commencer une ligne au milieu d'une phrase.
+                actuel = nil
+            } else if let n = actuel { r[r.count - 1][n]!.append(l) }
+        }
         return r
+    }
+
+    private static func articlesEDH(_ s: [Int: [String]], _ dernier: Int) -> [ArticleTraite] {
+        (1...dernier).map { n in
+            var l = s[n]!, titre = ""
+            // Le Protocole n° 16 n'a pas d'intitulés. Ailleurs, un titre peut tenir sur deux lignes : la seconde commence par une minuscule, ou reste très courte.
+            if l.count > 1, correspond(l[0], "^\\d") == nil, !l[0].hasSuffix(".") {
+                titre = l.removeFirst()
+                while l.count > 1, let p = l.first, let c = p.first, correspond(p, "^(?:[a-z][.)]|\\d)") == nil, c.isLowercase || (p.count < 28 && !".:;,".contains(p.last!) && l[1].first?.isLowercase != true) { titre += " " + l.removeFirst() }
+            }
+            return ArticleTraite(num: String(n), titre: titre, texte: recoller(l).joined(separator: "\n\n"))
+        }
+    }
+
+    /// Essaie chaque lecture du document et garde, pour chaque texte, la première qui est complète.
+    static func decouperEDH(livret: [String], convention: String? = nil) -> (textes: [(String, [ArticleTraite])], manque: String?) {
+        var r: [String: [ArticleTraite]] = [:], meilleur: [Int: [String]] = [:]
+        // Mots de l'article 1 ou 2 qui identifient chaque texte.
+        func quel(_ s: [Int: [String]]) -> String? {
+            let un = (s[1] ?? []).prefix(8).joined(separator: " ").lowercased()
+            if un.contains("respecter les droits de l") { return "convedh" }
+            if un.contains("protection de la propriété") { return "p1" }
+            if un.contains("emprisonnement pour dette") { return "p4" }
+            if un.contains("expulsion d") { return "p7" }
+            if un.contains("interdiction générale de la discrimination") { return "p12" }
+            if un.contains("hautes juridictions") { return "p16" }
+            // Les Protocoles n° 6 et n° 13 commencent de la même façon : seul le n° 6 réserve le temps de guerre.
+            if un.contains("abolition de la peine de mort") { return (s[2] ?? []).joined(separator: " ").lowercased().contains("temps de guerre") ? "p6" : "p13" }
+            return nil
+        }
+        let lectures = livret.map { ($0, true) } + [convention].compactMap { $0 }.map { ($0, false) }
+        for (texte, estLivret) in lectures {
+            for s in suitesEDH(texte, livret: estLivret) {
+                guard let id = quel(s), let t = Traite.trouver("traite:" + id) else { continue }
+                if id == "convedh", s.count > meilleur.count { meilleur = s }
+                guard r[id] == nil, complete(s, t.dernier) else { continue }
+                let l = articlesEDH(s, t.dernier)
+                // Repères sûrs : si l'un manque, c'est que la mise en page a changé.
+                if id == "convedh", !l[5].titre.lowercased().contains("procès équitable") || !l[7].titre.lowercased().contains("vie privée") { continue }
+                r[id] = l
+            }
+        }
+        let ids = ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"], absents = ids.filter { r[$0] == nil }
+        var manque: String?
+        if !absents.isEmpty {
+            manque = absents.compactMap { a in Traite.trouver("traite:" + a)?.sigle }.joined(separator: ", ")
+            if absents.contains("convedh") { manque! += meilleur.isEmpty ? " (aucun article reconnu)" : " (articles illisibles : " + (1...59).filter { meilleur[$0]?.isEmpty != false }.prefix(6).map(String.init).joined(separator: ", ") + ")" }
+        }
+        return (ids.compactMap { id in r[id].map { (id, $0) } }, manque)
     }
 
     /// Un PDF coupe chaque ligne : on recolle celles d'un même paragraphe.
@@ -260,17 +327,23 @@ struct BaseTraites: SourceOfficielle {
         return r
     }
 
-    /// Le livret est composé par doubles pages : chaque moitié est lue séparément, pour ne pas mêler les colonnes.
-    static func textePDF(_ d: Data) -> String? {
-        guard let pdf = PDFDocument(data: d) else { return nil }
-        var r: [String] = []
+    /// Trois lectures du même PDF : dans l'ordre du fichier, par demi-page (le livret est composé par doubles pages), et ligne par ligne de haut en bas.
+    static func lecturesPDF(_ d: Data) -> [String] {
+        guard let pdf = PDFDocument(data: d) else { return [] }
+        var ordre: [String] = [], moities: [String] = [], positions: [String] = []
         for i in 0..<pdf.pageCount {
             guard let page = pdf.page(at: i) else { continue }
+            ordre.append(page.string ?? "")
             let b = page.bounds(for: .cropBox)
             let zones = b.width > b.height ? [CGRect(x: b.minX, y: b.minY, width: b.width / 2, height: b.height), CGRect(x: b.midX, y: b.minY, width: b.width / 2, height: b.height)] : [b]
-            for z in zones { r.append(page.selection(for: z)?.string ?? "") }
+            for z in zones {
+                guard let choix = page.selection(for: z) else { continue }
+                moities.append(choix.string ?? "")
+                let l = choix.selectionsByLine().map { (texte: $0.string ?? "", cadre: $0.bounds(for: page)) }
+                positions += l.sorted { $0.cadre.midY > $1.cadre.midY }.map(\.texte)
+            }
         }
-        return r.joined(separator: "\n")
+        return [ordre, moities, positions].map { $0.joined(separator: "\n") }
     }
 }
 
