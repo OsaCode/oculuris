@@ -114,6 +114,7 @@ actor Bibliotheque {
 
     func chercher(_ r: Reference) async throws -> Contenu {
         if let a = ArretAncien.trouver(r) { return a.contenu }
+        if r.nature != nil { return articleDeLoi(r) }
         if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
         // La base officielle locale passe avant tout : complète, à jour et immédiate.
         if r.estArticle, base.installee, let code = r.code, let numero = r.numero,
@@ -156,11 +157,77 @@ actor Bibliotheque {
     private func contenuBase(_ a: ArticleLegi, _ r: Reference) -> Contenu {
         // Dans le XML, un retour à la ligne n'est qu'une espace : seules les balises séparent les paragraphes.
         let corps = texteBrut(a.texte.replacingOccurrences(of: "\n", with: " "))
+        let loi = a.code.contains("TEXT") ? base.texte(id: a.code) : nil
+        var r = r
+        // « loi du 10 juillet 1965 » devient « loi n° 65-557 du 10 juillet 1965 ».
+        if let loi { r.nomCode = loi.nom }
+        let sansDates = a.debut >= a.fin
         var c = Contenu(titre: r.titre, corps: corps.isEmpty ? "Cette version ne contient pas de texte." : corps,
-                        lien: URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\(a.id)"), trouve: !corps.isEmpty)
+                        lien: URL(string: "https://www.legifrance.gouv.fr/" + (loi == nil ? "codes/article_lc/\(a.id)" : sansDates ? "loda/id/\(a.code)" : "loda/article_lc/\(a.id)")), trouve: !corps.isEmpty)
         c.applicableAu = base.date
+        if let loi, loi.titre.count > loi.nom.count + 5 { c.details.append(loi.titre.count > 220 ? String(loi.titre.prefix(220)) + "…" : loi.titre) }
+        if sansDates {
+            c.details.append("Cet article ne fait que modifier d'autres textes")
+            if c.trouve { c.citation = Citation(texte: corps, lien: c.lien?.absoluteString, numero: r.numeroLisible, code: r.code, nomCode: r.nomCode) }
+            return c
+        }
         dater(&c, VersionArticle(id: a.id, debut: a.debut, fin: a.fin), base.versions(groupe: a.groupe), r)
         if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
+        return c
+    }
+
+    /// Article d'une loi, d'une ordonnance, d'un décret ou de la Constitution : seule la base officielle locale les contient.
+    private func articleDeLoi(_ r: Reference) -> Contenu {
+        func echec(_ message: String, _ lien: URL? = nil) -> Contenu { Contenu(titre: r.titre, corps: message, lien: lien ?? Self.rechercheLegifrance(r)) }
+        guard let nature = r.nature, let numero = r.numero else { return echec("Référence incomplète.") }
+        guard base.contientLois else {
+            return echec(base.installee ? "Ta copie de la base officielle ne contient que les codes. Pour ajouter les lois, ouvre les réglages, onglet Textes et sources, puis clique sur Ajouter les lois."
+                : "Les lois, ordonnances et décrets demandent la base officielle. Elle se télécharge dans les réglages, onglet Textes et sources.")
+        }
+        let jour = r.date.flatMap(dateISO)
+        var remarques: [String] = [], douteux = false
+        var textes = r.numTexte.map { base.textes(nature: nature, numero: $0) } ?? []
+        if let jour, !textes.isEmpty, !textes.contains(where: { $0.date == jour }) {
+            // Numéro et date se contredisent, sans doute à cause d'un chiffre mal lu.
+            remarques.append("Attention : la date indiquée n'est pas celle de ce texte. Vérifie que c'est le bon")
+            douteux = true
+        } else if let jour, textes.count > 1 { textes = textes.filter { $0.date == jour } }
+        if textes.isEmpty, let jour {
+            textes = base.textes(nature: nature, date: jour)
+            if let n = r.numTexte, !textes.isEmpty {
+                remarques.append("Attention : le n° \(n) est introuvable ; texte retrouvé par sa date")
+                douteux = true
+            }
+        }
+        guard !textes.isEmpty else {
+            return echec("Ce texte n'est pas dans la base, qui garde les lois, ordonnances et décrets en vigueur. Il a peut-être été abrogé, ou son numéro a été mal lu.")
+        }
+        let trouves = textes.compactMap { t in base.article(code: t.id, numero: numero, jour: aujourdhui()).map { (t, $0) } }
+        guard !trouves.isEmpty else {
+            return echec("Je n'ai pas trouvé d'article \(r.numeroLisible) dans \(textes.count == 1 ? "ce texte : \(textes[0].titre)." : "les textes de cette date.")",
+                         textes.count == 1 ? URL(string: "https://www.legifrance.gouv.fr/loda/id/\(textes[0].id)") : nil)
+        }
+        let choix = ChoixArrets.lire(r)
+        func nom(_ t: TexteLegi) -> String { t.num.isEmpty ? t.id : t.num }
+        func candidats(_ l: [(TexteLegi, ArticleLegi)]) -> [Candidat] {
+            l.map { t, a in
+                let s = texteBrut(a.texte.replacingOccurrences(of: "\n", with: " ")).replacingOccurrences(of: "\n", with: " ")
+                return Candidat(numero: nom(t), publication: t.titre, themes: [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
+            }
+        }
+        if let (t, a) = trouves.count == 1 ? trouves[0] : trouves.first(where: { nom($0.0) == choix }) {
+            var c = contenuBase(a, r)
+            c.details = remarques + c.details
+            if douteux { c.aVerifier = true }
+            if trouves.count > 1 {
+                c.details.insert("Texte que tu as choisi pour cette mention", at: 0)
+                c.candidats = candidats(trouves.filter { nom($0.0) != nom(t) })
+            }
+            return c
+        }
+        var c = echec("")
+        c.details = remarques + ["Plusieurs textes portent cette date : choisis le bon"]
+        c.candidats = candidats(trouves)
         return c
     }
 

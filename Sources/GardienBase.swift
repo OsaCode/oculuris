@@ -12,6 +12,7 @@ final class GardienBase {
 
     var enCours: Bool { tache != nil }
     var installee: Bool { base.installee }
+    var contientLois: Bool { base.contientLois }
 
     /// Vérifie au lancement, puis toutes les six heures. Ne touche à rien si la base n'est pas installée.
     func surveiller() {
@@ -52,9 +53,10 @@ final class GardienBase {
 
     /// Phrase à montrer quand rien n'est en cours.
     var bilan: String {
-        guard installee else { return "Tous les codes, à jour chaque jour et avec leurs versions antérieures, même hors connexion. Téléchargement unique de 1,2 Go." }
+        guard installee else { return "Tous les codes, et les lois, ordonnances et décrets en vigueur, à jour chaque jour et avec leurs versions antérieures, même hors connexion. Téléchargement unique de 1,2 Go." }
         let date = base.date.flatMap { dateLisible(jourISO($0)) } ?? "date inconnue"
         return "À jour au \(date). Taille : \(ByteCountFormatter.string(fromByteCount: base.octets, countStyle: .file))."
+            + (base.contientLois ? "" : "\nCette copie ne contient que les codes. Pour y ajouter les lois, ordonnances et décrets, il faut la retélécharger une fois (1,2 Go).")
     }
 
     private func suivre(_ e: EtapeBase) {

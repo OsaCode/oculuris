@@ -29,7 +29,7 @@ final class Guetteur {
     private var tache: Task<Void, Never>?
     private let largeur = 320
 
-    var codeParDefaut = "civ"
+    var codeParDefaut = ""
     var quandChange: (([Trouvaille]) -> Void)?
     var quandErreur: ((Error) -> Void)?
 

@@ -17,6 +17,24 @@ struct ArticleLegi {
     /// Identifiant commun à toutes les versions d'un même article.
     var groupe: String
     var texte: String
+    /// Code (« civ ») ou identifiant du texte non codifié (« JORFTEXT000000693454 »).
+    var code = ""
+}
+
+/// Une loi, une ordonnance, un décret ou la Constitution.
+struct TexteLegi {
+    var id: String
+    var nature: String
+    var num: String
+    /// Date de signature, « 1991-07-10 ».
+    var date: String
+    var titre: String
+
+    /// « loi n° 91-647 du 10 juillet 1991 »
+    var nom: String {
+        let type = nature.hasPrefix("LOI") ? "loi" : nature.hasPrefix("ORDONNANCE") ? "ordonnance" : nature.hasPrefix("DECRET") ? "décret" : "Constitution"
+        return type + (num.isEmpty ? "" : " n° \(num)") + (dateLisible(date).map { " du \($0)" } ?? "")
+    }
 }
 
 enum EtapeBase {
@@ -44,6 +62,31 @@ struct BaseLegi {
         if let l = numero.first, l.isLetter { numeros.append(numero.contains("*") ? numero.replacingOccurrences(of: "*", with: "") : "\(l)*\(numero.dropFirst())") }
         while numeros.count < 3 { numeros.append(numero) }
         return lire("WHERE code=? AND num IN (?,?,?) AND debut<fin ORDER BY (debut<=? AND fin>?) DESC, debut DESC LIMIT 1", [code] + numeros + [jour, jour]).first
+            // Un article de loi qui ne fait que modifier d'autres textes n'a pas de dates.
+            ?? (code.contains("TEXT") ? lire("WHERE code=? AND num IN (?,?,?) LIMIT 1", [code] + numeros).first : nil)
+    }
+
+    // MARK: Lois, ordonnances et décrets
+
+    /// Faux pour une base installée avant la version 0.8.5, qui ne gardait que les codes.
+    var contientLois: Bool {
+        guard installee, let db = try? Sqlite(fichier, creer: false) else { return false }
+        return db.aLaTable("textes")
+    }
+
+    func textes(nature: String, numero: String? = nil, date: String? = nil) -> [TexteLegi] {
+        guard let db = try? Sqlite(fichier, creer: false), let (colonne, valeur) = numero.map({ ("num", $0) }) ?? date.map({ ("date", $0) }) else { return [] }
+        return chercherTextes(db, "nature LIKE ? AND \(colonne)=? ORDER BY num LIMIT 40", [nature.uppercased() + "%", valeur])
+    }
+
+    func texte(id: String) -> TexteLegi? {
+        (try? Sqlite(fichier, creer: false)).flatMap { chercherTextes($0, "id=?", [id]).first }
+    }
+
+    private func chercherTextes(_ db: Sqlite, _ filtre: String, _ valeurs: [String]) -> [TexteLegi] {
+        (try? db.lignes("SELECT id,nature,num,date,titre FROM textes WHERE " + filtre, valeurs) {
+            TexteLegi(id: $0.texte(0), nature: $0.texte(1), num: $0.texte(2), date: $0.texte(3), titre: $0.texte(4))
+        }) ?? []
     }
 
     func article(id: String) -> ArticleLegi? { lire("WHERE id=?", [id]).first }
@@ -82,9 +125,9 @@ struct BaseLegi {
 
     private func lire(_ suite: String, _ valeurs: [String]) -> [ArticleLegi] {
         guard let db = try? Sqlite(fichier, creer: false) else { return [] }
-        return (try? db.lignes("SELECT id,num,etat,debut,fin,groupe,compresse,texte FROM articles " + suite, valeurs) { l in
+        return (try? db.lignes("SELECT id,num,etat,debut,fin,groupe,compresse,texte,code FROM articles " + suite, valeurs) { l in
             ArticleLegi(id: l.texte(0), num: l.texte(1), etat: l.texte(2), debut: l.texte(3), fin: l.texte(4), groupe: l.texte(5),
-                        texte: String(decoding: decompresser(l.donnees(7), l.entier(6) == 1), as: UTF8.self))
+                        texte: String(decoding: decompresser(l.donnees(7), l.entier(6) == 1), as: UTF8.self), code: l.texte(8))
         }) ?? []
     }
 
@@ -105,6 +148,8 @@ struct BaseLegi {
 
         // Après une longue absence, des mises à jour manquent : il faut repartir de l'archive complète.
         var depuis = horodatage
+        // Les lois ne peuvent venir que d'une archive complète.
+        if complete, !contientLois { depuis = nil }
         if let d = depuis, let premiere = quotidiennes.first(where: { $0 > d }), ecartEnJours(d, premiere) > 4 { depuis = nil }
         if depuis == nil {
             guard complete else { throw Erreur("la base est trop ancienne pour être mise à jour : retélécharge-la dans les réglages") }
@@ -125,8 +170,8 @@ struct BaseLegi {
 
     private func installer(_ archive: String, _ progres: @escaping (EtapeBase) -> Void) throws {
         #if canImport(Darwin)
-        if let libre = try? dossier.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, libre < 4_000_000_000 {
-            throw Erreur("il faut au moins 4 Go libres sur le disque pendant l'installation")
+        if let libre = try? dossier.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, libre < 5_000_000_000 {
+            throw Erreur("il faut au moins 5 Go libres sur le disque pendant l'installation")
         }
         #endif
         let f = try telecharger("Freemium_legi_global_\(archive).tar.gz") { progres(.telechargement(recus: $0, total: $1)) }
@@ -137,13 +182,15 @@ struct BaseLegi {
             let db = try Sqlite(neuve, creer: true)
             try db.executer("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN;"
                 + "CREATE TABLE articles(id TEXT PRIMARY KEY, code TEXT, num TEXT, etat TEXT, debut TEXT, fin TEXT, groupe TEXT, compresse INTEGER, texte BLOB) WITHOUT ROWID;"
+                + "CREATE TABLE textes(id TEXT PRIMARY KEY, nature TEXT, num TEXT, date TEXT, titre TEXT) WITHOUT ROWID;"
                 + "CREATE TABLE infos(cle TEXT PRIMARY KEY, valeur TEXT);")
             let n = try integrer(f, dans: db) { progres(.lecture(articles: $0)) }
             guard n > 0 else {
                 try? FileManager.default.removeItem(at: f)
                 throw Erreur("aucun article trouvé dans l'archive officielle")
             }
-            try db.executer("CREATE INDEX parNumero ON articles(code,num); CREATE INDEX parGroupe ON articles(groupe);")
+            try db.executer("CREATE INDEX parNumero ON articles(code,num); CREATE INDEX parGroupe ON articles(groupe);"
+                + "CREATE INDEX texteParNumero ON textes(num); CREATE INDEX texteParDate ON textes(date);")
             try db.modifier("INSERT INTO infos VALUES('archive',?)", [.texte(archive)])
             try db.executer("COMMIT")
         }
@@ -158,7 +205,7 @@ struct BaseLegi {
         do {
             // Les suppressions d'abord : un article déplacé figure aussi parmi les ajouts.
             var octets = Data()
-            try extraire(f, "*liste_suppression*") { octets.append($0) }
+            try extraire(f, ["*liste_suppression*"]) { octets.append($0) }
             let liste = String(decoding: octets, as: UTF8.self)
             let re = try! NSRegularExpression(pattern: "LEGIARTI\\d{12}")
             for m in re.matches(in: liste, range: NSRange(location: 0, length: (liste as NSString).length)) {
@@ -178,13 +225,18 @@ struct BaseLegi {
         let fin = Array("</ARTICLE>".utf8)
         var tampon = Data()
         var total = 0
-        try extraire(archive, "*/code_en_vigueur/*/LEGIARTI*.xml") { bloc in
+        var connus = Set<String>()
+        let avecLois = db.aLaTable("textes")
+        try extraire(archive, ["*/code_en_vigueur/*/LEGIARTI*.xml"] + (avecLois ? ["*/TNC_en_vigueur/*/LEGIARTI*.xml"] : [])) { bloc in
             tampon.append(bloc)
             try enLiberant {
                 let consommes = try tampon.withUnsafeBytes { p -> Int in
                     var debut = 0
                     while let f = position(fin, dans: p, de: debut, a: p.count) {
-                        if let (code, a) = Self.analyser(UnsafeRawBufferPointer(rebasing: p[debut..<f])) {
+                        if let (code, a, loi) = Self.analyser(UnsafeRawBufferPointer(rebasing: p[debut..<f])), avecLois || loi == nil {
+                            if let l = loi, connus.insert(l.id).inserted {
+                                try db.modifier("REPLACE INTO textes VALUES(?,?,?,?,?)", [.texte(l.id), .texte(l.nature), .texte(l.num), .texte(l.date), .texte(l.titre)])
+                            }
                             let (texte, compresse) = compresser(a.texte)
                             try db.modifier("REPLACE INTO articles VALUES(?,?,?,?,?,?,?,?,?)",
                                             [.texte(a.id), .texte(code), .texte(a.num), .texte(a.etat), .texte(a.debut), .texte(a.fin), .texte(a.groupe),
@@ -202,14 +254,14 @@ struct BaseLegi {
         return total
     }
 
-    /// Envoie bout à bout le contenu des fichiers de l'archive qui correspondent au motif ; aucun est un résultat normal.
-    private func extraire(_ archive: URL, _ motif: String, _ f: (Data) throws -> Void) throws {
+    /// Envoie bout à bout le contenu des fichiers de l'archive qui correspondent à l'un des motifs ; aucun est un résultat normal.
+    private func extraire(_ archive: URL, _ motifs: [String], _ f: (Data) throws -> Void) throws {
         let tar = Process(), sortie = Pipe()
         let journal = dossier.appendingPathComponent("tar.log")
         _ = FileManager.default.createFile(atPath: journal.path, contents: nil)
         defer { try? FileManager.default.removeItem(at: journal) }
         tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xOzf", archive.path, "--include", motif]
+        tar.arguments = ["-xOzf", archive.path] + motifs.flatMap { ["--include", $0] }
         tar.environment = ["LC_ALL": "C"]
         tar.standardOutput = sortie
         tar.standardError = try FileHandle(forWritingTo: journal)
@@ -230,18 +282,36 @@ struct BaseLegi {
         throw Erreur("une archive officielle est incomplète, réessaie")
     }
 
-    /// Extrait un article de son XML. Renvoie nil pour un code que le détecteur ne connaît pas.
-    static func analyser(_ p: UnsafeRawBufferPointer) -> (code: String, article: ArticleLegi)? {
+    /// Extrait un article de son XML. Renvoie nil pour un code que le détecteur ne connaît pas, et pour les arrêtés, trop nombreux.
+    static func analyser(_ p: UnsafeRawBufferPointer) -> (code: String, article: ArticleLegi, loi: TexteLegi?)? {
         func entre(_ a: String, _ b: String, de: Int = 0, a fin: Int? = nil) -> Range<Int>? {
             let a = Array(a.utf8), b = Array(b.utf8), fin = fin ?? p.count
             guard let i = position(a, dans: p, de: de, a: fin), let j = position(b, dans: p, de: i + a.count, a: fin) else { return nil }
             return (i + a.count)..<j
         }
         func texte(_ r: Range<Int>?) -> String? { r.map { String(decoding: p[$0], as: UTF8.self) } }
+        guard let contexte = entre("<TEXTE ", ">"), let nature = texte(entre(" nature=\"", "\"", de: contexte.lowerBound, a: contexte.upperBound)) else { return nil }
+        let estLoi = ["LOI", "ORDONNANCE", "DECRET", "CONSTITUTION"].contains { nature.hasPrefix($0) }
+        guard estLoi || nature == "CODE" else { return nil }
         guard let id = texte(entre("<ID>", "</ID>")), let num = texte(entre("<NUM>", "</NUM>")),
-              let etat = texte(entre("<ETAT>", "</ETAT>")), let debut = texte(entre("<DATE_DEBUT>", "</DATE_DEBUT>")),
+              let debut = texte(entre("<DATE_DEBUT>", "</DATE_DEBUT>")),
               let fin = texte(entre("<DATE_FIN>", "</DATE_FIN>")),
-              let titre = texte(entre("c_titre_court=\"", "\"")), let code = codePourTitre(titre) else { return nil }
+              let titre = texte(entre("c_titre_court=\"", "\"")) else { return nil }
+        let etat = texte(entre("<ETAT>", "</ETAT>")) ?? ""
+        var loi: TexteLegi?
+        if estLoi {
+            func attribut(_ n: String) -> String { texte(entre(" \(n)=\"", "\"", de: contexte.lowerBound - 1, a: contexte.upperBound + 1)) ?? "" }
+            // Le premier titre est celui du Journal officiel ; le suivant, celui de la version consolidée la plus récente.
+            var complet = titre, i = contexte.upperBound
+            for _ in 0..<2 {
+                guard let t = entre("<TITRE_TXT", "</TITRE_TXT>", de: i), let d = entre(">", "</TITRE_TXT>", de: t.lowerBound) else { break }
+                complet = texte(d) ?? complet
+                i = t.upperBound
+            }
+            guard !attribut("cid").isEmpty else { return nil }
+            loi = TexteLegi(id: attribut("cid"), nature: nature, num: attribut("num").trimmingCharacters(in: .whitespaces), date: attribut("date_signature"), titre: texteBrut(complet))
+        }
+        guard let code = loi?.id ?? codePourTitre(titre) else { return nil }
         var groupe = id
         if let v = entre("<VERSIONS>", "</VERSIONS>") {
             var i = v.lowerBound
@@ -252,8 +322,16 @@ struct BaseLegi {
         }
         var contenu = ""
         if let b = entre("<BLOC_TEXTUEL>", "</BLOC_TEXTUEL>") { contenu = texte(entre("<CONTENU>", "</CONTENU>", de: b.lowerBound, a: b.upperBound)) ?? "" }
+        // Article sans dates : il modifie d'autres textes et n'a pas de contenu propre. On garde la liste de ce qu'il touche.
+        if estLoi, debut >= fin, let liens = entre("<LIENS>", "</LIENS>") {
+            var i = liens.lowerBound
+            while let l = entre("<LIEN ", "</LIEN>", de: i, a: liens.upperBound) {
+                if texte(entre(" sens=\"", "\"", de: l.lowerBound - 1, a: l.upperBound)) == "cible", let d = entre(">", "</LIEN>", de: l.lowerBound), let t = texte(d) { contenu += "<p>\(t)</p>" }
+                i = l.upperBound
+            }
+        }
         return (code, ArticleLegi(id: id, num: num.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ". ", with: ""),
-                                  etat: etat, debut: debut, fin: fin, groupe: groupe, texte: contenu))
+                                  etat: etat, debut: debut, fin: fin, groupe: groupe, texte: contenu, code: code), loi)
     }
 
     /// Noms des codes dans detecteur.js, remplis au lancement.
@@ -377,6 +455,8 @@ final class Sqlite {
     private func erreur() -> Erreur { Erreur("base locale : " + (sqlite3_errmsg(db).map { String(cString: $0) } ?? "erreur inconnue")) }
 
     func executer(_ sql: String) throws { guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw erreur() } }
+
+    func aLaTable(_ nom: String) -> Bool { (try? lignes("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [nom]) { _ in true })?.isEmpty == false }
 
     private func preparer(_ sql: String, _ valeurs: [Valeur]) throws -> OpaquePointer {
         var s = prets[sql]

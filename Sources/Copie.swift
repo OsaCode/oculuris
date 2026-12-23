@@ -20,6 +20,13 @@ struct Citation: Codable {
 
     func reference(_ n: Copie.Niveau) -> String {
         if let numero {
+            // « article 37 de la loi n° … », « art. 37, L. n° … »
+            if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
+                let bref = ["loi": "L.", "ordonnance": "Ord.", "décret": "Décr.", "Constitution": "Const."][type]! + nom.dropFirst(type.count)
+                let lien = ["ordonnance": "de l'", "décret": "du "][type] ?? "de la "
+                let base = n == .entiere ? "article \(numero) \(lien)\(nom)" : "art. \(numero) " + (n == .courte ? String(bref) : nom)
+                return ([base] + [precision].compactMap { $0 }).joined(separator: ", ")
+            }
             let base: String
             switch n {
             case .courte: base = "art. \(numero) \(Copie.sigles[code ?? ""] ?? nomCode ?? "")"

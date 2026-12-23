@@ -594,7 +594,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let t = NSMutableAttributedString(string: "")
         func ajouter(_ s: String, _ a: [NSAttributedString.Key: Any]) { t.append(NSAttributedString(string: s, attributes: a)) }
         if c.trouve {
-            ajouter("Pas le bon arrêt ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres"])
+            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres"])
             ajouter("\n\n" + c.corps, Self.normal)
             return t
         }
@@ -611,7 +611,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         guard let l = link as? String, let r = reference, let c = contenu else { return false }
         if l == "autres" {
-            var liste = Contenu(titre: r.titre, details: ["Choisis l'arrêt cité : Oculuris s'en souviendra"], corps: "", lien: Bibliotheque.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre")
+            var liste = Contenu(titre: r.titre, details: ["Choisis \(r.estArticle ? "le texte" : "l'arrêt") cité : Oculuris s'en souviendra"], corps: "",
+                                lien: r.estArticle ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
             liste.candidats = c.candidats
             remplir(liste, r)
         } else if l.hasPrefix("choix:") {

@@ -64,7 +64,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var quandExemple: ((NSRect) -> Void)?
 
     static var codeParDefaut: String {
-        get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "civ" }
+        get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "" }
         set { UserDefaults.standard.set(newValue, forKey: "codeParDefaut") }
     }
 
@@ -78,7 +78,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         fenetre.title = "Réglages d'Oculuris"
         fenetre.isReleasedWhenClosed = false
 
-        choixCode.addItem(withTitle: "Ignorer l'article")
+        choixCode.addItem(withTitle: "Ignorer l'article (par défaut)")
         for c in codes { choixCode.addItem(withTitle: c.nom) }
         choixCode.target = self
         choixCode.action = #selector(changerCode)
@@ -178,7 +178,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
         actionsMaj.spacing = 8
         general = [
-            intitule("Article cité sans code"), choixCode,
+            intitule("Article cité sans code ni loi"), choixCode,
             intitule("Apparence de la loupe"), ligneStyle,
         ] + lignesPerso + [
             caseReactivite,
@@ -188,7 +188,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj, soutien,
         ]
         textes = [
-            intitule("Base officielle des codes (recommandée)"), etatBase, barre, actionsBase,
+            intitule("Base officielle des codes et des lois (recommandée)"), etatBase, barre, actionsBase,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
             note("Il donne les arrêts récents. Sans lui, l'application utilise des copies libres. Les identifiants restent dans le trousseau de ce Mac."),
@@ -436,7 +436,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         etatBase.stringValue = gardien.enCours ? gardien.message : [gardien.message, gardien.bilan].filter { !$0.isEmpty }.joined(separator: "\n")
         barre.isHidden = !gardien.enCours || gardien.progression == nil || onglets.selectedSegment != 1
         barre.doubleValue = gardien.progression ?? 0
-        boutonBase.title = gardien.enCours ? "Interrompre" : gardien.installee ? "Mettre à jour" : "Télécharger"
+        boutonBase.title = gardien.enCours ? "Interrompre" : !gardien.installee ? "Télécharger" : gardien.contientLois ? "Mettre à jour" : "Ajouter les lois"
         supprimerBase.isHidden = gardien.enCours || !gardien.installee
     }
 

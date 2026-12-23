@@ -17,6 +17,9 @@ struct Reference: Codable, Hashable {
     var formation: String?
     var date: String?
     var pourvoi: String?
+    /// « loi », « ordonnance », « decret » ou « constitution » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
+    var nature: String?
+    var numTexte: String?
     /// « Perruche », pour un grand arrêt cité par son nom.
     var nom: String?
     /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
@@ -133,7 +136,7 @@ func ordonner(_ lignes: [Ligne], rapport: CGFloat) -> [(indice: Int, separateur:
 /// Départage plusieurs lectures d'une même mention : le numéro lu le plus souvent l'emporte,
 /// puis la lecture la plus complète (code, formation, date).
 func departager(_ origine: Reference, _ relectures: [[Reference]]) -> Reference {
-    func numero(_ r: Reference) -> String { r.numero ?? r.pourvoi ?? r.date ?? "" }
+    func numero(_ r: Reference) -> String { r.numero.map { "\($0) \(r.numTexte ?? r.date ?? "")" } ?? r.pourvoi ?? r.date ?? "" }
     func ressemblance(_ a: Reference, _ b: Reference) -> Double {
         let x = Array(numero(a).filter(\.isNumber)), y = Array(numero(b).filter(\.isNumber))
         guard a.type == b.type, !x.isEmpty, x.count == y.count else { return 0 }

@@ -1,8 +1,8 @@
 # Oculuris
 
-Application pour macOS qui repère à l'écran les références à des articles de code et à des arrêts de la Cour de cassation, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
+Application pour macOS qui repère à l'écran les références à des articles de code ou de loi et à des arrêts de la Cour de cassation, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
 
-Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`…
+Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`…
 
 ## Installation
 
@@ -93,7 +93,7 @@ bash oculuris/installer.sh
 
 Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. **Restez appuyé** une demi-seconde pour copier directement, sans ouvrir l'encart : la loupe devient une coche pendant deux secondes. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les articles et les arrêts. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
-L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code supposé quand une mention n'en précise pas, l'apparence de la loupe et de l'encart, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
+L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code à supposer quand une mention n'en précise pas, l'apparence de la loupe et de l'encart, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
 
 ## Vie privée
 
@@ -111,15 +111,21 @@ Les bases officielles ne contiennent presque rien d'avant 1960. Pour quelques gr
 
 L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
 
-## Base officielle des codes (recommandée)
+### Lois, ordonnances et décrets
 
-Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie de la base officielle des codes, publiée chaque jour par la DILA, l'administration qui édite Légifrance. Elle apporte :
+Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la base officielle ci-dessous. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
+
+Un article cité sans code ni loi est ignoré. Dans les réglages, on peut choisir de le rattacher à un code.
+
+## Base officielle des codes et des lois (recommandée)
+
+Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie de la base officielle des codes, des lois, des ordonnances et des décrets en vigueur, publiée chaque jour par la DILA, l'administration qui édite Légifrance. Elle apporte :
 
 - des articles à jour, actualisés automatiquement tant qu'Oculuris est ouvert ;
 - toutes les versions antérieures de chaque article, avec deux flèches pour passer de l'une à l'autre ;
 - une consultation immédiate, même hors connexion.
 
-Le téléchargement initial pèse 1,2 Go et demande 4 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
+Le téléchargement initial pèse 1,2 Go et demande 5 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Une base installée avant la version 0.8.5 ne contient que les codes : le bouton **Ajouter les lois** la retélécharge. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
 
 Les flèches suivent l'article comme Légifrance : une version antérieure peut donc porter sur un tout autre sujet si l'article a été renuméroté. L'ancien article 1240 du Code civil, par exemple, traitait du paiement ; l'équivalent de l'actuel 1240 était l'article 1382.
 
@@ -127,7 +133,7 @@ Les flèches suivent l'article comme Légifrance : une version antérieure peut 
 
 | Source | Contenu | Accès |
 |---|---|---|
-| [Base LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/) de la DILA | codes, toutes versions | libre, à télécharger depuis les réglages |
+| [Base LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/) de la DILA | codes, lois, ordonnances et décrets en vigueur, avec leurs versions | libre, à télécharger depuis les réglages |
 | [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre, utilisé sans la base officielle |
 | [antoinejeannot/jurisprudence](https://huggingface.co/datasets/antoinejeannot/jurisprudence) sur Hugging Face | arrêts, d'après Judilibre | libre |
 | API Légifrance et Judilibre | textes à jour | compte [PISTE](https://piste.gouv.fr) gratuit |
@@ -139,7 +145,8 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 ## Limites connues
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
-- Les décisions du Conseil d'État et du Conseil constitutionnel, la CEDH et les lois non codifiées ne sont pas prises en charge.
+- Les décisions du Conseil d'État et du Conseil constitutionnel et la CEDH ne sont pas prises en charge.
+- Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
 - Les versions antérieures des articles demandent la base officielle ou un accès PISTE.
 
 ## Développement

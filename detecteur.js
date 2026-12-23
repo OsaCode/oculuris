@@ -77,6 +77,29 @@
   const RE_NU = new RegExp("(" + NUM + PRECISION + ")\\s*,?\\s*(?:du\\s+)?" + CODE, "g");
   const RE_INV = new RegExp(CODE + "[\\s,:(]*(?:" + ART + "(" + LISTE + ")|((?:lo|[lrd])[\\s.]*\\*?\\s*\\d{1,4}(?:-\\d{1,4}){0,3}(?!\\d)))", "g");
   const RE_CODE_ICI = new RegExp("^" + LIEN_CODE + CODE);
+
+  // Lois, ordonnances et décrets non codifiés : « loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462 », « décr. du 17 mars 1967 ».
+  const NUM_TEXTE = "n?\\s*[°ºo]?s?\\s*(\\d{2,4}\\s?-\\s?\\d{1,5})(?!\\d)";
+  const NATURE = "(?:(loi)(?:\\s+(?:organique|constitutionnelle))?|(ordonnance|ord(?=[\\s.]+(?:n|du)[\\s°º]))|(decret(?:-loi)?|decr(?=[\\s.]))|(l(?=[\\s.]+n\\s*[°ºo]))|(d(?=\\.\\s*n\\s*[°ºo])))(?![a-z])\\.?";
+  const DU_TEXTE = "\\s*,?\\s*(?:(?:du|en\\s+date\\s+du)\\s+)?";
+  // Surnoms sans ambiguïté, et dates qui désignent presque toujours le même texte. Motif, nature, numéro, date.
+  // L'application compare la date avec celle de la base et prévient si elles diffèrent.
+  const LOIS = [
+    ["badinter", "loi", "85-677", "5 juillet 1985"], ["hoguet", "loi", "70-9", "2 janvier 1970"], ["toubon", "loi", "94-665", "4 août 1994"],
+    ["(?:malandain[\\s-]*)?mermaz", "loi", "89-462", "6 juillet 1989"], ["informatique\\s+et\\s+libertes", "loi", "78-17", "6 janvier 1978"],
+    ["kouchner", "loi", "2002-303", "4 mars 2002"], ["carrez", "loi", "96-1107", "18 décembre 1996"], ["alur", "loi", "2014-366", "24 mars 2014"],
+    ["elan", "loi", "2018-1021", "23 novembre 2018"], ["pinel", "loi", "2014-626", "18 juin 2014"], ["sapin\\s+(?:2|ii)", "loi", "2016-1691", "9 décembre 2016"],
+    ["macron", "loi", "2015-990", "6 août 2015"], ["pacte", "loi", "2019-486", "22 mai 2019"],
+    ["de\\s+1901", "loi", "", "1er juillet 1901"], ["de\\s+1905", "loi", "", "9 décembre 1905"], ["de\\s+1881", "loi", "", "29 juillet 1881"], ["de\\s+1965", "loi", "65-557", "10 juillet 1965"],
+    ["", "loi", "91-647", "10 juillet 1991"], ["", "loi", "71-1130", "31 décembre 1971"], ["", "loi", "75-1334", "31 décembre 1975"], ["", "loi", "91-650", "9 juillet 1991"],
+    ["", "ordonnance", "2016-131", "10 février 2016"], ["", "decret", "67-223", "17 mars 1967"],
+  ];
+  const SURNOM = "(" + LOIS.filter((l) => l[0]).map((l) => l[0]).join("|") + ")(?![a-z])";
+  // Sept groupes : cinq natures, numéro, date (ou date seule), puis le surnom après « loi ».
+  const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|loi\\s+(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
+  const CONSTITUTION = "(constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
+  const RE_TEXTE_ICI = new RegExp("^\\s*[»”\")]*(?:\\s*[(-])?" + LIEN + "(?:" + TEXTE + "|" + CONSTITUTION + ")");
+  const RE_TEXTE_INV = new RegExp("(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const RE_HORS_ICI = new RegExp("^" + LIEN + "(" + HORS_CODE + ")(?![a-z])");
 
   const POURVOI = "\\d{2}\\s?-\\s?\\d{2}[.\\s]?\\d{3}(?!\\d)";
@@ -176,6 +199,31 @@
     for (let i = 0; i < CODES.length; i++) if (m[depart + i] !== undefined) return CODES[i];
     return null;
   }
+  // Lit les dix groupes de TEXTE et CONSTITUTION à partir du rang i ; g donne le texte d'origine, avec ses accents.
+  function texteDuMatch(m, i) {
+    if (m[i + 9]) return { nature: "constitution", date: "4 octobre 1958", code: "constitution", nomCode: "Constitution du 4 octobre 1958" };
+    let nature, num, date;
+    if (m[i + 8]) {
+      const l = LOIS.find((x) => x[0] && new RegExp("^(?:" + x[0] + ")$").test(m[i + 8]));
+      [, nature, num, date] = l;
+    } else {
+      nature = m[i] || m[i + 3] ? "loi" : m[i + 1] ? "ordonnance" : "decret";
+      num = m[i + 5] ? m[i + 5].replace(/\s/g, "") : "";
+      date = m[i + 6] || m[i + 7] || "";
+      if (!num && date) {
+        const l = LOIS.find((x) => x[1] === nature && jourDe(x[3]) === jourDe(date));
+        if (l) num = l[2];
+      }
+    }
+    if (date) {
+      const [j, mois, an] = jourDe(date).split("-");
+      date = (j === "1" ? "1er" : j) + " " + ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][mois - 1] + " " + an;
+    }
+    const t = { nature, code: nature + ":" + (num || date), nomCode: { loi: "loi", ordonnance: "ordonnance", decret: "décret" }[nature] + (num ? " n° " + num : "") + (date ? " du " + date : "") };
+    if (num) t.numTexte = num;
+    if (date) t.date = date;
+    return t;
+  }
   function normaliserNumero(s) {
     const m = /^(lo|[lrda])?[\s.]*(\*)?\s*(.*)$/.exec(s.trim());
     let n = m[3].replace(/\s*-\s*(?=\d)/g, "-").replace(/^(\d+)er$/, "$1").replace(/\s+/g, " ");
@@ -204,7 +252,8 @@
         const al = /al(?:inea)?s?[\s.]*(\d{1,2})|(\d{1,2})(?:er|e|eme)?\s+al/.exec(m[2]);
         const debut = m.index;
         const r = Object.assign({ type: "article", debut, fin: debut + m[0].length, numero: normaliserNumero(m[1]) }, base);
-        if (code) { r.code = code.id; r.nomCode = code.nom; }
+        if (code && code.nature) Object.assign(r, code);
+        else if (code) { r.code = code.id; r.nomCode = code.nom; }
         if (al) r.alinea = Number(al[1] || al[2]);
         if (/anc/.test(m[2])) r.ancien = true;
         if (/(^|[^a-z])s(uiv|[^a-z]|$)/.test(m[2])) r.etSuivants = true;
@@ -281,6 +330,16 @@
       occuper(m.index, fin);
     });
 
+    // « Loi n° 89-462 du 6 juillet 1989, art. 15 », sauf si un autre texte suit l'article : « la loi du 5 juillet 1985, art. 1240 C. civ. ».
+    parcourir(RE_TEXTE_INV, (m) => {
+      const fin = m.index + m[0].length, liste = m[11], suite = t.slice(fin, fin + 160);
+      if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_HORS_ICI.test(suite)) return false;
+      // « article 37 de la loi n° 91-647, article 38 du même texte » : la loi appartient au premier article.
+      if (new RegExp(ART + LISTE + LIEN + "$").test(t.slice(Math.max(0, m.index - 60), m.index))) return false;
+      ajouterArticles(fin - liste.length, liste, texteDuMatch(m, 1), {});
+      occuper(m.index, fin);
+    });
+
     // 2. « art. 1240 et 1241 C. civ. », avec ou sans code derrière.
     const sansCode = [];
     parcourir(RE_ART, (m) => {
@@ -291,10 +350,14 @@
       if (/anc(?:iens?)?\.?\s*$/.test(t.slice(Math.max(0, m.index - 10), m.index))) base.ancien = true;
       const h = RE_HORS_ICI.exec(suite);
       const k = RE_CODE_ICI.exec(suite);
+      const loi = !k && RE_TEXTE_ICI.exec(t.slice(fin, fin + 160));
       if (k && estLibre(fin, fin + k[0].length)) {
         if (/(^|[^a-z])anc(ien)?(?![a-z])/.test(k[0].slice(0, 25))) base.ancien = true;
         ajouterArticles(debutListe, m[1], codeDuMatch(k, 1), base, fin + k[0].length);
         occuper(m.index, fin + k[0].length);
+      } else if (loi && estLibre(fin, fin + loi[0].length)) {
+        ajouterArticles(debutListe, m[1], texteDuMatch(loi, 1), base, fin + loi[0].length);
+        occuper(m.index, fin + loi[0].length);
       } else if (h) {
         occuper(m.index, fin + h[0].length);
       } else {

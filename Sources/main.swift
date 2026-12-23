@@ -183,7 +183,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func chercherReference() {
         let a = NSAlert()
         a.messageText = "Chercher une référence"
-        a.informativeText = "Par exemple : 1240 cciv, L. 225-38 ccom"
+        a.informativeText = "Par exemple : 1240 cciv, L. 225-38 ccom, art. 37 loi n° 91-647"
         let champ = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
         if let copie = NSPasteboard.general.string(forType: .string), copie.count < 80,
            !detecteur.detecter(copie, codeParDefaut: "").isEmpty { champ.stringValue = copie }
@@ -195,10 +195,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         let saisie = champ.stringValue
         let code = Reglages.codeParDefaut
-        guard let r = detecteur.detecter(saisie, codeParDefaut: code).first ?? detecteur.detecter("art. " + saisie, codeParDefaut: code).first else {
+        func lire(_ s: String) -> Reference? { detecteur.detecter(s, codeParDefaut: code).first { !$0.estArticle || $0.code != nil } }
+        guard let r = lire(saisie) ?? lire("art. " + saisie) else {
             let b = NSAlert()
             b.messageText = "Référence non reconnue"
-            b.informativeText = "Essaie avec le numéro suivi du code, par exemple 1240 cciv."
+            b.informativeText = "Essaie avec le numéro suivi du code ou de la loi, par exemple 1240 cciv."
             b.runModal()
             return
         }
