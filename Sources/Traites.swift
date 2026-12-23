@@ -34,6 +34,8 @@ struct Traite {
         Traite(id: "ddhc", nom: "Déclaration des droits de l'homme et du citoyen de 1789", sigle: "DDHC", dernier: 17),
         Traite(id: "preambule46", nom: "Préambule de la Constitution du 27 octobre 1946", sigle: "Préambule 1946", dernier: 18),
     ]
+    /// À part : cette Constitution vient d'abord de la source « Lois », qui en garde les versions antérieures.
+    static let const58 = Traite(id: "const58", nom: "Constitution du 4 octobre 1958", sigle: "Const.", dernier: 89)
     static func trouver(_ code: String?) -> Traite? { tous.first { "traite:" + $0.id == code } }
     /// Pour les listes des réglages, à la suite des codes.
     static var codes: [CodeConnu] { tous.map { CodeConnu(id: "traite:" + $0.id, nom: $0.nom) } }
@@ -48,6 +50,7 @@ struct Traite {
         case "tfue": return (URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:12016E\(n)"), "Ouvrir sur EUR-Lex")
         case "tue": return (URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:12016M\(n)"), "Ouvrir sur EUR-Lex")
         case "charte": return (URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:12016P\(n)"), "Ouvrir sur EUR-Lex")
+        case "const58": return (URL(string: BaseTraites.adresse1958), "Ouvrir au Conseil constitutionnel")
         case "const46": return (URL(string: BaseTraites.adresse1946), "Ouvrir au Conseil constitutionnel")
         case "ddhc": return (URL(string: "https://www.senat.fr/reglement/reglement\((Int(num) ?? 1) < 7 ? 125 : 126).html"), "Ouvrir au Sénat")
         case "preambule46": return (URL(string: "https://www.senat.fr/reglement/reglement127.html"), "Ouvrir au Sénat")
@@ -61,13 +64,15 @@ struct BaseTraites: SourceOfficielle {
     private static let racine = Reserve.habituelle.dossier.deletingLastPathComponent()
     static let habituelle = BaseTraites(dossier: racine.appendingPathComponent("Traités", isDirectory: true),
                                         source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:", groupes: ["tue", "tfue", "charte", "convedh"], partie: .traites)
-    /// Texte français, rangé à part des traités européens.
+    /// Textes français, rangés à part des traités européens.
+    static let constitution1958 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1958", isDirectory: true), source: adresse1958, groupes: ["const58"], partie: .const58)
     static let constitution1946 = BaseTraites(dossier: racine.appendingPathComponent("Constitution de 1946", isDirectory: true), source: adresse1946, groupes: ["const46"], partie: .const46)
-    static func pour(_ id: String) -> BaseTraites { id == "const46" ? constitution1946 : habituelle }
+    static func pour(_ id: String) -> BaseTraites { ["const46": constitution1946, "const58": constitution1958][id] ?? habituelle }
     private static func contenu(_ groupe: String) -> [String] { groupe == "convedh" ? ["convedh", "p1", "p4", "p6", "p7", "p12", "p13", "p16"] : [groupe] }
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
     /// Texte du Bureau des traités, sans les protocoles additionnels.
     static let adresseSecours = "https://rm.coe.int/1680a2353e"
+    static let adresse1958 = "https://www.conseil-constitutionnel.fr/le-bloc-de-constitutionnalite/texte-integral-de-la-constitution-du-4-octobre-1958-en-vigueur"
     static let adresse1946 = "https://www.conseil-constitutionnel.fr/les-constitutions-dans-l-histoire/constitution-de-1946-ive-republique"
     /// Oculuris se présente sous son nom : ces sites sont ouverts à la réutilisation.
     static let agent = "Oculuris (https://github.com/OsaCode/oculuris)"
@@ -136,6 +141,11 @@ struct BaseTraites: SourceOfficielle {
             try? executer("/usr/bin/curl", ["-sSL", "--fail", "--retry", "2", "--max-time", "90", "-A", Self.agent, u])
         }
         let nom = Traite.trouver("traite:" + id)?.nom ?? id
+        if id == "const58" {
+            guard let d = lire(Self.adresse1958) else { throw Erreur("la Constitution de 1958 n'a pas pu être téléchargée") }
+            guard let l = Self.decouper1958(Self.lignes(html: d)) else { throw Erreur("la Constitution de 1958 n'a pas pu être découpée en articles") }
+            return [(id, l)]
+        }
         guard let t = Traite.trouver("traite:" + id) else { return [] }
         switch id {
         case "convedh":
@@ -169,7 +179,7 @@ struct BaseTraites: SourceOfficielle {
 
     static func lignes(html: Data) -> [String] {
         var s = String(decoding: html, as: UTF8.self)
-        for b in ["head", "script", "style", "nav"] { s = s.replacingOccurrences(of: "(?is)<\(b)[\\s>].*?</\(b)>", with: "\n", options: .regularExpression) }
+        for b in ["head", "script", "style", "nav", "aside", "footer"] { s = s.replacingOccurrences(of: "(?is)<\(b)[\\s>].*?</\(b)>", with: "\n", options: .regularExpression) }
         // Seules les balises séparent les lignes ; les retours du fichier ne comptent pas.
         s = s.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         s = s.replacingOccurrences(of: "(?i)</(p|div|li|tr|td|h[1-6]|table)>|<br\\s*/?>|<hr[^>]*>|<(p|div|h[1-6]|li|td)(\\s[^>]*)?>", with: "\n", options: .regularExpression)
@@ -195,7 +205,7 @@ struct BaseTraites: SourceOfficielle {
     /// Coupe le document à chaque article premier : une page contient parfois un sommaire, des protocoles et des annexes numérotés aussi à partir de 1.
     private static func suites(_ lignes: [String], dernier: Int) -> [[Int: [String]]] {
         // Un intitulé (« TITRE II ») ou une fin de texte suspend la lecture jusqu'au prochain article.
-        let coupure = "^(?:(?:PREMIÈRE|DEUXIÈME|TROISIÈME|QUATRIÈME|CINQUIÈME|SIXIÈME|SEPTIÈME) PARTIE|(?:TITRE|Titre) [IVXL]+\\b|(?:CHAPITRE|Chapitre|SECTION|Section|SOUS-SECTION|Sous-section) [\\dIVX]+\\b|PROTOCOLES?\\b|ANNEXES?\\b|DÉCLARATIONS?\\b|Protocole (?:additionnel|n[o°])|Loi constitutionnelle du |En foi de quoi|EN FOI DE QUOI|Fait à )"
+        let coupure = "^(?:(?:PREMIÈRE|DEUXIÈME|TROISIÈME|QUATRIÈME|CINQUIÈME|SIXIÈME|SEPTIÈME) PARTIE|(?:TITRE|Titre) [IVXL]+\\b|(?:CHAPITRE|Chapitre|SECTION|Section|SOUS-SECTION|Sous-section) [\\dIVX]+\\b|PROTOCOLES?\\b|ANNEXES?\\b|DÉCLARATIONS?\\b|Protocole (?:additionnel|n[o°])|Loi constitutionnelle du |Inscription aux lettres d|En foi de quoi|EN FOI DE QUOI|Fait à )"
         var r: [[Int: [String]]] = [], actuel: Int?
         for l in lignes {
             var numero: Int?, reste = ""
@@ -241,6 +251,22 @@ struct BaseTraites: SourceOfficielle {
         }
         if !attente.isEmpty { p.append(attente) }
         return p
+    }
+
+    /// « ARTICLE 34-1. » : numéros composés, et trous laissés par les articles abrogés.
+    static func decouper1958(_ lignes: [String]) -> [ArticleTraite]? {
+        var r: [ArticleTraite] = [], textes: [[String]] = [], ouvert = false
+        for l in lignes {
+            if let m = correspond(l, "^(?:ARTICLE|Article) (PREMIER|premier|1er|\\d{1,2}(?:-\\d{1,2})?) ?\\.?$") {
+                let num = m[1].first?.isNumber == true && m[1] != "1er" ? m[1] : "1"
+                ouvert = !r.contains { $0.num == num }
+                if ouvert { r.append(ArticleTraite(num: num)); textes.append([]) }
+            } else if correspond(l, "^(?:Titre|TITRE) (?:premier|PREMIER|[IVX]+)\\b|^Inscription aux lettres d") != nil { ouvert = false } else if ouvert { textes[textes.count - 1].append(l) }
+        }
+        for i in r.indices { r[i].texte = textes[i].joined(separator: "\n\n") }
+        // Un texte incomplet vaut moins qu'une erreur.
+        guard r.count >= 90, !textes.contains(where: \.isEmpty), ["1", "11", "16", "34", "49", "55", "61-1", "66-1", "72-2", "88-1", "89"].allSatisfy({ n in r.contains { $0.num == n } }) else { return nil }
+        return r
     }
 
     /// Lit une convention du Conseil de l'Europe. `livret` : « ARTICLE 6 » puis le titre dessous ; sinon « Article 6 – Droit à un procès équitable ».

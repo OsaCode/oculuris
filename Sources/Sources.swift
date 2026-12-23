@@ -118,7 +118,7 @@ actor Bibliotheque {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature == "traite" { return await articleDeTraite(r) }
-        if r.nature != nil { return articleDeLoi(r) }
+        if r.nature != nil { return await articleDeLoi(r) }
         if r.juridiction != nil { return decision(r) }
         if !r.estArticle, let p = r.pourvoi, let c = arretLocal(r, p) { return c }
         if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
@@ -217,11 +217,11 @@ actor Bibliotheque {
         return c
     }
 
-    private func articleDeTraite(_ r: Reference) async -> Contenu {
+    private func articleDeTraite(_ r: Reference, _ impose: Traite? = nil) async -> Contenu {
         if let c = r.code, c.hasPrefix("ue:") { return await articleDActe(r, String(c.dropFirst(3))) }
-        guard let t = Traite.trouver(r.code), let lu = r.numero else { return Contenu(titre: r.titre, corps: "Référence incomplète.") }
+        guard let t = impose ?? Traite.trouver(r.code), let lu = r.numero else { return Contenu(titre: r.titre, corps: "Référence incomplète.") }
         // « art. 6-1 CEDH » est une façon d'écrire « art. 6, § 1 ».
-        let morceaux = lu.split(separator: "-").map(String.init), numero = morceaux.first ?? lu
+        let morceaux = lu.split(separator: "-").map(String.init), numero = t.id == "const58" ? lu : morceaux.first ?? lu
         let (lien, nomLien) = t.page(numero)
         var a: ArticleTraite?, date: Date?
         if let l = Traite.integres[t.id] {
@@ -243,8 +243,9 @@ actor Bibliotheque {
         var c = Contenu(titre: x.titre, corps: a.texte, lien: lien, nomLien: nomLien, trouve: true)
         if !a.titre.isEmpty { c.details.append(a.titre) }
         if !a.note.isEmpty { c.details.append("Ancien numéro : \(a.note)") }
-        if morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
+        if numero != lu, morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
         if ["tue", "tfue", "charte"].contains(t.id) { c.details.append("Version consolidée publiée au Journal officiel de l'UE le 7 juin 2016") }
+        if t.id == "const58" { c.details.append("Texte en vigueur, publié par le Conseil constitutionnel") }
         if t.id == "const46" {
             c.details.append("Texte de 1946, qui n'est plus en vigueur : seul son Préambule a encore valeur constitutionnelle")
             if ["7", "9", "11", "12", "14", "20", "22", "45", "49", "50", "52"].contains(numero) { c.details.append("Article modifié par la loi constitutionnelle du 7 décembre 1954, non reprise ici") }
@@ -360,9 +361,10 @@ actor Bibliotheque {
     }
 
     /// Article d'une loi, d'une ordonnance, d'un décret ou de la Constitution : seule la base officielle locale les contient.
-    private func articleDeLoi(_ r: Reference) -> Contenu {
+    private func articleDeLoi(_ r: Reference) async -> Contenu {
         func echec(_ message: String, _ lien: URL? = nil) -> Contenu { Contenu(titre: r.titre, corps: message, lien: lien ?? Self.rechercheLegifrance(r)) }
         guard let nature = r.nature, let numero = r.numero else { return echec("Référence incomplète.") }
+        if nature == "constitution", !base.contientLois { return await articleDeTraite(r, .const58) }
         guard base.contientLois else {
             return echec(base.installee ? "Ta copie de la base officielle ne contient que les codes. Pour ajouter les lois, ouvre les réglages, onglet Textes et sources, coche « Lois », puis télécharge."
                 : "Les lois, ordonnances et décrets demandent la base officielle. Elle se télécharge dans les réglages, onglet Textes et sources.")

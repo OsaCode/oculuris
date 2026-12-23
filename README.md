@@ -132,7 +132,7 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 ### Lois, ordonnances et décrets
 
-Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
+Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». La Constitution, elle, a sa propre source, très légère. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
 
 Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et du Conseil constitutionnel.
 
@@ -147,7 +147,7 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 | Source | Contenu | Téléchargement | Place sur le Mac |
 |---|---|---|---|
 | Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
-| Constitution de 1946 | texte de la IVe République ; son Préambule et la Déclaration de 1789 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
+| Sources constitutionnelles | Constitutions de 1958 (en vigueur) et de 1946 ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
 | Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux | 3 Mo (estimation) | 2 Mo (estimation) |
 | Règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
 | Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
