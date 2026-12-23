@@ -1,7 +1,7 @@
 const { detecter } = require("../detecteur.js");
 const f = (r) => r.type === "arret"
   ? (r.juridiction || "ARRET") + " " + [r.formation, r.ville, r.date, r.pourvoi].filter(Boolean).join("|")
-  : (r.code || "?") + " " + r.numero + (r.alinea ? " al" + r.alinea : "") + (r.ancien ? " anc" : "") + (r.etSuivants ? " s" : "") + (r.codeSuppose ? " ?" : "");
+  : (r.code || "?") + " " + r.numero + (r.jusqua ? "→" + r.jusqua : "") + (r.alinea ? " al" + r.alinea : "") + (r.ancien ? " anc" : "") + (r.etSuivants ? " s" : "") + (r.codeSuppose ? " ?" : "");
 const cas = [
   ["(article 637 code civil)", "civ 637"], ["art. 637 cciv", "civ 637"], ["645 cciv.", "civ 645"], ["645 civ.", "civ 645"],
   ["645 C. civ.", "civ 645"], ["645 c.civ", "civ 645"], ["645 CC", "civ 645"], ["art 1240 du Code civil", "civ 1240"],
@@ -13,13 +13,13 @@ const cas = [
   ["art. 121-3 C. pén.", "cp 121-3"], ["121-3 cp", "cp 121-3"], ["art. L. 121-12 C. assur.", "assur L121-12"], ["L. 121-12 c. ass.", "assur L121-12"],
   ["art. L. 212-1 C. conso.", "conso L212-1"], ["L212-1 cconso", "conso L212-1"], ["art. L. 2111-1 CSP", "csp L2111-1"],
   ["art. 1240 et 1241 C. civ.", "civ 1240, civ 1241"], ["articles 1103, 1104 et 1193 du code civil", "civ 1103, civ 1104, civ 1193"],
-  ["art. 1231 à 1231-7 cciv", "civ 1231, civ 1231-7"], ["art. 1240 s. C. civ.", "civ 1240 s"], ["art. 1103 et s. C. civ.", "civ 1103 s"],
+  ["art. 1231 à 1231-7 cciv", "civ 1231→1231-7"], ["art. 1240 s. C. civ.", "civ 1240 s"], ["art. 1103 et s. C. civ.", "civ 1103 s"],
   ["art. 1242, al. 1er, C. civ.", "civ 1242 al1"], ["1242 al. 1 cciv", "civ 1242 al1"], ["C. civ., art. 1240", "civ 1240"], ["Ccom L. 223-22", "com L223-22"],
   ["art. 1382 anc. C. civ.", "civ 1382 anc"], ["ancien article 1382 du code civil", "civ 1382 anc"], ["art. 1382 de l'ancien code civil", "civ 1382 anc"],
   ["art. 150-0 B ter du CGI", "cgi 150-0 B ter"], ["art. 39 A CGI", "cgi 39 A"], ["article 1er du code civil", "civ 1"],
   ["l'article 1346 prévoit", "? 1346 ?"], ["art. 1346-1 et le débiteur", "? 1346-1 ?"], ["art. 1240 C. civ. et art. 700 CPC", "civ 1240, cpc 700"],
   ["(645 cciv, 646 cciv)", "civ 645, civ 646"], ["art. 1240\nC. civ.", "civ 1240"],
-  ["art. 1231 a 1231-7 cciv", "civ 1231, civ 1231-7"], ["art. A. 444-32 C. com.", "com A444-32"], ["637 c civ", "civ 637"], ["645 CCIV", "civ 645"], ["645 code civ.", "civ 645"], ["art L113-2 cass", "? L113-2 ?"], ["art. L. 124-3 du code des assurances", "assur L124-3"],
+  ["art. 1231 a 1231-7 cciv", "civ 1231→1231-7"], ["art. A. 444-32 C. com.", "com A444-32"], ["637 c civ", "civ 637"], ["645 CCIV", "civ 645"], ["645 code civ.", "civ 645"], ["art L113-2 cass", "? L113-2 ?"], ["art. L. 124-3 du code des assurances", "assur L124-3"],
   ["« Article 1240 », Code civil", "civ 1240"], ["Article 1240. Code civil", "civ 1240"], ["l'article 1240 (Code civil)", "civ 1240"], ["article 1240 : Code civil", "civ 1240"],
   ["Article 1240, Codecivil", "civ 1240"], ["code civil : article 1240", "civ 1240"], ["articles 1240 et 1241 nouveaux du code civil", "civ 1240, civ 1241"], ["article 1240 précité du code civil", "civ 1240"],
   ["Article 1240,\nCode civil", "civ 1240"], ["art. 1240 (Civ. 2e, 3 mai 2018)", "? 1240 ?, ARRET 2e chambre civile|3 mai 2018"], ["art. 1240. Com., 8 mars 2017", "? 1240 ?, ARRET Chambre commerciale|8 mars 2017"],
@@ -80,6 +80,8 @@ const cas = [
   ["art. 6 bis de la directive 2011/83/UE", "ue:32011L0083 6 bis"], ["directive (UE) 2019/771 du 20 mai 2019, article 7", "ue:32019L0771 7"], ["art. 3 de la directive 93/13/CEE du Conseil, du 5 avril 1993", "ue:31993L0013 3"], ["art. 4 de la directive « droits des consommateurs »", "ue:32011L0083 4"],
   ["art. 1 de la décision-cadre 2002/584/JAI", "ue:32002F0584 1"], ["art. 5 du règlement de copropriété", ""], ["art. 12 du règlement intérieur 2016/2017", ""], ["art. 2 de la directive 12/2011", ""],
   ["al. 8 du Préambule de 1946", "traite:preambule46 8"], ["8e alinéa du préambule de la Constitution du 27 octobre 1946", "traite:preambule46 8"], ["Préambule de 1946, al. 5", "traite:preambule46 5"], ["l'article 55 de la Constitution", "constitution 55"], ["article 3 de la loi du 5 juillet 1985", "loi:85-677 3"], ["25 CP par an", ""], ["en 2022 Civ. 1re", ""],
+  ["articles 1833 à 1844 du code civil", "civ 1833→1844"], ["1833 à 1844 cciv", "civ 1833→1844"], ["art. L. 225-38 à 225-43 c. com.", "com L225-38→L225-43"], ["articles 1240 à 1244 et 1382 C. civ.", "civ 1240→1244, civ 1382"],
+  ["art. L. 110-1 à R. 110-2 c. com.", "com L110-1, com R110-2"], ["articles 1 à 5 de la loi n° 85-677", "loi:85-677 1→5"], ["art. 1240 et 1241 C. civ.", "civ 1240, civ 1241"], ["C. civ., art. 1833 à 1844", "civ 1833→1844"],
   ["12 janvier 2022 civ.", ""], ["3 civilement responsables", ""], ["3 com", ""], ["645 civilisations", ""], ["500 € com.", ""], ["party 12 comme", ""], ["il part 3 fois", ""],
 ];
 let ko = 0;

@@ -46,6 +46,7 @@ final class TableAbreviations: NSObject, NSComboBoxDelegate {
     /// Enregistre, prévient le détecteur et renvoie ce qu'il a compris.
     var quandChange: (([Abreviation]) -> [Verdict])?
     var quandTailleChange: (() -> Void)?
+    var quandAjout: (() -> Void)?
 
     init(codes: [CodeConnu]) {
         cibles = ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + BaseActes.principaux.map(\.nom) + ["Conseil constitutionnel", "Conseil d'État", "Tribunal des conflits", "Cour administrative d'appel", "Cour de cassation"]
@@ -61,7 +62,7 @@ final class TableAbreviations: NSObject, NSComboBoxDelegate {
 
     @objc func ajouterVide() {
         ajouter(Abreviation(abr: "", cible: ""))
-        quandTailleChange?()
+        quandAjout?()
         lignes.last?.abr.window?.makeFirstResponder(lignes.last?.abr)
     }
 
@@ -172,6 +173,7 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
     /// Vrai pour la jurisprudence, faux pour les dispositions ; nil avant le premier affichage.
     private(set) var genre: Bool?
     var quandChange: (([Copie.Remplacement]) -> Void)?
+    var quandAjout: (() -> Void)?
     private var usage: (String) -> String = { _ in "" }
 
     var valeurs: [Copie.Remplacement] {
@@ -203,6 +205,7 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
         let pris = Set(valeurs.map(\.element)), id = (elements.first { !pris.contains($0.id) } ?? elements[0]).id
         ajouter(Copie.Remplacement(element: id, texte: usage(id)))
         quandChange?(valeurs)
+        quandAjout?()
         lignes.last?.texte.window?.makeFirstResponder(lignes.last?.texte)
     }
 

@@ -83,6 +83,7 @@ struct BaseTraites: SourceOfficielle {
     var parties: Set<PartieLocale> { installee ? [partie] : [] }
 
     func article(_ traite: String, _ num: String) -> ArticleTraite? { articles(traite).first { $0.num == num } }
+    func numeros(_ traite: String) -> [String] { articles(traite).map(\.num) }
     func contient(_ traite: String) -> Bool { !articles(traite).isEmpty }
 
     private func articles(_ traite: String) -> [ArticleTraite] {

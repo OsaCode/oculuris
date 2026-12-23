@@ -25,6 +25,10 @@ struct Contenu: Codable {
     var horsVigueur: Bool?
     /// Autres arrêts possibles quand la mention n'a pas de numéro.
     var candidats: [Candidat]?
+    /// Les articles d'une plage, montrés à la suite.
+    var groupe: [ArticleGroupe]?
+    /// « Voir la suite (24 articles) », quand la plage n'est pas montrée en entier.
+    var suite: String?
 
     /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
     func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
@@ -116,6 +120,7 @@ actor Bibliotheque {
 
     func chercher(_ r: Reference) async throws -> Contenu {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
+        if r.estGroupe { return try await groupe(r) }
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature == "traite" { return await articleDeTraite(r) }
         if r.nature != nil { return await articleDeLoi(r) }
@@ -180,6 +185,38 @@ actor Bibliotheque {
         dater(&c, VersionArticle(id: a.id, debut: a.debut, fin: a.fin), base.versions(groupe: a.groupe), r)
         if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
         return c
+    }
+
+    /// Numéros des articles d'une plage, `combien` au plus pour « et suivants ». Rien si le texte n'est pas sur ce Mac.
+    func numeros(_ r: Reference, _ combien: Int) async -> [String]? {
+        guard let de = r.numero else { return nil }
+        if r.nature == nil {
+            guard let code = r.code, base.installee, base.parties.contains(.codes) else { return nil }
+            let l = base.numeros(code: code, de: de, a: r.jusqua, jour: r.ancien == true && code == "civ" ? "2016-09-30" : aujourdhui(), limite: combien)
+            return l.isEmpty ? nil : l
+        }
+        if ["loi", "ordonnance", "decret"].contains(r.nature) || (r.nature == "constitution" && base.contientLois) {
+            // Le premier article dit de quel texte il s'agit quand plusieurs portent la même date.
+            let jour = r.date.flatMap(dateISO)
+            let textes = r.numTexte.map { base.textes(nature: r.nature!, numero: $0) } ?? jour.map { base.textes(nature: r.nature!, date: $0) } ?? []
+            guard textes.count == 1 else { return nil }
+            let l = base.numeros(code: textes[0].id, de: de, a: r.jusqua, jour: aujourdhui(), limite: combien)
+            return l.isEmpty ? nil : l
+        }
+        // Traités et actes : la liste complète est petite, autant la lire en entier. Le premier article la télécharge s'il le faut.
+        _ = try? await chercher(r.seul(de))
+        var tous: [String]
+        if let c = r.code, c.hasPrefix("ue:") {
+            let celex = String(c.dropFirst(3))
+            tous = (BaseActes.habituelle.acte(celex) ?? actesLus[celex])?.articles.map(\.num) ?? []
+        } else {
+            guard let t = r.nature == "constitution" ? .const58 : Traite.trouver(r.code) else { return nil }
+            tous = Traite.integres[t.id].map { $0.indices.map { String($0 + 1) } } ?? BaseTraites.pour(t.id).numeros(t.id)
+        }
+        guard let debut = CleArticle(de) else { return nil }
+        let fin = r.jusqua.flatMap { CleArticle($0) }
+        tous = tous.compactMap { n in CleArticle(n).map { ($0, n) } }.filter { $0.0 >= debut && (fin == nil || $0.0 <= fin!) }.sorted { $0.0 < $1.0 }.map(\.1)
+        return tous.isEmpty ? nil : fin == nil ? Array(tous.prefix(combien)) : tous
     }
 
     // MARK: Traités

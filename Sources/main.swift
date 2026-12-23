@@ -219,7 +219,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let code = Reglages.codeParDefaut
         func lire(_ s: String) -> Reference? { detecteur.detecter(s, codeParDefaut: code).first { !$0.estArticle || $0.code != nil } }
         // « 2276 » seul : l'encart demandera d'où vient l'article.
-        guard let r = lire(saisie) ?? lire("art. " + saisie) ?? detecteur.detecter("art. " + saisie, codeParDefaut: "").first else {
+        let groupe = lire("art. " + saisie).flatMap { $0.estGroupe ? $0 : nil }
+        guard let r = groupe ?? lire(saisie) ?? lire("art. " + saisie) ?? detecteur.detecter("art. " + saisie, codeParDefaut: "").first else {
             encart.cacher()
             return false
         }

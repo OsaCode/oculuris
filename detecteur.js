@@ -78,7 +78,7 @@
   const LIEN_CODE = "\\s*[»”\")]*(?:\\s*[,:(-]|\\.(?=\\s*code\\s))?" + LIEN + "(?:(?:precites?|nouveaux|anciens)\\s+(?:du\\s+|de\\s+la\\s+|des\\s+)?)?";
 
   const RE_ART = new RegExp(ART + "(" + LISTE + ")", "g");
-  const RE_NU = new RegExp("(" + NUM + PRECISION + ")\\s*,?\\s*(?:du\\s+)?" + CODE, "g");
+  const RE_NU = new RegExp("((?:" + NUM + "\\s*à\\s*)?" + NUM + PRECISION + ")\\s*,?\\s*(?:du\\s+)?" + CODE, "g");
   const RE_INV = new RegExp(CODE + "[\\s,:(]*(?:" + ART + "(" + LISTE + ")|((?:lo|[lrd])[\\s.]*\\*?\\s*\\d{1,4}(?:-\\d{1,4}){0,3}(?!\\d)))", "g");
   const RE_CODE_ICI = new RegExp("^" + LIEN_CODE + CODE);
 
@@ -413,6 +413,17 @@
     const estLibre = (a, b) => { for (let i = a; i < b; i++) if (!libre[i]) return false; return true; };
     const occuper = (a, b) => { for (let i = a; i < b; i++) libre[i] = false; };
 
+    // Vrai si b vient après a dans le même code : « 1833 à 1844 », mais ni « 1240 à 3 » ni « L. 110-1 à R. 110-2 ».
+    function suit(a, b) {
+      const lettres = (n) => /^[A-Z]*/.exec(n)[0], nombres = (n) => (n.match(/\d+/g) || []).map(Number);
+      if (lettres(b) && lettres(a) !== lettres(b)) return false;
+      const x = nombres(a), y = nombres(b);
+      for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        const d = (y[i] === undefined ? -1 : y[i]) - (x[i] === undefined ? -1 : x[i]);
+        if (d) return d > 0;
+      }
+      return b > a;
+    }
     // ancre : fin de la mention entière (« article 637 code civil »), où poser la loupe.
     function ajouterArticles(debutListe, liste, code, base, finMention) {
       const premier = refs.length;
@@ -431,6 +442,16 @@
         if (al) r.alinea = Number(al[1] || al[2]);
         if (/anc/.test(m[2])) r.ancien = true;
         if (/(^|[^a-z])s(uiv|[^a-z]|$)/.test(m[2])) r.etSuivants = true;
+        const avant = refs.length > premier ? refs[refs.length - 1] : null;
+        // « 1833 à 1844 » : une seule mention, qui va d'un article à l'autre.
+        if (avant && !avant.jusqua && !avant.alinea && !avant.etSuivants && /^\s*[aà]\s*$/.test(t.slice(avant.fin, debut)) && suit(avant.numero, r.numero)) {
+          const lettres = /^[A-Z]*\*?/.exec(avant.numero)[0];
+          avant.jusqua = /^\d/.test(r.numero) ? lettres + r.numero : r.numero;
+          avant.fin = avant.ancre = r.fin;
+          avant.extrait = texte.slice(avant.debut, avant.fin);
+          if (r.ancien) avant.ancien = true;
+          continue;
+        }
         r.extrait = texte.slice(r.debut, r.fin);
         r.ancre = r.fin;
         refs.push(r);

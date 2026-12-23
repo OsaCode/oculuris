@@ -26,7 +26,7 @@ struct Citation: Codable {
         func e(_ id: String, _ defaut: String) -> String { perso[id] ?? defaut }
         let no = e("numero", "n°")
         if let numero {
-            let mot = e("article", n == .entiere ? "article" : "art.")
+            let mot = e("article", n == .entiere ? (numero.contains(" à ") || numero.hasSuffix(" et suivants") ? "articles" : "article") : "art.")
             let base: String
             // « article 37 de la loi n° … », « art. 37 L. n° … »
             if let t = Traite.trouver(code) {

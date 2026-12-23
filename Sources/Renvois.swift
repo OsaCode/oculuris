@@ -94,7 +94,7 @@ enum Renvois {
             if avantReforme || trouver(redaction, suite) != nil { resultat[i].ancien = true }
         }
         // L'article qui se cite lui-même n'a rien à ouvrir.
-        return resultat.filter { !($0.estArticle && $0.code != nil && $0.code == source.code && $0.numero == source.numero) }
+        return resultat.filter { !($0.estArticle && $0.code != nil && $0.code == source.code && $0.numero == source.numero && !$0.estGroupe) }
     }
 
     /// Partie à souligner : « article 1231-1 » plutôt que le numéro seul.

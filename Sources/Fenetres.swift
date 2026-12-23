@@ -662,6 +662,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let colonnes = VueComparaison(frame: .zero)
     /// Encart d'où l'on vient : celui-ci s'ouvre à côté.
     private var voisin: NSRect?
+    /// Numéros d'une plage d'articles, en haut de l'encart : un clic mène à l'article.
+    private let sommaire = NSScrollView()
+    private let numeros = NSStackView()
+    /// Place du titre de chaque article dans le texte.
+    private var titresGroupe: [NSRange] = []
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
     private let largeurFenetre: NSLayoutConstraint
@@ -791,7 +796,19 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         ligneSource.spacing = 8
         ligneSource.isHidden = true
         ligneSource.setHuggingPriority(.required, for: .vertical)
-        let pile = NSStackView(views: [titre, lignePeriode, details, ligneSource, defilement, boutons])
+        numeros.spacing = 4
+        numeros.translatesAutoresizingMaskIntoConstraints = false
+        sommaire.documentView = numeros
+        sommaire.drawsBackground = false
+        sommaire.hasHorizontalScroller = true
+        sommaire.scrollerStyle = .overlay
+        sommaire.autohidesScrollers = true
+        sommaire.isHidden = true
+        NSLayoutConstraint.activate([
+            numeros.leadingAnchor.constraint(equalTo: sommaire.contentView.leadingAnchor), numeros.topAnchor.constraint(equalTo: sommaire.contentView.topAnchor),
+            sommaire.heightAnchor.constraint(equalToConstant: Self.hautSommaire),
+        ])
+        let pile = NSStackView(views: [titre, lignePeriode, details, sommaire, ligneSource, defilement, boutons])
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -810,7 +827,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             pile.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -16),
             pile.topAnchor.constraint(equalTo: fond.topAnchor, constant: 14),
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
-            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor),
+            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
@@ -1096,6 +1113,59 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         return t
     }
 
+    // MARK: Plage d'articles
+
+    private static let hautSommaire: CGFloat = 26
+
+    /// Les articles à la suite, chacun sous son numéro ; un clic sur le numéro ouvre l'article seul.
+    private func avecGroupe(_ g: [ArticleGroupe], _ suite: String?, _ r: Reference) -> NSAttributedString {
+        let t = NSMutableAttributedString(string: "")
+        titresGroupe = []
+        for (i, a) in g.enumerated() {
+            if i > 0 { t.append(NSAttributedString(string: "\n\n", attributes: Self.normal)) }
+            let nom = "Article \(r.seul(a.numero).numeroLisible)"
+            titresGroupe.append(NSRange(location: t.length, length: (nom as NSString).length))
+            t.append(NSAttributedString(string: nom, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .link: "renvoi:\(i)",
+                                                                  .toolTip: "Ouvrir cet article seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
+            t.append(NSAttributedString(string: "\n" + a.texte, attributes: Self.normal))
+        }
+        if let suite { t.append(NSAttributedString(string: "\n\n" + suite, attributes: [.font: NSFont.systemFont(ofSize: 12), .link: "suite", .foregroundColor: NSColor.linkColor])) }
+        return t
+    }
+
+    private func remplirSommaire(_ g: [ArticleGroupe], _ r: Reference) {
+        for v in numeros.arrangedSubviews { v.removeFromSuperview() }
+        for (i, a) in g.enumerated() {
+            let b = BoutonEncart(title: r.seul(a.numero).numeroLisible, target: self, action: #selector(allerArticle))
+            b.bezelStyle = .rounded
+            b.controlSize = .small
+            b.tag = i
+            numeros.addArrangedSubview(b)
+        }
+    }
+
+    /// Amène l'article en haut de la zone de texte.
+    @objc private func allerArticle(_ b: NSButton) {
+        guard titresGroupe.indices.contains(b.tag), let g = texte.layoutManager, let c = texte.textContainer else { return }
+        g.ensureLayout(for: c)
+        let glyphes = g.glyphRange(forCharacterRange: titresGroupe[b.tag], actualCharacterRange: nil)
+        let y = g.boundingRect(forGlyphRange: glyphes, in: c).minY + texte.textContainerInset.height
+        texte.scroll(NSPoint(x: 0, y: max(0, min(y, texte.frame.height - defilement.contentSize.height))))
+    }
+
+    /// Ajoute les articles suivants, sans perdre l'endroit où l'on en est.
+    private func voirSuite() {
+        guard let r = reference, let n = contenu?.groupe?.count else { return }
+        demande += 1
+        let numero = demande
+        Task {
+            guard let c = try? await bibliotheque.groupe(r, limite: n + Bibliotheque.premiers.ajout), numero == demande, fenetre.isVisible else { return }
+            let y = defilement.contentView.bounds.minY
+            remplir(c, r)
+            texte.scroll(NSPoint(x: 0, y: y))
+        }
+    }
+
     /// Rend cliquables les articles et arrêts cités dans le texte affiché.
     private func lierRenvois(_ vue: NSTextView, _ c: Contenu, _ r: Reference) {
         guard c.trouve, !enQuestion, let t = vue.textStorage, let citer else { return }
@@ -1123,6 +1193,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                                 lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle || r.juridiction != nil ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
             liste.candidats = c.candidats
             remplir(liste, r)
+        } else if l == "suite" {
+            voirSuite()
         } else if l.hasPrefix("renvoi:"), let i = Int(l.dropFirst(7)), renvois.indices.contains(i) {
             // L'encart de départ reste ouvert, pour pouvoir y revenir.
             let zone = textView.firstRect(forCharacterRange: NSRange(location: charIndex, length: 1), actualRange: nil)
@@ -1254,10 +1326,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         details.isHidden = d.isEmpty
         if let a = ancienne {
             colonnes.montrer(a.ecarts, police: Self.police, titres: (a.contenu.periode ?? "Ancienne version", c.periode ?? "Nouvelle version"))
-        } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
+        } else if let g = c.groupe { texte.textStorage?.setAttributedString(avecGroupe(g, c.suite, r)) } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
             texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
         }
-        renvois = []
+        renvois = (c.groupe ?? []).map { r.seul($0.numero) }
+        remplirSommaire(c.groupe ?? [], r)
+        sommaire.isHidden = (c.groupe?.count ?? 0) < 2
         for v in ancienne == nil ? [texte] : [colonnes.gauche, colonnes.droite] { lierRenvois(v, c, r) }
         let page: NSView = ancienne == nil ? texte : colonnes
         if defilement.documentView !== page { defilement.documentView = page }
@@ -1294,7 +1368,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Somme des éléments : un texte court garde un encart court, même après un long arrêt.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
-        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8) + hauteurTexte.constant + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
         let taille = NSSize(width: largeur, height: min(max(voulue, enQuestion ? 120 : 96), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22

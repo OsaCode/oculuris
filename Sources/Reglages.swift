@@ -94,6 +94,11 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "codeParDefaut") }
     }
 
+    /// Au-delà, le contenu défile : la fenêtre ne doit jamais grandir au point de cacher ses propres boutons.
+    private static let hauteurMax: CGFloat = 640
+    private let defilement = NSScrollView()
+    private var contenuPage: NSStackView?
+
     init(codes: [CodeConnu], bibliotheque: Bibliotheque, gardien: GardienBase, miseAJour: MiseAJour) {
         self.gardien = gardien
         self.miseAJour = miseAJour
@@ -230,6 +235,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             NSButton(title: "Exporter…", target: abreviations, action: #selector(TableAbreviations.exporter)),
         ])
         gestion.spacing = 8
+        abreviations.quandAjout = { [weak self] in self?.montrerFin(gestion) }
         detection = [
             intitule("Mes abréviations"),
             note("À gauche, ce que tu écris ; à droite, ce que cela désigne : un code, la Constitution ou une juridiction de la liste, ou bien une loi ou un arrêt écrits normalement, par exemple « loi n° 85-677 du 5 juillet 1985 »."),
@@ -294,6 +300,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         casePerso.action = #selector(changerCopie)
         remplacements.quandChange = { [weak self] _ in self?.changerCopie() }
         let ajoutRemplacement = NSButton(title: "+ Remplacer un élément", target: remplacements, action: #selector(TableRemplacements.ajouterVide))
+        remplacements.quandAjout = { [weak self] in self?.montrerFin(ajoutRemplacement) }
         lignesRemplacements = [remplacements.vue, ajoutRemplacement]
         copiage = [
             intitule("Bouton Copier"), genreCopie,
@@ -304,20 +311,38 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         onglets.target = self
         onglets.action = #selector(changerOnglet)
         onglets.selectedSegment = 0
-        let pile = NSStackView(views: [onglets] + general + apparence + detection + textes + copiage)
+        let pile = NSStackView(views: general + apparence + detection + textes + copiage)
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [onglets, genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, etatBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, etatBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
-        let vue = NSView()
-        vue.addSubview(pile)
+        // Les onglets restent en haut ; le reste défile quand il dépasse la hauteur permise.
+        let vue = NSView(), page = PageReglages()
+        page.translatesAutoresizingMaskIntoConstraints = false
+        page.addSubview(pile)
+        contenuPage = pile
+        defilement.documentView = page
+        defilement.drawsBackground = false
+        defilement.hasVerticalScroller = true
+        defilement.autohidesScrollers = true
+        for v in [onglets, defilement] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            vue.addSubview(v)
+        }
         fenetre.contentView = vue
         NSLayoutConstraint.activate([
-            pile.leadingAnchor.constraint(equalTo: vue.leadingAnchor, constant: 24),
-            pile.trailingAnchor.constraint(equalTo: vue.trailingAnchor, constant: -24),
-            pile.topAnchor.constraint(equalTo: vue.topAnchor, constant: 20),
-            pile.bottomAnchor.constraint(equalTo: vue.bottomAnchor, constant: -20),
+            vue.widthAnchor.constraint(equalToConstant: Self.largeur + 48),
+            onglets.leadingAnchor.constraint(equalTo: vue.leadingAnchor, constant: 24),
+            onglets.topAnchor.constraint(equalTo: vue.topAnchor, constant: 20),
+            defilement.topAnchor.constraint(equalTo: onglets.bottomAnchor, constant: 12),
+            defilement.leadingAnchor.constraint(equalTo: vue.leadingAnchor), defilement.trailingAnchor.constraint(equalTo: vue.trailingAnchor),
+            defilement.bottomAnchor.constraint(equalTo: vue.bottomAnchor),
+            page.topAnchor.constraint(equalTo: defilement.contentView.topAnchor), page.leadingAnchor.constraint(equalTo: defilement.contentView.leadingAnchor),
+            page.widthAnchor.constraint(equalToConstant: Self.largeur + 48),
+            pile.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 24),
+            pile.topAnchor.constraint(equalTo: page.topAnchor, constant: 8),
+            pile.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -20),
             pile.widthAnchor.constraint(equalToConstant: Self.largeur),
             ident.widthAnchor.constraint(equalToConstant: Self.largeur),
             secret.widthAnchor.constraint(equalToConstant: Self.largeur),
@@ -373,6 +398,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     func windowWillClose(_ notification: Notification) { _ = fenetre.makeFirstResponder(nil) }
 
     @objc private func changerOnglet() {
+        defer { defilement.contentView.scroll(to: .zero) }
         _ = fenetre.makeFirstResponder(nil)
         for v in general { v.isHidden = onglet != .general }
         for v in apparence { v.isHidden = onglet != .apparence }
@@ -498,8 +524,21 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         guard let vue = fenetre.contentView else { return }
         vue.layoutSubtreeIfNeeded()
         let haut = fenetre.frame.maxY
-        fenetre.setContentSize(vue.fittingSize)
-        fenetre.setFrameOrigin(NSPoint(x: fenetre.frame.minX, y: haut - fenetre.frame.height))
+        // 28 points pour la pile (8 en haut, 20 en bas), 32 au-dessus des onglets et en dessous.
+        let voulue = (contenuPage?.fittingSize.height ?? 0) + 28 + onglets.fittingSize.height + 32
+        let ecran = (fenetre.screen ?? NSScreen.main)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 800, height: 800)
+        let barreTitre = fenetre.frame.height - vue.frame.height
+        fenetre.setContentSize(NSSize(width: Self.largeur + 48, height: min(voulue, Self.hauteurMax, ecran.height - barreTitre - 20)))
+        // Ce qui dépasserait en bas remonte dans l'écran.
+        let y = haut - fenetre.frame.height
+        fenetre.setFrameOrigin(NSPoint(x: fenetre.frame.minX, y: min(max(y, ecran.minY + 10), max(ecran.minY + 10, ecran.maxY - fenetre.frame.height))))
+    }
+
+    /// Montre une ligne tout juste ajoutée, avec les boutons qui la suivent.
+    private func montrerFin(_ v: NSView) {
+        ajusterFenetre()
+        fenetre.contentView?.layoutSubtreeIfNeeded()
+        _ = v.scrollToVisible(NSRect(x: 0, y: 0, width: v.bounds.width, height: v.bounds.height))
     }
 
     private func actualiserMaj() {
@@ -664,4 +703,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     static func ouvrirAutorisationEcran() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!)
     }
+}
+
+/// Page qui défile, lue de haut en bas.
+private final class PageReglages: NSView {
+    override var isFlipped: Bool { true }
 }

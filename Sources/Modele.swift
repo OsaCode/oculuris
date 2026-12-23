@@ -13,6 +13,8 @@ struct Reference: Codable, Hashable {
     var alinea: Int?
     var ancien: Bool?
     var etSuivants: Bool?
+    /// « 1844 » dans « articles 1833 à 1844 ».
+    var jusqua: String?
     var codeSuppose: Bool?
     var formation: String?
     var date: String?
@@ -34,7 +36,9 @@ struct Reference: Codable, Hashable {
     var estArticle: Bool { type == "article" }
 
     /// « L225-38 » devient « L. 225-38 ».
-    var numeroLisible: String {
+    var numeroLisible: String { Self.lisible(numero) }
+    var finLisible: String { Self.lisible(jusqua) }
+    private static func lisible(_ numero: String?) -> String {
         guard let n = numero else { return "" }
         guard let i = n.firstIndex(where: { $0.isNumber || $0 == "*" }), i != n.startIndex else { return n }
         return n[..<i] + ". " + n[i...]
@@ -42,6 +46,7 @@ struct Reference: Codable, Hashable {
 
     var titre: String {
         if code == "traite:preambule46" { return "Alinéa \(numeroLisible), \(nomCode ?? "")" }
+        if estGroupe { return "Articles \(numeroLisible) " + (jusqua == nil ? "et suivants" : "à \(finLisible)") + (nomCode.map { ", \($0)" } ?? "") }
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
         let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
         return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
@@ -49,7 +54,7 @@ struct Reference: Codable, Hashable {
 
     static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel"]
 
-    var cle: String { [type, juridiction, ville, code, numero, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
+    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
 }
 
 struct CodeConnu: Codable {
@@ -92,6 +97,7 @@ final class Detecteur {
                 x.extrait = r.extrait
                 x.alinea = r.alinea ?? x.alinea
                 x.ancien = x.ancien ?? r.ancien
+                (x.jusqua, x.etSuivants) = (r.jusqua, r.etSuivants)
                 return x
             }
         }
@@ -169,7 +175,7 @@ func ordonner(_ lignes: [Ligne], rapport: CGFloat) -> [(indice: Int, separateur:
 /// Départage plusieurs lectures d'une même mention : le numéro lu le plus souvent l'emporte,
 /// puis la lecture la plus complète (code, formation, date).
 func departager(_ origine: Reference, _ relectures: [[Reference]]) -> Reference {
-    func numero(_ r: Reference) -> String { r.numero.map { "\($0) \(r.numTexte ?? r.date ?? "")" } ?? r.pourvoi ?? r.date ?? "" }
+    func numero(_ r: Reference) -> String { r.numero.map { "\($0) \(r.jusqua ?? "") \(r.numTexte ?? r.date ?? "")" } ?? r.pourvoi ?? r.date ?? "" }
     func ressemblance(_ a: Reference, _ b: Reference) -> Double {
         let x = Array(numero(a).filter(\.isNumber)), y = Array(numero(b).filter(\.isNumber))
         guard a.type == b.type, a.juridiction == b.juridiction, !x.isEmpty, x.count == y.count else { return 0 }
