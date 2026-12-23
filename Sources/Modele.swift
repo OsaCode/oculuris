@@ -21,7 +21,7 @@ struct Reference: Codable, Hashable {
     var juridiction: String?
     /// « Paris », pour une cour administrative d'appel.
     var ville: String?
-    /// « loi », « ordonnance », « decret » ou « constitution » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
+    /// « loi », « ordonnance », « decret », « constitution » ou « traite » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
     var nature: String?
     var numTexte: String?
     /// « Perruche », pour un grand arrêt cité par son nom.
@@ -41,6 +41,7 @@ struct Reference: Codable, Hashable {
     }
 
     var titre: String {
+        if code == "traite:preambule46" { return "Alinéa \(numeroLisible), \(nomCode ?? "")" }
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
         let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
         return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")

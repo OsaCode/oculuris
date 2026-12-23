@@ -64,12 +64,18 @@ const cas = [
   // lois, ordonnances et décrets
   ["Modifié par LOI n°2026-103 du 19 février 2026 - art. 188", "loi:2026-103 188"], ["article 37 de la loi n° 91-647 du 10 juillet 1991", "loi:91-647 37"], ["L. n° 89-462 du 6 juill. 1989, art. 15", "loi:89-462 15"],
   ["loi du 10 juillet 1965, art. 42", "loi:65-557 42"], ["art. 1er de la loi de 1901", "loi:1er juillet 1901 1"], ["art. 2 (loi n° 85-677)", "loi:85-677 2"], ["art. 9 ord. n° 2016-131", "ordonnance:2016-131 9"], ["art. 12 du décret du 17 mars 1967", "decret:67-223 12"],
-  ["La loi du 5 juillet 1985, article 1240 du code civil", "civ 1240"], ["art. 3 de la loi précitée", ""], ["art. 4 de la loi sur la presse", ""], ["article 49 de la Constitution de 1946", ""], ["art. 5 de la constitution de partie civile", ""],
+  ["La loi du 5 juillet 1985, article 1240 du code civil", "civ 1240"], ["art. 3 de la loi précitée", ""], ["art. 4 de la loi sur la presse", ""], ["article 49 de la Constitution de 1946", "traite:const46 49"], ["art. 5 de la constitution de partie civile", ""],
   ["arrêt du Conseil d'État du 3 mai 2018", "CE 3 mai 2018"], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", "CE 3 mai 2018"], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
   // ne doit rien trouver
   ["la société commerciale du 3 mai 2018", ""], ["la réunion sociale, 3 mai 2018", ""], ["la responsabilité civile, 3 mai 2018", ""],
   ["arrêt de la chambre sociale du 3 mai 2018", "ARRET Chambre sociale|3 mai 2018"],
-  ["art. 8 CEDH", ""], ["l'article 55 de la Constitution", "constitution 55"], ["article 3 de la loi du 5 juillet 1985", "loi:85-677 3"], ["25 CP par an", ""], ["en 2022 Civ. 1re", ""],
+  ["art. 8 CEDH", "traite:convedh 8"], ["CEDH, art. 8", "traite:convedh 8"], ["CEDH, 3 mai 2018, X c. France", ""],
+  ["art. 6 § 1 ConvEDH", "traite:convedh 6"], ["article 6 de la Convention européenne de sauvegarde des droits de l'homme et des libertés fondamentales", "traite:convedh 6"],
+  ["art. 1er du Protocole n° 1 à la CEDH", "traite:p1 1"], ["art. 1er du premier protocole additionnel", "traite:p1 1"], ["art. 4 du protocole n° 7", "traite:p7 4"], ["art. 1 Prot. n° 12 CEDH", "traite:p12 1"],
+  ["article 101 TFUE", "traite:tfue 101"], ["TFUE, art. 45", "traite:tfue 45"], ["article 267 du traité sur le fonctionnement de l'Union européenne", "traite:tfue 267"], ["art. 4 § 3 TUE", "traite:tue 4"], ["art. 6 du traité sur l'Union européenne", "traite:tue 6"],
+  ["art. 47 de la Charte", "traite:charte 47"], ["art. 47 Charte UE", "traite:charte 47"], ["art. 1er de la Charte de l'environnement", ""],
+  ["art. 4 DDHC", "traite:ddhc 4"], ["art. 16 de la Déclaration de 1789", "traite:ddhc 16"], ["art. 10 de la Déclaration universelle des droits de l'homme", ""],
+  ["al. 8 du Préambule de 1946", "traite:preambule46 8"], ["8e alinéa du préambule de la Constitution du 27 octobre 1946", "traite:preambule46 8"], ["Préambule de 1946, al. 5", "traite:preambule46 5"], ["l'article 55 de la Constitution", "constitution 55"], ["article 3 de la loi du 5 juillet 1985", "loi:85-677 3"], ["25 CP par an", ""], ["en 2022 Civ. 1re", ""],
   ["12 janvier 2022 civ.", ""], ["3 civilement responsables", ""], ["3 com", ""], ["645 civilisations", ""], ["500 € com.", ""], ["party 12 comme", ""], ["il part 3 fois", ""],
 ];
 let ko = 0;

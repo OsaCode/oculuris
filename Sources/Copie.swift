@@ -29,7 +29,12 @@ struct Citation: Codable {
             let mot = e("article", n == .entiere ? "article" : "art.")
             let base: String
             // « article 37 de la loi n° … », « art. 37 L. n° … »
-            if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
+            if let t = Traite.trouver(code) {
+                let alinea = t.id == "preambule46", nom = e("code:" + (code ?? ""), n == .courte ? t.sigle : t.nom)
+                // « du TFUE », « de la Charte » : l'article suit le nom d'origine, même remplacé.
+                let lien = ["Convention", "Charte", "Déclaration", "Constitution"].contains { t.nom.hasPrefix($0) } ? "de la " : "du "
+                base = "\(alinea ? (n == .entiere ? "alinéa" : "al.") : mot) \(numero) " + (n == .entiere ? lien : "") + nom
+            } else if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
                 let bref = ["loi": "L.", "ordonnance": "Ord.", "décret": "Décr.", "Constitution": "Const."][type]!
                 let choisi = perso[type.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()]
                 let suite = nom.dropFirst(type.count).replacingOccurrences(of: " n° ", with: " \(no) ")
@@ -152,7 +157,7 @@ func nom(arret: Bool) -> String {
         let entier = n == .entiere, court = n == .courte
         if element.hasPrefix("code:") {
             let id = String(element.dropFirst(5)), nom = codes.first { $0.id == id }?.nom ?? ""
-            return court ? sigles[id] ?? nom : nom
+            return court ? Traite.trouver(id)?.sigle ?? sigles[id] ?? nom : nom
         }
         if let c = Chambre.toutes.first(where: { "ch:" + $0.abrege == element }) {
             return court ? c.court.trimmingCharacters(in: CharacterSet(charactersIn: ",")) : entier ? "Cour de cassation, " + c.entier : "Cass. " + c.abrege
@@ -183,7 +188,7 @@ func nom(arret: Bool) -> String {
             case "ordonnance": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "9", "ordonnance n° 2016-131 du 10 février 2016")
             case "decret": (c.texte, c.numero, c.nomCode) = ("Texte de l'article…", "12", "décret n° 67-223 du 17 mars 1967")
             default:
-                if e.hasPrefix("code:"), e != "code:civ", let k = codes.first(where: { "code:" + $0.id == e }) { (c.texte, c.numero, c.code, c.nomCode) = ("Texte de l'article…", "L. 111-1", k.id, k.nom) }
+                if e.hasPrefix("code:"), e != "code:civ", let k = codes.first(where: { "code:" + $0.id == e }) { (c.texte, c.numero, c.code, c.nomCode) = ("Texte de l'article…", Traite.trouver(k.id) == nil ? "L. 111-1" : "6", k.id, k.nom) }
             }
             return c
         }

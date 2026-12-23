@@ -48,7 +48,7 @@ final class TableAbreviations: NSObject, NSComboBoxDelegate {
     var quandTailleChange: (() -> Void)?
 
     init(codes: [CodeConnu]) {
-        cibles = ["Constitution"] + codes.map(\.nom) + ["Conseil constitutionnel", "Conseil d'État", "Tribunal des conflits", "Cour administrative d'appel", "Cour de cassation"]
+        cibles = ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + ["Conseil constitutionnel", "Conseil d'État", "Tribunal des conflits", "Cour administrative d'appel", "Cour de cassation"]
         super.init()
     }
 

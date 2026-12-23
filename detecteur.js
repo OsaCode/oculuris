@@ -55,7 +55,7 @@
   const CODES = [...PERSO.codes.map((p) => Object.assign({}, BASE.find((k) => k.id === p.id), { abr: [p.motif] })), ...BASE];
 
   // Textes qui ne sont pas des codes : on les reconnaît pour ne pas les attribuer au Code civil.
-  const HORS_CODE = "cedh|conv[\\s.]*edh|csdhlf|convention|tfue|tue|traite|constitution|const|ddhc|declaration|charte|loi|l[\\s.]+n|decret|ordonnance|directive|reglement|statuts|contrat|avenant|accord|rgpd";
+  const HORS_CODE = "protocole|cedh|conv[\\s.]*edh|csdhlf|convention|tfue|tue|traite|constitution|const|ddhc|declaration|charte|loi|l[\\s.]+n|decret|ordonnance|directive|reglement|statuts|contrat|avenant|accord|rgpd";
 
   const MOIS = ["janv(?:ier)?", "fevr?(?:ier)?", "mars", "avr(?:il)?", "mai", "juin", "juill?(?:et)?", "aout", "sept(?:embre)?", "oct(?:obre)?", "nov(?:embre)?", "dec(?:embre)?"];
   const DATE = "(?:\\d{1,2}(?:er)?\\s+(?:" + MOIS.join("|") + ")\\.?\\s+\\d{4}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{4})";
@@ -104,6 +104,28 @@
   const CONSTITUTION = "(const(?:it)?(?=\\.|[\\s,;)]|$)\\.?|constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
   const RE_TEXTE_ICI = new RegExp("^\\s*[»”\")]*(?:\\s*[(-])?" + LIEN + "(?:" + TEXTE + "|" + CONSTITUTION + ")");
   const RE_TEXTE_INV = new RegExp("(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  // Traités européens et textes constitutionnels anciens. Motif, identifiant, nom. L'ordre compte : les protocoles avant la Convention.
+  const EDH = "(?:conv(?:ention)?[\\s.]*(?:e[\\s.]*d[\\s.]*h|cedh)|c[\\s.]?e[\\s.]?d[\\s.]?h|csdh(?:lf)?|conv(?:ention)?[\\s.]+europ(?:eenne)?[\\s.]+(?:de\\s+sauvegarde\\s+)?des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?|convention\\s+de\\s+sauvegarde(?:\\s+des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?)?)";
+  const DE_EDH = "(?:\\s*,?\\s*(?:(?:de|a)\\s+la\\s+)?" + EDH + ")?";
+  const PROT = "prot(?:ocole)?\\.?";
+  const TRAITES = [
+    ["(?:(?:premier|1er)\\s+" + PROT + "(?:\\s*add(?:itionnel)?\\.?)?|" + PROT + "\\s*add(?:itionnel)?\\.?(?:\\s*n?\\s*[°ºo]?\\s*1(?!\\d))?|" + PROT + "\\s*n?\\s*[°ºo]?\\s*1(?!\\d)|p\\s?1(?!\\d))" + DE_EDH, "p1", "Protocole n° 1 à la Convention européenne des droits de l'homme"],
+    ...["4", "6", "7", "12", "13", "16"].map((n) => ["(?:" + PROT + "\\s*(?:add(?:itionnel)?\\.?\\s*)?n?\\s*[°ºo]?\\s*|p\\s?)" + n + "(?!\\d)" + DE_EDH, "p" + n, "Protocole n° " + n + " à la Convention européenne des droits de l'homme"]),
+    [EDH, "convedh", "Convention européenne des droits de l'homme"],
+    ["t\\.?\\s?f\\.?\\s?u\\.?\\s?e|traite\\s+sur\\s+le\\s+fonctionnement\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue)|traite\\s+fue", "tfue", "TFUE"],
+    ["t\\.?\\s?u\\.?\\s?e|traite\\s+sur\\s+l'\\s*union\\s+europeenne|traite\\s+(?:sur\\s+l'\\s*)?ue", "tue", "TUE"],
+    ["cdfue|charte\\s+(?:des\\s+droits\\s+fondamentaux(?:\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue))?|(?:de\\s+l'\\s*)?ue)|charte(?!\\s+(?:de|du|des|d'|social|constit))", "charte", "Charte des droits fondamentaux de l'Union européenne"],
+    ["ddhc|declaration\\s+(?:(?:francaise\\s+)?des\\s+droits(?:\\s+de\\s+l'\\s*homme(?:\\s+et\\s+du\\s+citoyen)?)?(?:\\s*,?\\s*(?:du\\s+26\\s+aout\\s+|de\\s+)?1789)?|de\\s+1789)(?!\\s+(?:universel|de\\s+l'\\s*enfant))", "ddhc", "Déclaration des droits de l'homme et du citoyen de 1789"],
+    ["constitution\\s+(?:du\\s+27\\s+octobre\\s+|de\\s+)1946|const\\.?\\s*(?:de\\s+)?1946", "const46", "Constitution du 27 octobre 1946"],
+  ];
+  const TRAITE = "(?:" + TRAITES.map((x) => "(" + x[0] + ")").join("|") + ")" + FIN;
+  const RE_TRAITE_ICI = new RegExp("^" + LIEN_CODE + TRAITE);
+  const RE_TRAITE_INV = new RegExp(TRAITE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  const traiteDuMatch = (m) => { const x = TRAITES[m.slice(1).findIndex((g) => g !== undefined)]; return { nature: "traite", code: "traite:" + x[1], nomCode: x[2] }; };
+  // Le Préambule de 1946 se cite par alinéa.
+  const ALINEA = "(?:al(?:inea)?s?[\\s.]*(\\d{1,2})(?:er|e|eme)?|(\\d{1,2})\\s*(?:er|e|eme)?\\s+al(?:inea)?)(?![a-z0-9])\\.?";
+  const PREAMBULE = "preambule(?:\\s+(?:de\\s+(?:la\\s+)?constitution\\s+)?(?:du\\s+27\\s+octobre\\s+|de\\s+)1946)";
+  const RE_PREAMBULE = new RegExp(ALINEA + "\\s*,?\\s*(?:du\\s+)?preambule(?:\\s+(?:de\\s+(?:la\\s+)?constitution\\s+)?(?:du\\s+27\\s+octobre\\s+|de\\s+)1946)?(?!\\s+(?:de|du)\\s)|" + PREAMBULE + "[\\s,(]*" + ALINEA, "g");
   const PERSO_TEXTE = PERSO.textes.length ? "(?:" + PERSO.textes.map((p) => "(" + p.motif + ")").join("|") + ")" + FIN : null;
   const RE_PERSO_ICI = PERSO_TEXTE && new RegExp("^" + LIEN_CODE + PERSO_TEXTE);
   const RE_PERSO_INV = PERSO_TEXTE && new RegExp(PERSO_TEXTE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
@@ -427,6 +449,19 @@
       occuper(m.index, fin);
     });
 
+    parcourir(RE_PREAMBULE, (m) => {
+      const fin = m.index + m[0].length, numero = m[1] || m[2] || m[3] || m[4];
+      if (Number(numero) < 1 || Number(numero) > 18) return false;
+      refs.push({ type: "article", debut: m.index, fin, ancre: fin, extrait: texte.slice(m.index, fin), numero: String(Number(numero)), nature: "traite", code: "traite:preambule46", nomCode: "Préambule de la Constitution du 27 octobre 1946" });
+      occuper(m.index, fin);
+    });
+    parcourir(RE_TRAITE_INV, (m) => {
+      const fin = m.index + m[0].length, liste = m[TRAITES.length + 1], suite = t.slice(fin, fin + 220);
+      if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_TRAITE_ICI.test(suite) || RE_HORS_ICI.test(suite) || (RE_PERSO_ICI && RE_PERSO_ICI.test(suite))) return false;
+      if (new RegExp(ART + LISTE + LIEN + "$").test(t.slice(Math.max(0, m.index - 60), m.index))) return false;
+      ajouterArticles(fin - liste.length, liste, traiteDuMatch(m), {});
+      occuper(m.index, fin);
+    });
     if (RE_PERSO_INV) parcourir(RE_PERSO_INV, (m) => {
       const fin = m.index + m[0].length, liste = m[PERSO.textes.length + 1], suite = t.slice(fin, fin + 160);
       if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_HORS_ICI.test(suite) || RE_PERSO_ICI.test(suite)) return false;
@@ -455,7 +490,9 @@
       const h = RE_HORS_ICI.exec(suite);
       const p = RE_PERSO_ICI && RE_PERSO_ICI.exec(suite);
       const k = !p && RE_CODE_ICI.exec(suite);
-      const loi = !k && RE_TEXTE_ICI.exec(t.slice(fin, fin + 160));
+      // La Constitution de 1946 ne doit pas être prise pour celle de 1958.
+      const tr = !p && !k && RE_TRAITE_ICI.exec(t.slice(fin, fin + 220));
+      const loi = !k && !tr && RE_TEXTE_ICI.exec(t.slice(fin, fin + 160));
       if (p && estLibre(fin, fin + p[0].length)) {
         ajouterArticles(debutListe, m[1], PERSO.textes.find((_, i) => p[i + 1] !== undefined).texte, base, fin + p[0].length);
         occuper(m.index, fin + p[0].length);
@@ -466,6 +503,9 @@
       } else if (loi && estLibre(fin, fin + loi[0].length)) {
         ajouterArticles(debutListe, m[1], texteDuMatch(loi, 1), base, fin + loi[0].length);
         occuper(m.index, fin + loi[0].length);
+      } else if (tr && estLibre(fin, fin + tr[0].length)) {
+        ajouterArticles(debutListe, m[1], traiteDuMatch(tr), base, fin + tr[0].length);
+        occuper(m.index, fin + tr[0].length);
       } else if (h) {
         occuper(m.index, fin + h[0].length);
       } else {

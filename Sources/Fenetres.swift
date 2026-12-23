@@ -520,7 +520,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         for b in [ouvrir, copier, copierReference] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
-        champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom))
+        champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom))
         champSource.completes = true
         champSource.numberOfVisibleItems = 12
         champSource.placeholderString = "code civil, cciv, loi n° 85-677…"
@@ -721,7 +721,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
         let t = NSMutableAttributedString(string: c.titre, attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
         // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
-        let date = c.fraicheur() ?? (r.estArticle && c.trouve && r.ancien != true ? ("(date inconnue)", true) : nil)
+        let date = c.fraicheur() ?? (r.estArticle && c.trouve && r.ancien != true && r.nature != "traite" ? ("(date inconnue)", true) : nil)
         if let (texteDate, perimee) = date {
             t.append(NSAttributedString(string: "  " + texteDate, attributes: [.font: NSFont.systemFont(ofSize: 11),
                                                                               .foregroundColor: perimee ? NSColor.systemRed : NSColor.secondaryLabelColor]))

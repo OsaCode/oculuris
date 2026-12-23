@@ -64,7 +64,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let boutonBase = NSButton(title: "", target: nil, action: nil)
     /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
     private let casesSources: [(partie: PartieLocale, case: NSButton)] = [
-        (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
+        (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.traites, "ConvEDH, TUE, TFUE, Charte", "Convention européenne des droits de l'homme et ses protocoles, traités de l'Union européenne, Charte des droits fondamentaux, et Constitution de 1946"),
+        (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
         (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
         (.caa, "CAA", "Cours administratives d'appel"), (.cass, "Arrêts publiés", "Arrêts de la Cour de cassation publiés au Bulletin"), (.inca, "Inédits", "Arrêts de la Cour de cassation non publiés"),
     ].map { p, titre, aide in
@@ -236,6 +237,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             intitule("Sources locales"),
             note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
             source("Conseil constitutionnel", [.constit]),
+            source("Traités européens", [.traites]),
             source("Dispositions légales", [.codes, .lois]),
             source("Jurisprudence administrative", [.ce, .caa]),
             source("Jurisprudence judiciaire", [.cass, .inca]),
@@ -447,7 +449,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
         choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
         casePerso.state = c.personnalise ? .on : .off
-        remplacements.charger(c.remplacements, parmi: Copie.elements(arret: arret, codes: codes), genre: arret) { [codes] in Copie.usage($0, c.niveau, codes: codes) }
+        remplacements.charger(c.remplacements, parmi: Copie.elements(arret: arret, codes: codes + Traite.codes), genre: arret) { [codes] in Copie.usage($0, c.niveau, codes: codes + Traite.codes) }
         for v in lignesRemplacements { v.isHidden = !visible || !c.personnalise }
         couleurEncadre.selectItem(at: Copie.Couleur.allCases.firstIndex(of: c.encadre.couleur) ?? 0)
         if icone.stringValue != c.encadre.icone { icone.stringValue = c.encadre.icone }
@@ -463,7 +465,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         noteFormat.isHidden = !visible || c.format == .simple
 
         // L'aperçu montre l'élément remplacé en dernier, pour qu'on voie l'effet de ce qu'on vient de taper.
-        let exemple = Copie.exemple(c.personnalise ? c.remplacements.last { !$0.texte.isEmpty }?.element : nil, arret: arret, codes: codes)
+        let exemple = Copie.exemple(c.personnalise ? c.remplacements.last { !$0.texte.isEmpty }?.element : nil, arret: arret, codes: codes + Traite.codes)
         // Même texte que la copie, avec sa mise en forme mais sans les signes destinés à Notion.
         let t = NSMutableAttributedString(string: "")
         if c.format == .encadre, !c.encadre.icone.isEmpty { t.append(NSAttributedString(string: c.encadre.icone + "  ")) }

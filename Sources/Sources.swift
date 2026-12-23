@@ -116,6 +116,7 @@ actor Bibliotheque {
     func chercher(_ r: Reference) async throws -> Contenu {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
         if let a = ArretAncien.trouver(r) { return a.contenu }
+        if r.nature == "traite" { return await articleDeTraite(r) }
         if r.nature != nil { return articleDeLoi(r) }
         if r.juridiction != nil { return decision(r) }
         if !r.estArticle, let p = r.pourvoi, let c = arretLocal(r, p) { return c }
@@ -177,6 +178,44 @@ actor Bibliotheque {
         }
         dater(&c, VersionArticle(id: a.id, debut: a.debut, fin: a.fin), base.versions(groupe: a.groupe), r)
         if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
+        return c
+    }
+
+    // MARK: Traités
+
+    private func articleDeTraite(_ r: Reference) async -> Contenu {
+        guard let t = Traite.trouver(r.code), let lu = r.numero else { return Contenu(titre: r.titre, corps: "Référence incomplète.") }
+        // « art. 6-1 CEDH » est une façon d'écrire « art. 6, § 1 ».
+        let morceaux = lu.split(separator: "-").map(String.init), numero = morceaux.first ?? lu
+        let (lien, nomLien) = t.page(numero)
+        var a: ArticleTraite?, date: Date?
+        if let l = Traite.integres[t.id] {
+            a = Int(numero).flatMap { l.indices.contains($0 - 1) ? ArticleTraite(num: numero, texte: l[$0 - 1]) : nil }
+        } else {
+            let base = BaseTraites.habituelle
+            if !base.contient(t.id) {
+                // Trois mégaoctets : autant les télécharger au premier clic que de renvoyer vers les réglages.
+                do { try await Task.detached { try base.actualiser(complete: true, voulues: [.traites]) { _ in } }.value } catch where !base.contient(t.id) {
+                    return Contenu(titre: r.titre, corps: "Le texte n'a pas pu être téléchargé : \(error.localizedDescription).", lien: lien, nomLien: nomLien)
+                } catch {}
+            }
+            a = base.article(t.id, numero)
+            date = base.date
+        }
+        guard let a else { return Contenu(titre: r.titre, corps: "Ce texte n'a pas d'article \(numero) : il s'arrête à l'article \(t.dernier).", lien: lien, nomLien: nomLien) }
+        var x = r
+        x.numero = numero
+        var c = Contenu(titre: x.titre, corps: a.texte, lien: lien, nomLien: nomLien, trouve: true)
+        if !a.titre.isEmpty { c.details.append(a.titre) }
+        if !a.note.isEmpty { c.details.append("Ancien numéro : \(a.note)") }
+        if morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
+        if ["tue", "tfue", "charte"].contains(t.id) { c.details.append("Version consolidée publiée au Journal officiel de l'UE le 7 juin 2016") }
+        if t.id == "const46" {
+            c.details.append("Texte de 1946, qui n'est plus en vigueur : seul son Préambule a encore valeur constitutionnelle")
+            if ["7", "9", "11", "12", "14", "20", "22", "45", "49", "50", "52"].contains(numero) { c.details.append("Article modifié par la loi constitutionnelle du 7 décembre 1954, non reprise ici") }
+        }
+        if date != nil, t.id != "const46" { c.applicableAu = date }
+        c.citation = Citation(texte: a.texte, lien: lien?.absoluteString, numero: numero, code: r.code, nomCode: t.nom)
         return c
     }
 
