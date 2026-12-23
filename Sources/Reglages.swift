@@ -9,6 +9,17 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let choixCode = NSPopUpButton()
     private let ouverture = NSButton(checkboxWithTitle: "Ouvrir au démarrage du Mac", target: nil, action: nil)
     private let choixStyle = NSPopUpButton()
+    private let personnaliser = NSButton(checkboxWithTitle: "Personnaliser", target: nil, action: nil)
+    private let couleurLoupe = NSColorWell()
+    private let couleurPastille = NSColorWell()
+    private let opaciteLoupe = NSSlider(value: 1, minValue: 0.1, maxValue: 1, target: nil, action: nil)
+    private let opacitePastille = NSSlider(value: 1, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let valeurLoupe = NSTextField(labelWithString: "")
+    private let valeurPastille = NSTextField(labelWithString: "")
+    private let exempleLoupe = NSImageView()
+    private var lignesPerso: [NSView] = []
+    private let translucidite = NSSlider(value: 0.5, minValue: 0, maxValue: 1, target: nil, action: nil)
+    private let valeurTranslucidite = NSTextField(labelWithString: "")
     private let choixDelai = NSPopUpButton()
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
@@ -29,6 +40,8 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let autorisation = NSTextField(wrappingLabelWithString: "")
     var quandCodeChange: ((String) -> Void)?
     var quandStyleChange: (() -> Void)?
+    var quandTransluciditeChange: (() -> Void)?
+    var quandExemple: ((NSRect) -> Void)?
 
     static var codeParDefaut: String {
         get { UserDefaults.standard.string(forKey: "codeParDefaut") ?? "civ" }
@@ -57,6 +70,14 @@ final class Reglages: NSObject, NSWindowDelegate {
         }
         choixStyle.target = self
         choixStyle.action = #selector(changerStyle)
+        personnaliser.target = self
+        personnaliser.action = #selector(basculerPerso)
+        for c in [couleurLoupe, couleurPastille, opaciteLoupe, opacitePastille] as [NSControl] {
+            c.target = self
+            c.action = #selector(changerPerso)
+        }
+        translucidite.target = self
+        translucidite.action = #selector(changerTranslucidite)
         for d in Reserve.delais { choixDelai.addItem(withTitle: d.nom) }
         choixDelai.target = self
         choixDelai.action = #selector(changerDelai)
@@ -96,12 +117,37 @@ final class Reglages: NSObject, NSWindowDelegate {
         let boutons = NSStackView(views: [enregistrer, inscription])
         boutons.spacing = 8
 
+        func ligne(_ nom: String, _ vues: [NSView]) -> NSStackView {
+            let l = NSTextField(labelWithString: nom)
+            l.widthAnchor.constraint(equalToConstant: 150).isActive = true
+            let p = NSStackView(views: [l] + vues)
+            p.spacing = 10
+            return p
+        }
+        for s in [opaciteLoupe, opacitePastille, translucidite] { s.widthAnchor.constraint(equalToConstant: 180).isActive = true }
+        for c in [couleurLoupe, couleurPastille] {
+            c.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            c.heightAnchor.constraint(equalToConstant: 24).isActive = true
+        }
+        let ligneStyle = NSStackView(views: [choixStyle, personnaliser])
+        ligneStyle.spacing = 12
+        lignesPerso = [
+            ligne("Couleur de la loupe", [couleurLoupe, exempleLoupe]),
+            ligne("Couleur de la pastille", [couleurPastille]),
+            ligne("Opacité de la loupe", [opaciteLoupe, valeurLoupe]),
+            ligne("Opacité de la pastille", [opacitePastille, valeurPastille]),
+        ]
+        let exemple = NSButton(title: "Voir un exemple", target: self, action: #selector(montrerExemple))
+        let ligneVerre = ligne("Translucidité", [translucidite, valeurTranslucidite])
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
         let actionsMaj = NSStackView(views: [boutonMaj, relancer])
         actionsMaj.spacing = 8
         general = [
             intitule("Article cité sans code"), choixCode,
-            intitule("Apparence de la loupe"), choixStyle, ouverture,
+            intitule("Apparence de la loupe"), ligneStyle,
+        ] + lignesPerso + [
+            intitule("Apparence de l'encart"), ligneVerre, exemple,
+            ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
             intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj,
         ]
@@ -119,7 +165,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [onglets, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [onglets, choixCode, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         let vue = NSView()
         vue.addSubview(pile)
@@ -152,7 +198,8 @@ final class Reglages: NSObject, NSWindowDelegate {
     func montrer() {
         choixCode.selectItem(at: (codes.firstIndex { $0.id == Self.codeParDefaut } ?? -1) + 1)
         ouverture.state = SMAppService.mainApp.status == .enabled ? .on : .off
-        choixStyle.selectItem(at: StyleLoupe.tous.firstIndex { $0.id == StyleLoupe.actuel.id } ?? 0)
+        choixStyle.selectItem(at: StyleLoupe.tous.firstIndex { $0.id == StyleLoupe.choisi.id } ?? 0)
+        actualiserPerso()
         choixDelai.selectItem(at: Reserve.delais.firstIndex { $0.jours == Reserve.jours } ?? 2)
         actualiserBase()
         actualiserStockage()
@@ -181,6 +228,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     @objc private func changerOnglet() {
         let premier = onglets.selectedSegment == 0
         for v in general { v.isHidden = !premier }
+        for v in lignesPerso { v.isHidden = !premier || !StyleLoupe.personnalise }
         for v in textes { v.isHidden = premier }
         if !premier { actualiserBase() } else { actualiserMaj() }
         ajusterFenetre()
@@ -231,6 +279,55 @@ final class Reglages: NSObject, NSWindowDelegate {
         guard a.runModal() == .alertSecondButtonReturn else { return }
         gardien.supprimer()
     }
+
+    @objc private func basculerPerso() {
+        StyleLoupe.personnalise = personnaliser.state == .on
+        // Fige le point de départ, pour que changer ensuite la liste ne modifie pas les réglages personnels.
+        if StyleLoupe.personnalise { StyleLoupe.perso = StyleLoupe.perso } else { NSColorPanel.shared.orderOut(nil) }
+        actualiserPerso()
+        changerOnglet()
+        quandStyleChange?()
+    }
+
+    @objc private func changerPerso() {
+        func teinte(_ c: NSColorWell) -> Teinte? { c.color.usingColorSpace(.sRGB).map { Teinte(r: $0.redComponent, v: $0.greenComponent, b: $0.blueComponent) } }
+        var s = StyleLoupe.perso
+        s.trait = teinte(couleurLoupe) ?? s.trait
+        s.pastille = teinte(couleurPastille) ?? s.pastille
+        s.opaciteTrait = CGFloat(opaciteLoupe.doubleValue)
+        s.opacitePastille = CGFloat(opacitePastille.doubleValue)
+        StyleLoupe.perso = s
+        legendes()
+        quandStyleChange?()
+    }
+
+    private func actualiserPerso() {
+        let s = StyleLoupe.perso
+        personnaliser.state = StyleLoupe.personnalise ? .on : .off
+        choixStyle.isEnabled = !StyleLoupe.personnalise
+        couleurLoupe.color = s.trait.couleur()
+        if let p = s.pastille { couleurPastille.color = p.couleur() }
+        opaciteLoupe.doubleValue = Double(s.opaciteTrait)
+        opacitePastille.doubleValue = Double(s.opacitePastille)
+        translucidite.doubleValue = Double(Verre.translucidite)
+        legendes()
+    }
+
+    private func legendes() {
+        func pourcent(_ x: Double) -> String { "\(Int((x * 100).rounded())) %" }
+        valeurLoupe.stringValue = pourcent(opaciteLoupe.doubleValue)
+        valeurPastille.stringValue = pourcent(opacitePastille.doubleValue)
+        valeurTranslucidite.stringValue = pourcent(translucidite.doubleValue)
+        exempleLoupe.image = StyleLoupe.perso.apercu
+    }
+
+    @objc private func changerTranslucidite() {
+        Verre.translucidite = CGFloat(translucidite.doubleValue)
+        legendes()
+        quandTransluciditeChange?()
+    }
+
+    @objc private func montrerExemple() { quandExemple?(fenetre.frame) }
 
     @objc private func changerStyle() {
         let i = choixStyle.indexOfSelectedItem

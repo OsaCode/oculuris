@@ -60,6 +60,12 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.encart.montrer(t.reference, pres: cadre) { await self.guetteur.verifier(t) }
         }
         reglages.quandStyleChange = { [weak self] in self?.loupes.changerStyle() }
+        reglages.quandTransluciditeChange = { [weak self] in self?.encart.changerTranslucidite() }
+        // À droite des réglages, pour voir l'effet du curseur en direct.
+        reglages.quandExemple = { [weak self] cadre in
+            guard let self, let r = self.detecteur.detecter("article 1240 du code civil", codeParDefaut: "civ").first else { return }
+            self.encart.montrer(r, pres: NSRect(x: cadre.maxX + 12, y: cadre.maxY, width: 1, height: 1))
+        }
         reglages.quandCodeChange = { [weak self] c in
             self?.guetteur.codeParDefaut = c
             self?.guetteur.relire()

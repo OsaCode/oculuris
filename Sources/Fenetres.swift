@@ -48,63 +48,160 @@ final class VueLoupe: NSView {
     override func draw(_ dirtyRect: NSRect) { StyleLoupe.actuel.dessiner(dans: bounds) }
 }
 
+/// Rouge, vert, bleu, entre 0 et 1.
+struct Teinte: Equatable {
+    var r: CGFloat
+    var v: CGFloat
+    var b: CGFloat
+    static let noir = Teinte(r: 0, v: 0, b: 0), blanc = Teinte(r: 1, v: 1, b: 1)
+
+    func couleur(_ opacite: CGFloat = 1) -> NSColor { NSColor(srgbRed: r, green: v, blue: b, alpha: opacite) }
+
+    /// « #FFD94A », pour l'enregistrer dans les préférences.
+    var hexa: String { String(format: "#%02X%02X%02X", Int((r * 255).rounded()), Int((v * 255).rounded()), Int((b * 255).rounded())) }
+    init(r: CGFloat, v: CGFloat, b: CGFloat) {
+        self.r = r
+        self.v = v
+        self.b = b
+    }
+    init?(hexa: String?) {
+        guard let h = hexa, h.count == 7, h.hasPrefix("#"), let n = Int(h.dropFirst(), radix: 16) else { return nil }
+        self.init(r: CGFloat(n >> 16 & 255) / 255, v: CGFloat(n >> 8 & 255) / 255, b: CGFloat(n & 255) / 255)
+    }
+}
+
 /// Apparence de la loupe : sur une pastille de couleur, ou seule.
 struct StyleLoupe {
-    let id: String
-    let nom: String
-    /// Couleur de la pastille (rouge, vert, bleu), ou nil pour la loupe seule.
-    let pastille: (CGFloat, CGFloat, CGFloat)?
-    var trait: CGFloat = 0
+    var id: String
+    var nom: String
+    /// Couleur de la pastille, ou nil pour la loupe seule.
+    var pastille: Teinte?
+    var trait = Teinte.noir
+    var opacitePastille: CGFloat = 1
+    var opaciteTrait: CGFloat = 1
 
     static let tous = [
-        StyleLoupe(id: "jaune", nom: "Jaune", pastille: (1, 0.85, 0.29)),
-        StyleLoupe(id: "orange", nom: "Orange", pastille: (1, 0.68, 0.36)),
-        StyleLoupe(id: "rouge", nom: "Rouge", pastille: (1, 0.52, 0.49)),
-        StyleLoupe(id: "rose", nom: "Rose", pastille: (1, 0.68, 0.84)),
-        StyleLoupe(id: "violet", nom: "Violet", pastille: (0.79, 0.69, 1)),
-        StyleLoupe(id: "bleu", nom: "Bleu", pastille: (0.55, 0.78, 1)),
-        StyleLoupe(id: "vert", nom: "Vert", pastille: (0.56, 0.87, 0.56)),
-        StyleLoupe(id: "gris", nom: "Gris", pastille: (0.83, 0.84, 0.86)),
-        StyleLoupe(id: "sombre", nom: "Sombre, loupe blanche", pastille: (0.13, 0.14, 0.16), trait: 1),
+        StyleLoupe(id: "jaune", nom: "Jaune", pastille: Teinte(r: 1, v: 0.85, b: 0.29)),
+        StyleLoupe(id: "orange", nom: "Orange", pastille: Teinte(r: 1, v: 0.68, b: 0.36)),
+        StyleLoupe(id: "rouge", nom: "Rouge", pastille: Teinte(r: 1, v: 0.52, b: 0.49)),
+        StyleLoupe(id: "rose", nom: "Rose", pastille: Teinte(r: 1, v: 0.68, b: 0.84)),
+        StyleLoupe(id: "violet", nom: "Violet", pastille: Teinte(r: 0.79, v: 0.69, b: 1)),
+        StyleLoupe(id: "bleu", nom: "Bleu", pastille: Teinte(r: 0.55, v: 0.78, b: 1)),
+        StyleLoupe(id: "vert", nom: "Vert", pastille: Teinte(r: 0.56, v: 0.87, b: 0.56)),
+        StyleLoupe(id: "gris", nom: "Gris", pastille: Teinte(r: 0.83, v: 0.84, b: 0.86)),
+        StyleLoupe(id: "sombre", nom: "Sombre, loupe blanche", pastille: Teinte(r: 0.13, v: 0.14, b: 0.16), trait: .blanc),
         StyleLoupe(id: "noire", nom: "Sans fond, loupe noire", pastille: nil),
-        StyleLoupe(id: "blanche", nom: "Sans fond, loupe blanche (pour le mode sombre)", pastille: nil, trait: 1),
+        StyleLoupe(id: "blanche", nom: "Sans fond, loupe blanche", pastille: nil, trait: .blanc),
     ]
-    static var actuel: StyleLoupe {
+
+    /// Style choisi dans la liste, même quand la personnalisation est active.
+    static var choisi: StyleLoupe {
         let id = UserDefaults.standard.string(forKey: "styleLoupe")
         return tous.first { $0.id == id } ?? tous[0]
     }
 
-    /// Dessinée pour un carré de 18 points.
-    func dessiner(dans cadre: NSRect) {
-        if let (r, v, b) = pastille {
-            NSColor(srgbRed: r, green: v, blue: b, alpha: 1).setFill()
-            NSBezierPath(ovalIn: cadre.insetBy(dx: 1, dy: 1)).fill()
-        } else {
-            // Voile imperceptible : sans lui, un clic à côté du trait traverserait la fenêtre.
-            NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 0.02).setFill()
-            NSBezierPath(ovalIn: cadre).fill()
-        }
-        NSColor(srgbRed: trait, green: trait, blue: trait, alpha: 1).setStroke()
-        let verre = NSBezierPath(ovalIn: NSRect(x: cadre.minX + 5, y: cadre.minY + 7, width: 6, height: 6))
-        verre.lineWidth = 1.5
-        verre.stroke()
-        let manche = NSBezierPath()
-        manche.move(to: NSPoint(x: cadre.minX + 10, y: cadre.minY + 8))
-        manche.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 5))
-        manche.lineWidth = 1.5
-        manche.stroke()
+    static var personnalise: Bool {
+        get { UserDefaults.standard.bool(forKey: "loupePersonnalisee") }
+        set { UserDefaults.standard.set(newValue, forKey: "loupePersonnalisee") }
     }
 
-    /// Aperçu pour le menu des réglages ; la loupe blanche y est posée sur un fond sombre.
+    /// Réglages personnels ; au départ, ceux du style choisi dans la liste.
+    static var perso: StyleLoupe {
+        get {
+            let d = UserDefaults.standard, base = choisi
+            func opacite(_ cle: String, _ defaut: CGFloat) -> CGFloat { (d.object(forKey: cle) as? Double).map { CGFloat(min(1, max(0, $0))) } ?? defaut }
+            return StyleLoupe(id: "perso", nom: "Personnalisé",
+                              pastille: Teinte(hexa: d.string(forKey: "persoPastille")) ?? base.pastille ?? Teinte(r: 1, v: 0.85, b: 0.29),
+                              trait: Teinte(hexa: d.string(forKey: "persoLoupe")) ?? base.trait,
+                              opacitePastille: opacite("persoOpacitePastille", base.pastille == nil ? 0 : 1),
+                              opaciteTrait: opacite("persoOpaciteLoupe", 1))
+        }
+        set {
+            let d = UserDefaults.standard
+            d.set(newValue.pastille?.hexa, forKey: "persoPastille")
+            d.set(newValue.trait.hexa, forKey: "persoLoupe")
+            d.set(Double(newValue.opacitePastille), forKey: "persoOpacitePastille")
+            d.set(Double(newValue.opaciteTrait), forKey: "persoOpaciteLoupe")
+        }
+    }
+
+    static var actuel: StyleLoupe { personnalise ? perso : choisi }
+
+    /// Une ombre sous une pastille presque transparente ferait une tache.
+    var ombre: Bool { pastille != nil && opacitePastille > 0.6 }
+
+    /// Dessinée pour un carré de 18 points.
+    func dessiner(dans cadre: NSRect) {
+        // Voile imperceptible : sans lui, un clic à côté du trait traverserait la fenêtre.
+        NSColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 0.02).setFill()
+        NSBezierPath(ovalIn: cadre).fill()
+        if let p = pastille, opacitePastille > 0 {
+            p.couleur(opacitePastille).setFill()
+            NSBezierPath(ovalIn: cadre.insetBy(dx: 1, dy: 1)).fill()
+        }
+        // Un seul tracé pour le verre et le manche : deux se verraient à leur croisement s'ils sont transparents.
+        let t = NSBezierPath(ovalIn: NSRect(x: cadre.minX + 5, y: cadre.minY + 7, width: 6, height: 6))
+        t.move(to: NSPoint(x: cadre.minX + 10.1, y: cadre.minY + 7.9))
+        t.line(to: NSPoint(x: cadre.minX + 13, y: cadre.minY + 5))
+        t.lineWidth = 1.5
+        trait.couleur(opaciteTrait).setStroke()
+        t.stroke()
+    }
+
+    /// Aperçu pour le menu des réglages ; la loupe blanche seule y est posée sur un fond sombre.
     var apercu: NSImage {
         NSImage(size: NSSize(width: 18, height: 18), flipped: false) { cadre in
             if pastille == nil {
-                NSColor(srgbRed: 1 - trait * 0.75, green: 1 - trait * 0.75, blue: 1 - trait * 0.75, alpha: 1).setFill()
+                (trait == .blanc ? Teinte(r: 0.25, v: 0.25, b: 0.25) : .blanc).couleur().setFill()
                 NSBezierPath(roundedRect: cadre, xRadius: 4, yRadius: 4).fill()
             }
             dessiner(dans: cadre)
             return true
         }
+    }
+}
+
+/// Fond de l'encart : le verre d'Apple quand macOS le propose, un flou classique sinon.
+enum Verre {
+    static let rayon: CGFloat = 14
+    /// 0 : opaque. 1 : le plus translucide.
+    static var translucidite: CGFloat {
+        get { CGFloat(min(1, max(0, UserDefaults.standard.object(forKey: "translucidite") as? Double ?? 0.55))) }
+        set { UserDefaults.standard.set(Double(newValue), forKey: "translucidite") }
+    }
+
+    @MainActor
+    static func creer() -> NSView {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            let v = NSGlassEffectView()
+            v.cornerRadius = rayon
+            return v
+        }
+        #endif
+        let v = NSVisualEffectView()
+        v.material = .popover
+        v.state = .active
+        v.wantsLayer = true
+        v.layer?.cornerRadius = rayon
+        v.layer?.masksToBounds = true
+        return v
+    }
+
+    /// Au-delà des trois quarts, la variante la plus claire du verre laisse presque tout voir.
+    @MainActor
+    static func regler(_ vue: NSView) {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *), let v = vue as? NSGlassEffectView { v.style = translucidite > 0.75 ? .clear : .regular }
+        #endif
+    }
+}
+
+/// Voile posé entre le verre et le texte : plus il est dense, moins l'encart est translucide.
+final class VueVoile: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.windowBackgroundColor.withAlphaComponent(1 - Verre.translucidite).setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: Verre.rayon, yRadius: Verre.rayon).fill()
     }
 }
 
@@ -117,7 +214,7 @@ final class Loupes {
     /// Redessine les loupes déjà posées après un changement de style.
     func changerStyle() {
         for (f, v) in fenetres {
-            f.hasShadow = StyleLoupe.actuel.pastille != nil
+            f.hasShadow = StyleLoupe.actuel.ombre
             v.needsDisplay = true
             f.invalidateShadow()
         }
@@ -131,7 +228,7 @@ final class Loupes {
             v.setAccessibilityElement(true)
             v.setAccessibilityRole(.button)
             f.contentView = v
-            f.hasShadow = StyleLoupe.actuel.pastille != nil
+            f.hasShadow = StyleLoupe.actuel.ombre
             fenetres.append((f, v))
         }
         for (i, t) in trouvailles.enumerated() {
@@ -168,6 +265,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
     private let largeurFenetre: NSLayoutConstraint
+    private let verre: NSView
+    private let voile = VueVoile()
     /// Vrai quand c'est l'application, et non l'utilisateur, qui change la taille.
     private var ajustement = false
     private var lien: URL?
@@ -184,7 +283,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Priorités basses : elles donnent la taille de départ, mais cèdent quand on étire la fenêtre.
         hauteurTexte = defilement.heightAnchor.constraint(equalToConstant: 60)
         hauteurTexte.priority = NSLayoutConstraint.Priority(250)
-        let fond = NSVisualEffectView()
+        let fond = NSView()
+        verre = Verre.creer()
         largeurFenetre = fond.widthAnchor.constraint(equalToConstant: 420)
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
         super.init()
@@ -194,12 +294,16 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         fenetre.delegate = self
         fenetre.echappement = { [weak self] in self?.cacher() }
 
-        fond.material = .popover
-        fond.state = .active
-        fond.wantsLayer = true
-        fond.layer?.cornerRadius = 12
-        fond.layer?.masksToBounds = true
         fenetre.contentView = fond
+        for v in [verre, voile] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            fond.addSubview(v)
+            NSLayoutConstraint.activate([
+                v.leadingAnchor.constraint(equalTo: fond.leadingAnchor), v.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
+                v.topAnchor.constraint(equalTo: fond.topAnchor), v.bottomAnchor.constraint(equalTo: fond.bottomAnchor),
+            ])
+        }
+        Verre.regler(verre)
 
         titre.font = .boldSystemFont(ofSize: 15)
         details.font = .systemFont(ofSize: 11)
@@ -450,6 +554,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         y = max(ecran.minY + 8, min(y, ecran.maxY - taille.height - 8))
         fenetre.setFrame(NSRect(x: x, y: y, width: taille.width, height: taille.height), display: true)
         texte.scrollToBeginningOfDocument(nil)
+    }
+
+    /// Applique tout de suite un changement de translucidité à l'encart ouvert.
+    func changerTranslucidite() {
+        Verre.regler(verre)
+        voile.needsDisplay = true
     }
 
     @objc func cacher() {
