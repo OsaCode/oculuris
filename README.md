@@ -6,13 +6,83 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 
 ## Installation
 
-Il faut macOS 14 ou plus récent et les outils de développement d'Apple (le script propose de les installer s'ils manquent).
+Aucune connaissance en programmation n'est nécessaire. Comptez 5 minutes, ou plutôt 20 à 30 si les outils d'Apple de l'étape 3 ne sont pas encore sur votre Mac.
+
+**Avant de commencer**, vérifiez votre version de macOS : menu Pomme (en haut à gauche de l'écran), puis **À propos de ce Mac**. Il faut macOS 14 (Sonoma) ou plus récent.
+
+### 1. Télécharger Oculuris
+
+1. Ouvrez la [page de la dernière version](https://github.com/OsaCode/oculuris/releases/latest).
+2. En bas de la page, sous **Assets**, cliquez sur **Source code (zip)**.
+3. Ouvrez votre dossier Téléchargements. Si le fichier se termine par `.zip`, double-cliquez dessus : un dossier dont le nom commence par `oculuris` apparaît à côté.
+4. Ouvrez ce dossier et repérez le fichier **installer.sh**. Ne double-cliquez pas dessus.
+
+### 2. Lancer l'installation
+
+Le Terminal est une application déjà présente sur tous les Mac, dans laquelle on tape des commandes.
+
+1. Appuyez sur **Cmd + Espace**, tapez `Terminal`, puis appuyez sur **Entrée**. Une fenêtre avec du texte s'ouvre.
+2. Tapez `bash` suivi d'**un espace**. N'appuyez pas encore sur Entrée.
+3. Faites glisser le fichier **installer.sh** depuis le Finder jusque dans la fenêtre du Terminal. Son emplacement s'écrit tout seul après `bash`.
+4. Cliquez dans la fenêtre du Terminal, puis appuyez sur **Entrée**.
+
+Si macOS demande si le Terminal peut accéder à vos téléchargements, acceptez.
+
+### 3. Installer les outils d'Apple, si on vous le demande
+
+La première fois, une fenêtre peut proposer d'installer les « outils de développement en ligne de commande ». Ils sont gratuits, viennent d'Apple et servent à fabriquer l'application sur votre Mac.
+
+1. Cliquez sur **Installer** et acceptez les conditions.
+2. Attendez le message de fin. Le téléchargement peut être long.
+3. **Recommencez l'étape 2.**
+
+Si aucune fenêtre n'apparaît, les outils sont déjà là : passez à la suite.
+
+Quand tout s'est bien passé, le Terminal affiche « Installée dans /Applications » et Oculuris s'ouvre.
+
+### 4. Autoriser la lecture de l'écran
+
+Oculuris doit voir l'écran pour y repérer les références. Aucune image n'est enregistrée ni envoyée (voir [Vie privée](#vie-privée)).
+
+1. Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, puis **Enregistrement de l'écran** (le nom varie un peu selon la version de macOS).
+2. Activez **Oculuris** dans la liste.
+3. Si macOS propose de quitter et rouvrir l'application, acceptez. Sinon, quittez Oculuris depuis son icône dans la barre du haut, puis rouvrez-la depuis le dossier Applications.
+
+macOS peut redemander cette autorisation de temps en temps : c'est normal.
+
+### 5. Vérifier que tout marche
+
+Affichez un texte contenant `article 1240 du Code civil`, par exemple cette page. Une petite loupe apparaît au bout de la mention après une ou deux secondes. Cliquez dessus : le texte de l'article s'ouvre.
+
+Vous pouvez maintenant fermer le Terminal et supprimer le dossier téléchargé.
+
+### En cas de problème
+
+| Ce que vous voyez | Que faire |
+|---|---|
+| `No such file or directory` | L'emplacement du fichier est incorrect. Recommencez l'étape 2 en faisant bien glisser `installer.sh`. |
+| `command not found` | Il manque sans doute l'espace après `bash`. Recommencez l'étape 2. |
+| « Il faut macOS 14 ou plus récent » | Mettez macOS à jour dans Réglages Système, Général, Mise à jour de logiciels, si votre Mac le permet. |
+| « Il manque les outils de développement d'Apple » | Faites l'étape 3, puis recommencez l'étape 2. |
+| « La compilation a échoué » | [Signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`. |
+| Aucune loupe n'apparaît | Cliquez sur l'icône d'Oculuris en haut de l'écran : la première ligne du menu indique s'il manque l'autorisation ou si l'application est en pause. |
+
+### Mettre à jour
+
+Téléchargez la nouvelle version et refaites les étapes 1 et 2. Vos réglages sont conservés.
+
+### Désinstaller
+
+1. Dans les réglages d'Oculuris, cliquez sur **Ouvrir le dossier** et supprimez les fichiers qui s'y trouvent.
+2. Cliquez sur l'icône d'Oculuris en haut de l'écran, puis sur **Quitter Oculuris**.
+3. Dans le dossier Applications, mettez Oculuris à la corbeille.
+
+### Avec Git
 
 ```
-bash installer.sh
+git clone https://github.com/OsaCode/oculuris.git
+bash oculuris/installer.sh
 ```
-
-Le script compile l'application sur le Mac et la range dans Applications. Il faut ensuite l'autoriser dans Réglages Système, Enregistrement de l'écran, puis la relancer.
 
 ## Utilisation
 
