@@ -637,9 +637,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard let c = contenu, c.trouve else { return }
         NSPasteboard.general.clearContents()
         if let citation = c.citation {
-            let (brut, html) = Copie.reglages.composer(citation)
-            NSPasteboard.general.setString(brut, forType: .string)
-            if let html { NSPasteboard.general.setString(html, forType: .html) }
+            let d = Copie.reglages.composer(citation)
+            NSPasteboard.general.setString(d.texte, forType: .string)
+            if let h = d.html { NSPasteboard.general.setString(h, forType: .html) }
+            if let n = d.notion { NSPasteboard.general.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }
         } else { NSPasteboard.general.setString(c.titre + "\n\n" + c.corps, forType: .string) }
         copier.title = c.citation?.texte.isEmpty == true ? "Référence copiée (pas de résumé)" : "Copié"
         let numero = demande

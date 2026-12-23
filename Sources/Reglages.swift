@@ -34,6 +34,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let choixPlace = NSPopUpButton()
     private let choixNiveau = NSPopUpButton()
     private let caseGuillemets = NSButton(checkboxWithTitle: "Mettre le texte entre guillemets", target: nil, action: nil)
+    private let caseItalique = NSButton(checkboxWithTitle: "Mettre le texte en italique", target: nil, action: nil)
     private let caseGras = NSButton(checkboxWithTitle: "Mettre la référence en gras", target: nil, action: nil)
     private let caseLien = NSButton(checkboxWithTitle: "Faire de la référence un lien vers Légifrance ou Judilibre", target: nil, action: nil)
     private let casePublication = NSButton(checkboxWithTitle: "Préciser si l'arrêt est publié", target: nil, action: nil)
@@ -178,7 +179,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         for f in Copie.Format.allCases { choixFormat.addItem(withTitle: f.nom) }
         for p in Copie.Place.allCases { choixPlace.addItem(withTitle: p.nom) }
         for n in Copie.Niveau.allCases { choixNiveau.addItem(withTitle: n.nom) }
-        for c in [choixFormat, choixPlace, choixNiveau, caseGuillemets, caseGras, caseLien, casePublication] as [NSControl] {
+        for c in [choixFormat, choixPlace, choixNiveau, caseGuillemets, caseItalique, caseGras, caseLien, casePublication] as [NSControl] {
             c.target = self
             c.action = #selector(changerCopie)
         }
@@ -190,7 +191,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         copiage = [
             intitule("Bouton Copier"),
             ligne("Format", [choixFormat]), ligne("Référence", [choixNiveau]), ligne("Emplacement", [choixPlace]),
-            caseGuillemets, caseGras, caseLien, casePublication, noteFormat,
+            caseGuillemets, caseItalique, caseGras, caseLien, casePublication, noteFormat,
             intitule("Ce qui sera copié"), apercuCopie,
         ]
         onglets.target = self
@@ -281,6 +282,7 @@ final class Reglages: NSObject, NSWindowDelegate {
         c.place = Copie.Place.allCases[max(0, choixPlace.indexOfSelectedItem)]
         c.niveau = Copie.Niveau.allCases[max(0, choixNiveau.indexOfSelectedItem)]
         c.guillemets = caseGuillemets.state == .on
+        c.italique = caseItalique.state == .on
         c.gras = caseGras.state == .on
         c.lien = caseLien.state == .on
         c.publication = casePublication.state == .on
@@ -294,15 +296,26 @@ final class Reglages: NSObject, NSWindowDelegate {
         choixFormat.selectItem(at: Copie.Format.allCases.firstIndex(of: c.format) ?? 0)
         choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
         choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
-        for (b, v) in [(caseGuillemets, c.guillemets), (caseGras, c.gras), (caseLien, c.lien), (casePublication, c.publication)] { b.state = v ? .on : .off }
+        for (b, v) in [(caseGuillemets, c.guillemets), (caseItalique, c.italique), (caseGras, c.gras), (caseLien, c.lien), (casePublication, c.publication)] { b.state = v ? .on : .off }
         noteFormat.stringValue = ["simple": "", "citation": "Notion en fera un bloc citation au collage. Ailleurs, les signes de mise en forme resteront visibles.",
-                                  "encadre": "Notion n'a pas de méthode officielle pour coller un encadré. S'il affiche « <aside> » au lieu d'un encadré, choisis Citation."][c.format.rawValue] ?? ""
+                                  "encadre": "Notion n'a pas de méthode officielle pour coller un encadré. S'il n'accepte pas celui-ci, tu obtiendras une citation : clique sur ⋮⋮ puis « Transformer en » pour en faire un encadré."][c.format.rawValue] ?? ""
         noteFormat.isHidden = noteFormat.stringValue.isEmpty || onglets.selectedSegment != 2
         let article = Citation(texte: "Une servitude est une charge imposée sur un héritage pour l'usage et l'utilité d'un héritage appartenant à un autre propriétaire.",
                                lien: "https://www.legifrance.gouv.fr/…", numero: "637", code: "civ", nomCode: "Code civil")
         let arret = Citation(texte: "Le tiers à un contrat peut invoquer…", lien: "https://www.courdecassation.fr/…", formation: "Assemblée plénière", date: "2006-10-06",
                              pourvoi: "05-13.255", publication: "Publié au Bulletin")
-        apercuCopie.stringValue = [article, arret].map { c.composer($0).texte }.joined(separator: "\n\n")
+        // Même texte que la copie, avec sa mise en forme mais sans les signes destinés à Notion.
+        let t = NSMutableAttributedString(string: "")
+        for (i, x) in [article, arret].enumerated() {
+            if i > 0 { t.append(NSAttributedString(string: "\n\n")) }
+            for m in c.morceaux(x) {
+                var police = m.gras ? NSFont.boldSystemFont(ofSize: 12) : NSFont.systemFont(ofSize: 12)
+                if m.italique { police = NSFontManager.shared.convert(police, toHaveTrait: .italicFontMask) }
+                t.append(NSAttributedString(string: m.texte, attributes: [.font: police, .foregroundColor: m.lien == nil ? NSColor.labelColor : NSColor.linkColor]))
+            }
+        }
+        apercuCopie.isSelectable = false
+        apercuCopie.attributedStringValue = t
     }
 
     /// Donne à la fenêtre la hauteur de l'onglet affiché, sans bouger sa barre de titre.

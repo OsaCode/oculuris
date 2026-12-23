@@ -62,6 +62,7 @@ struct Copie {
     var place = Place.fin
     var format = Format.simple
     var guillemets = false
+    var italique = false
     var gras = false
     var lien = false
     var publication = false
@@ -71,51 +72,88 @@ struct Copie {
             let d = UserDefaults.standard
             func texte(_ c: String) -> String { d.string(forKey: "copie." + c) ?? "" }
             return Copie(niveau: Niveau(rawValue: texte("niveau")) ?? .abregee, place: Place(rawValue: texte("place")) ?? .fin, format: Format(rawValue: texte("format")) ?? .simple,
-                         guillemets: d.bool(forKey: "copie.guillemets"), gras: d.bool(forKey: "copie.gras"), lien: d.bool(forKey: "copie.lien"), publication: d.bool(forKey: "copie.publication"))
+                         guillemets: d.bool(forKey: "copie.guillemets"), italique: d.bool(forKey: "copie.italique"), gras: d.bool(forKey: "copie.gras"), lien: d.bool(forKey: "copie.lien"), publication: d.bool(forKey: "copie.publication"))
         }
         set {
             let d = UserDefaults.standard
             for (c, v) in [("niveau", newValue.niveau.rawValue), ("place", newValue.place.rawValue), ("format", newValue.format.rawValue)] { d.set(v, forKey: "copie." + c) }
-            for (c, v) in [("guillemets", newValue.guillemets), ("gras", newValue.gras), ("lien", newValue.lien), ("publication", newValue.publication)] { d.set(v, forKey: "copie." + c) }
+            for (c, v) in [("guillemets", newValue.guillemets), ("italique", newValue.italique), ("gras", newValue.gras), ("lien", newValue.lien), ("publication", newValue.publication)] { d.set(v, forKey: "copie." + c) }
         }
     }
 
-    /// `texte` pour toutes les applications ; `html` seulement si le texte simple a besoin de gras ou d'un lien.
-    func composer(_ c: Citation) -> (texte: String, html: String?) {
+    /// Un bout de texte avec sa mise en forme.
+    struct Morceau: Equatable {
+        var texte: String
+        var gras = false
+        var italique = false
+        var lien: String?
+        var enrichi: Bool { gras || italique || lien != nil }
+    }
+
+    /// Ce qu'on dépose dans le presse-papiers ; chaque application prend le format le plus riche qu'elle comprend.
+    struct Depot {
+        var texte: String
+        var html: String?
+        var notion: Data?
+    }
+
+    /// Texte et référence dans l'ordre choisi, avant toute mise en forme propre à une application.
+    func morceaux(_ c: Citation) -> [Morceau] {
         var ref = c.reference(niveau)
         if publication, c.estArret, let p = c.publication { ref += ", " + p.prefix(1).lowercased() + p.dropFirst() }
         // Sans résumé, il reste au moins la référence, même si on a choisi de ne pas la mettre.
         let seule = c.texte.isEmpty
         if seule || place == .debut || place == .dessous { ref = ref.prefix(1).uppercased() + ref.dropFirst() }
-        let corps = guillemets && !seule ? "« \(c.texte) »" : c.texte
-
-        func assembler(_ texte: String, _ r: String) -> String {
-            if seule { return r }
-            switch place {
-            case .fin: return "\(texte) (\(r))"
-            case .debut: return "\(r) : \(texte)"
-            case .dessous: return "\(texte)\n— \(r)"
-            case .aucune: return texte
-            }
+        let r = Morceau(texte: ref, gras: gras, lien: lien ? c.lien : nil)
+        if seule { return [r] }
+        var corps = [Morceau(texte: Self.insecables(c.texte), italique: italique)]
+        if guillemets { corps = [Morceau(texte: "«\u{A0}")] + corps + [Morceau(texte: "\u{A0}»")] }
+        switch place {
+        case .fin: return corps + [Morceau(texte: " ("), r, Morceau(texte: ")")]
+        case .debut: return [r, Morceau(texte: "\u{A0}: ")] + corps
+        case .dessous: return corps + [Morceau(texte: "\n— "), r]
+        case .aucune: return corps
         }
+    }
 
+    func composer(_ c: Citation) -> Depot {
+        let m = morceaux(c)
         if format == .simple {
-            let brut = assembler(corps, ref)
-            guard gras || (lien && c.lien != nil), seule || place != .aucune else { return (brut, nil) }
-            var r = Self.echapper(ref)
-            if lien, let l = c.lien { r = "<a href=\"\(Self.echapper(l))\">\(r)</a>" }
-            if gras { r = "<b>\(r)</b>" }
-            let html = assembler(Self.echapper(corps), r).components(separatedBy: "\n").filter { !$0.isEmpty }.map { "<p>\($0)</p>" }.joined()
-            return (brut, "<meta charset=\"utf-8\">" + html)
+            let brut = m.map(\.texte).joined()
+            guard m.contains(where: \.enrichi) else { return Depot(texte: brut) }
+            let html = Self.rendre(m) { t, x in
+                var h = Self.echapper(t)
+                if let l = x.lien { h = "<a href=\"\(Self.echapper(l))\">\(h)</a>" }
+                if x.italique { h = "<i>\(h)</i>" }
+                return x.gras ? "<b>\(h)</b>" : h
+            }
+            return Depot(texte: brut, html: "<meta charset=\"utf-8\">" + html.map { "<p>\($0)</p>" }.joined())
         }
+        // Notion lit le Markdown au collage : « > » y devient un bloc citation.
+        let markdown = Self.rendre(m) { t, x in
+            // Les espaces du bord restent hors des étoiles, sinon la mise en forme n'est pas reconnue.
+            let coeur = t.trimmingCharacters(in: .whitespaces)
+            guard !coeur.isEmpty, let ou = t.range(of: coeur) else { return t }
+            var h = coeur.replacingOccurrences(of: "*", with: "\\*")
+            if let l = x.lien { h = "[\(h)](\(l))" }
+            if x.italique { h = "*\(h)*" }
+            if x.gras { h = "**\(h)**" }
+            return t[..<ou.lowerBound] + h + t[ou.upperBound...]
+        }
+        let citation = markdown.map { "> " + $0 }.joined(separator: "\n")
+        // Si Notion refuse l'encadré, il restera la citation plutôt que des balises.
+        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, icone: c.estArret ? "⚖️" : "📖") : nil)
+    }
 
-        // Notion lit le Markdown au collage.
-        var r = ref
-        if lien, let l = c.lien { r = "[\(r)](\(l))" }
-        if gras { r = "**\(r)**" }
-        let lignes = assembler(corps, r).components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        if format == .citation { return (lignes.map { "> " + $0 }.joined(separator: "\n"), nil) }
-        return ("<aside>\n\(c.estArret ? "⚖️" : "📖") " + lignes.joined(separator: "\n\n") + "\n</aside>", nil)
+    /// Applique `f` à chaque bout, sans jamais faire courir une balise d'un paragraphe à l'autre.
+    private static func rendre(_ m: [Morceau], _ f: (String, Morceau) -> String) -> [String] {
+        m.map { x in x.texte.components(separatedBy: "\n").map { $0.isEmpty ? "" : f($0, x) }.joined(separator: "\n") }.joined()
+            .components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    /// Évite qu'un « ; » se retrouve seul en début de ligne.
+    static func insecables(_ s: String) -> String {
+        s.replacingOccurrences(of: " ([;:!?»])", with: "\u{A0}$1", options: .regularExpression).replacingOccurrences(of: "« ", with: "«\u{A0}")
     }
 
     private static func echapper(_ s: String) -> String {
@@ -164,4 +202,51 @@ struct Copie {
         "cgfp": "CGFP", "casf": "CASF", "ceseda": "CESEDA", "csi": "CSI", "cjpm": "CJPM", "rur": "C. rur.", "educ": "C. éduc.", "patr": "C. patr.",
         "transp": "C. transp.", "energ": "C. énergie", "sport": "C. sport", "elec": "C. élect.",
     ]
+}
+
+/// Blocs Notion déposés comme le ferait Notion lui-même dans un navigateur. Format interne, non documenté : il peut changer.
+enum Notion {
+    static let type = "text/_notion-blocks-v3-production"
+
+    static func encadre(_ m: [Copie.Morceau], icone: String) -> Data? {
+        let id = UUID().uuidString.lowercased(), parent = UUID().uuidString.lowercased(), espace = UUID().uuidString.lowercased(), auteur = UUID().uuidString.lowercased()
+        let titre: [[Any]] = m.map { x in
+            var styles: [[String]] = []
+            if x.gras { styles.append(["b"]) }
+            if x.italique { styles.append(["i"]) }
+            if let l = x.lien { styles.append(["a", l]) }
+            return styles.isEmpty ? [x.texte] : [x.texte, styles]
+        }
+        let maintenant = Int(Date().timeIntervalSince1970 * 1000)
+        let bloc: [String: Any] = [
+            "id": id, "space_id": espace, "version": 1, "type": "callout", "properties": ["title": titre],
+            "format": ["page_icon": icone, "block_color": "gray_background"],
+            "created_time": maintenant, "last_edited_time": maintenant, "parent_id": parent, "parent_table": "block", "alive": true,
+            "created_by_table": "notion_user", "created_by_id": auteur, "last_edited_by_table": "notion_user", "last_edited_by_id": auteur,
+        ]
+        let racine: [String: Any] = [
+            "blocks": [["blockId": id, "blockSubtree": ["__version__": 3, "block": [id: ["value": bloc]]] as [String: Any]] as [String: Any]],
+            "action": "copy", "wasContiguousSelection": true,
+        ]
+        guard let d = try? JSONSerialization.data(withJSONObject: racine) else { return nil }
+        return conteneur([(type, String(decoding: d, as: UTF8.self))])
+    }
+
+    /// Conteneur des formats propres au web dans Chromium : taille, nombre d'entrées, puis des chaînes UTF-16 alignées sur 4 octets.
+    static func conteneur(_ entrees: [(String, String)]) -> Data {
+        var corps = Data()
+        func entier(_ n: Int, _ d: inout Data) { withUnsafeBytes(of: UInt32(n).littleEndian) { d.append(contentsOf: $0) } }
+        entier(entrees.count, &corps)
+        for (cle, valeur) in entrees {
+            for s in [cle, valeur] {
+                let u = Array(s.utf16)
+                entier(u.count, &corps)
+                for x in u { corps.append(UInt8(x & 255)); corps.append(UInt8(x >> 8)) }
+                while corps.count % 4 != 0 { corps.append(0) }
+            }
+        }
+        var d = Data()
+        entier(corps.count, &d)
+        return d + corps
+    }
 }
