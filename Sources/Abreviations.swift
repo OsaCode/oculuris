@@ -163,6 +163,8 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
         let element: NSPopUpButton
         let texte: NSTextField
         let retirer: NSButton
+        /// Texte proposé d'office ; tant qu'il n'a pas été modifié, il suit la présentation choisie.
+        var propose: String
     }
     let vue = pileDeLignes()
     private var lignes: [Ligne] = []
@@ -170,14 +172,16 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
     /// Vrai pour la jurisprudence, faux pour les dispositions ; nil avant le premier affichage.
     private(set) var genre: Bool?
     var quandChange: (([Copie.Remplacement]) -> Void)?
+    private var usage: (String) -> String = { _ in "" }
 
     var valeurs: [Copie.Remplacement] {
         lignes.map { Copie.Remplacement(element: elements[max(0, $0.element.indexOfSelectedItem)].id, texte: $0.texte.stringValue) }
     }
 
-    func charger(_ l: [Copie.Remplacement], parmi e: [Copie.Element], genre: Bool) {
+    func charger(_ l: [Copie.Remplacement], parmi e: [Copie.Element], genre: Bool, usage: @escaping (String) -> String) {
+        self.usage = usage
         // Les champs en cours de saisie ne sont pas recréés s'ils disent déjà la même chose.
-        if self.genre == genre, l == valeurs { return }
+        if self.genre == genre, l == valeurs { return reproposer() }
         self.genre = genre
         elements = e
         for x in lignes { x.vue.removeFromSuperview() }
@@ -185,9 +189,19 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
         for r in l { ajouter(r) }
     }
 
+    private func reproposer() {
+        var change = false
+        for (i, v) in valeurs.enumerated() where v.texte.isEmpty || v.texte == lignes[i].propose {
+            let t = usage(v.element)
+            if t != v.texte, lignes[i].texte.currentEditor() == nil { lignes[i].texte.stringValue = t; change = true }
+            lignes[i].propose = t
+        }
+        if change { quandChange?(valeurs) }
+    }
+
     @objc func ajouterVide() {
-        let pris = Set(valeurs.map(\.element))
-        ajouter(Copie.Remplacement(element: (elements.first { !pris.contains($0.id) } ?? elements[0]).id, texte: ""))
+        let pris = Set(valeurs.map(\.element)), id = (elements.first { !pris.contains($0.id) } ?? elements[0]).id
+        ajouter(Copie.Remplacement(element: id, texte: usage(id)))
         quandChange?(valeurs)
         lignes.last?.texte.window?.makeFirstResponder(lignes.last?.texte)
     }
@@ -203,12 +217,12 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
         texte.delegate = self
         let retirer = NSButton(title: "−", target: self, action: #selector(retirerLigne))
         retirer.toolTip = "Ne plus remplacer cet élément"
-        menu.widthAnchor.constraint(equalToConstant: 270).isActive = true
-        texte.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        menu.widthAnchor.constraint(equalToConstant: 230).isActive = true
+        texte.widthAnchor.constraint(equalToConstant: 175).isActive = true
         let v = NSStackView(views: [menu, NSTextField(labelWithString: "→"), texte, retirer])
         v.spacing = 8
         vue.addArrangedSubview(v)
-        lignes.append(Ligne(vue: v, element: menu, texte: texte, retirer: retirer))
+        lignes.append(Ligne(vue: v, element: menu, texte: texte, retirer: retirer, propose: usage(r.element)))
     }
 
     @objc private func retirerLigne(_ b: NSButton) {
@@ -217,6 +231,14 @@ final class TableRemplacements: NSObject, NSTextFieldDelegate {
         quandChange?(valeurs)
     }
 
-    @objc private func changer() { quandChange?(valeurs) }
+    @objc private func changer(_ menu: NSPopUpButton) {
+        if let i = lignes.firstIndex(where: { $0.element === menu }) {
+            let t = usage(valeurs[i].element)
+            // Un texte déjà personnalisé est gardé.
+            if [lignes[i].propose, ""].contains(lignes[i].texte.stringValue) { lignes[i].texte.stringValue = t }
+            lignes[i].propose = t
+        }
+        quandChange?(valeurs)
+    }
     func controlTextDidChange(_ notification: Notification) { quandChange?(valeurs) }
 }

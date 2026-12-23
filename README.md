@@ -111,7 +111,7 @@ L'icône dans la barre des menus permet de mettre en pause, de chercher une réf
 
 Dans l'onglet **Détection**, ajoutez vos façons d'écrire : « C° » pour la Constitution, « loi 85 » pour la loi n° 85-677, « arrêt Bérézina » pour un arrêt précis. Oculuris indique aussitôt ce qu'il a compris. Les points, les espaces et les accents n'ont pas d'importance. **Exporter** et **Importer** permettent de partager une liste.
 
-L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez par quoi remplacer chaque élément d'une référence copiée (« Code civil », « chambre commerciale », « n° »…).
+L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez par quoi remplacer chaque élément d'une référence copiée (« Code civil », « chambre commerciale », « n° »…). Pour une formation, ce que vous écrivez remplace tout ce qui précède la date : « Ass. plén. » s'affiche sans « Cass. ».
 
 ## Vie privée
 

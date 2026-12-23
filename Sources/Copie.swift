@@ -46,26 +46,27 @@ struct Citation: Codable {
         if let j = juridiction {
             // « CE, ass., 30 oct. 2009, n° 298348 » ou « Conseil d'État, assemblée, 30 octobre 2009, n° 298348 »
             let sigle = ["CC": "Cons. const.", "TC": "T. confl."][j] ?? j
-            let tete = e(j, n == .entiere ? Reference.juridictions[j] ?? j : sigle) + (ville.map { (n == .entiere && perso[j] == nil ? " de " : " ") + $0 } ?? "")
-            let f = formation.flatMap { ["Assemblée": e("assemblee", n == .entiere ? "assemblée" : "ass."), "Section": e("section", n == .entiere ? "section" : "sect.")][$0] }
-            return ([tete, f, date.flatMap { Copie.jour($0, court: n != .entiere) }, p].compactMap { $0 }).joined(separator: ", ")
+            let tete = e(j, n == .entiere ? Reference.juridictions[j] ?? j : sigle) + (ville.map { (n == .entiere ? " de " : " ") + $0 } ?? "")
+            // Une formation remplacée l'est avec sa juridiction : « CE Ass. » s'affiche tel quel.
+            let choisie = formation.flatMap { ["Assemblée": perso["assemblee"], "Section": perso["section"]][$0] ?? nil }
+            let f = choisie != nil ? nil : formation.flatMap { ["Assemblée": n == .entiere ? "assemblée" : "ass.", "Section": n == .entiere ? "section" : "sect."][$0] }
+            return ([choisie ?? tete, f, date.flatMap { Copie.jour($0, court: n != .entiere) }, p].compactMap { $0 }).joined(separator: ", ")
         }
         let chambre = Copie.Chambre.trouver(formation)
         let cass = e("cass", n == .entiere ? "Cour de cassation" : "Cass.")
+        // Ce que l'utilisateur écrit pour une formation remplace tout ce qui précède la date, « Cass. » compris.
         let choisie = chambre.flatMap { perso["ch:" + $0.abrege] }
         switch n {
         case .courte:
             // Usage des éditeurs : « Com. 8 mars 2017, n° 15-22.987 »
             var nom = chambre?.court ?? "Cass."
-            // « Cass., ass. plén., » : la Cour n'est nommée que devant les formations solennelles.
-            let solennelle = nom.hasPrefix("Cass., ")
-            if let c = choisie { nom = (solennelle ? cass + ", " : "") + c + (nom.hasSuffix(",") ? "," : "") } else if nom.hasPrefix("Cass.") { nom = cass + nom.dropFirst(5) }
+            if let c = choisie { nom = c + (nom.hasSuffix(",") ? "," : "") } else if nom.hasPrefix("Cass.") { nom = cass + nom.dropFirst(5) }
             let tete = [nom, date.flatMap { Copie.jour($0, court: true) }].compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ", "))
             return [tete, p].compactMap { $0 }.joined(separator: ", ")
         case .abregee:
-            return ([([cass, choisie ?? chambre?.abrege].compactMap { $0 }).joined(separator: " ")] + [date.flatMap { Copie.jour($0, court: true) }, p].compactMap { $0 }).joined(separator: ", ")
+            return ([choisie ?? [cass, chambre?.abrege].compactMap { $0 }.joined(separator: " ")] + [date.flatMap { Copie.jour($0, court: true) }, p].compactMap { $0 }).joined(separator: ", ")
         case .entiere:
-            return ([cass] + [choisie ?? chambre?.entier, date.flatMap { Copie.jour($0, court: false) }, p].compactMap { $0 }).joined(separator: ", ")
+            return ((choisie.map { [$0] } ?? [cass, chambre?.entier].compactMap { $0 }) + [date.flatMap { Copie.jour($0, court: false) }, p].compactMap { $0 }).joined(separator: ", ")
         }
     }
 }
@@ -146,6 +147,30 @@ func nom(arret: Bool) -> String {
             + [Element(id: "assemblee", nom: "Assemblée (Conseil d'État)"), Element(id: "section", nom: "Section (Conseil d'État)"), Element(id: "numero", nom: "Le signe « n° »")]
     }
 
+    /// Ce qui s'affiche pour cet élément sans remplacement : point de départ proposé dans le champ.
+    static func usage(_ element: String, _ n: Niveau, codes: [CodeConnu]) -> String {
+        let entier = n == .entiere, court = n == .courte
+        if element.hasPrefix("code:") {
+            let id = String(element.dropFirst(5)), nom = codes.first { $0.id == id }?.nom ?? ""
+            return court ? sigles[id] ?? nom : nom
+        }
+        if let c = Chambre.toutes.first(where: { "ch:" + $0.abrege == element }) {
+            return court ? c.court.trimmingCharacters(in: CharacterSet(charactersIn: ",")) : entier ? "Cour de cassation, " + c.entier : "Cass. " + c.abrege
+        }
+        switch element {
+        case "article": return entier ? "article" : "art."
+        case "constitution": return (court ? "Const." : "Constitution") + " du 4 octobre 1958"
+        case "loi": return court ? "L." : "loi"
+        case "ordonnance": return court ? "Ord." : "ordonnance"
+        case "decret": return court ? "Décr." : "décret"
+        case "numero": return "n°"
+        case "cass": return entier ? "Cour de cassation" : "Cass."
+        case "assemblee": return entier ? "Conseil d'État, assemblée" : "CE, ass."
+        case "section": return entier ? "Conseil d'État, section" : "CE, sect."
+        default: return entier ? Reference.juridictions[element] ?? element : ["CC": "Cons. const.", "TC": "T. confl."][element] ?? element
+        }
+    }
+
     /// Une référence qui contient cet élément, pour l'aperçu des réglages.
     static func exemple(_ element: String?, arret: Bool, codes: [CodeConnu]) -> Citation {
         let e = element ?? ""
@@ -179,7 +204,8 @@ func nom(arret: Bool) -> String {
     private var perso: [String: String] {
         guard personnalise else { return [:] }
         return Dictionary(remplacements.compactMap { r in
-            let t = r.texte.trimmingCharacters(in: .whitespaces)
+            // La virgule avant la date est ajoutée toute seule.
+            let t = r.texte.trimmingCharacters(in: CharacterSet(charactersIn: " ,"))
             return t.isEmpty ? nil : (r.element, t)
         }, uniquingKeysWith: { _, b in b })
     }
