@@ -67,6 +67,106 @@ final class Poignee: NSView {
     }
 }
 
+/// Bords de l'encart : on les saisit pour l'étirer. Ceux de macOS ne font que quelques points sur une fenêtre sans cadre.
+final class Bords: NSView {
+    /// Côtés tirés par la souris ; deux à la fois dans un coin.
+    struct Cotes: OptionSet {
+        let rawValue: Int
+        static let gauche = Cotes(rawValue: 1), droite = Cotes(rawValue: 2), haut = Cotes(rawValue: 4), bas = Cotes(rawValue: 8)
+    }
+
+    /// Largeur de la bande sensible, et longueur des coins. Au-delà, on mordrait sur le texte et les boutons.
+    static let bande: CGFloat = 10, coin: CGFloat = 26
+    var saisir: (() -> Void)?
+    var etirer: ((Cotes, CGSize) -> Void)?
+    var lacher: (() -> Void)?
+    private var depart = NSPoint.zero
+    private var pris: Cotes?
+    private var survol = false
+
+    static func cotes(_ p: NSPoint, _ t: NSSize) -> Cotes {
+        let g = p.x, d = t.width - p.x, b = p.y, h = t.height - p.y
+        guard min(g, d, b, h) >= 0, min(g, d, b, h) <= bande else { return [] }
+        var c: Cotes = []
+        // Près d'un coin, un seul bord touché suffit à prendre les deux.
+        let horizontal = min(g, d) <= bande, vertical = min(b, h) <= bande
+        if horizontal || (vertical && min(g, d) <= coin) { c.insert(g < d ? .gauche : .droite) }
+        if vertical || (horizontal && min(b, h) <= coin) { c.insert(b < h ? .bas : .haut) }
+        return c
+    }
+
+    /// Cadre étiré : le bord opposé ne bouge pas, même quand la taille minimale est atteinte.
+    static func etire(_ f: NSRect, _ c: Cotes, _ d: CGSize, minimum: NSSize, ecran: NSRect) -> NSRect {
+        var (x0, x1, y0, y1) = (f.minX, f.maxX, f.minY, f.maxY)
+        if c.contains(.gauche) { x0 = min(max(x0 + d.width, ecran.minX), x1 - minimum.width) }
+        if c.contains(.droite) { x1 = max(min(x1 + d.width, ecran.maxX), x0 + minimum.width) }
+        if c.contains(.bas) { y0 = min(max(y0 + d.height, ecran.minY), y1 - minimum.height) }
+        if c.contains(.haut) { y1 = max(min(y1 + d.height, ecran.maxY), y0 + minimum.height) }
+        return NSRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    private func curseur(_ c: Cotes) -> NSCursor {
+        #if compiler(>=6.0)
+        if #available(macOS 15.0, *) {
+            switch c {
+            case [.gauche, .haut]: return .frameResize(position: .topLeft, directions: .all)
+            case [.droite, .haut]: return .frameResize(position: .topRight, directions: .all)
+            case [.gauche, .bas]: return .frameResize(position: .bottomLeft, directions: .all)
+            case [.droite, .bas]: return .frameResize(position: .bottomRight, directions: .all)
+            default: break
+            }
+        }
+        #endif
+        return c.contains(.gauche) || c.contains(.droite) ? .resizeLeftRight : .resizeUpDown
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Le centre laisse passer les clics vers le texte et les boutons.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        Self.cotes(convert(point, from: superview), bounds.size).isEmpty ? nil : self
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for z in trackingAreas { removeTrackingArea(z) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        guard pris == nil else { return }
+        let c = Self.cotes(convert(event.locationInWindow, from: nil), bounds.size)
+        if !c.isEmpty { curseur(c).set() } else if survol { NSCursor.arrow.set() }
+        survol = !c.isEmpty
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if survol, pris == nil { NSCursor.arrow.set() }
+        survol = false
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let c = Self.cotes(convert(event.locationInWindow, from: nil), bounds.size)
+        guard !c.isEmpty else { return }
+        pris = c
+        depart = NSEvent.mouseLocation
+        saisir?()
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let c = pris else { return }
+        curseur(c).set()
+        let p = NSEvent.mouseLocation
+        etirer?(c, CGSize(width: p.x - depart.x, height: p.y - depart.y))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard pris != nil else { return }
+        pris = nil
+        lacher?()
+    }
+}
+
 /// Épingle et croix : un seul clic suffit, même si l'encart n'a pas le clavier.
 final class BoutonEncart: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -520,6 +620,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var enQuestion = false
     var quandEchappe: (() -> Void)?
     private let poignee = Poignee()
+    private let bordures = Bords()
+    /// Cadre au moment où l'utilisateur a saisi un bord ; rien le reste du temps.
+    private var etirement: (cadre: NSRect, minimum: NSSize)?
     private let epingle = BoutonEncart(title: "", target: nil, action: nil)
     private let comparer = BoutonEncart(title: "", target: nil, action: nil)
     private let outils = NSStackView()
@@ -734,6 +837,26 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             b.widthAnchor.constraint(equalToConstant: 24).isActive = true
             b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
+        // En dernier, donc au-dessus de tout : seul le bord réagit.
+        bordures.translatesAutoresizingMaskIntoConstraints = false
+        fond.addSubview(bordures)
+        NSLayoutConstraint.activate([
+            bordures.leadingAnchor.constraint(equalTo: fond.leadingAnchor), bordures.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
+            bordures.topAnchor.constraint(equalTo: fond.topAnchor), bordures.bottomAnchor.constraint(equalTo: fond.bottomAnchor),
+        ])
+        bordures.saisir = { [weak self] in
+            guard let self else { return }
+            self.retirerMarge()
+            // Le titre et les précisions gardent leur place : seul le texte peut se réduire, jusqu'à une ligne.
+            let mini = self.fenetre.contentMinSize, fixe = self.cadre.height - self.defilement.frame.height
+            self.etirement = (self.cadre, NSSize(width: mini.width, height: min(self.cadre.height, max(mini.height, fixe + 24))))
+        }
+        bordures.etirer = { [weak self] cotes, d in
+            guard let self, let depart = self.etirement else { return }
+            let ecran = (self.fenetre.screen ?? NSScreen.main)?.visibleFrame ?? depart.cadre
+            self.poser(Bords.etire(depart.cadre, cotes, d, minimum: depart.minimum, ecran: ecran.union(depart.cadre)))
+        }
+        bordures.lacher = { [weak self] in self?.etirement = nil }
         limiteTitre = titre.widthAnchor.constraint(lessThanOrEqualTo: pile.widthAnchor, constant: -reserve)
         limiteTitre.isActive = true
         montrerCopie(false)
@@ -755,7 +878,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard !ajustement else { return }
         adapterLargeur(cadre.width)
         fenetre.contentView?.layoutSubtreeIfNeeded()
-        guard fenetre.inLiveResize else { return }
+        guard fenetre.inLiveResize || etirement != nil else { return }
         UserDefaults.standard.set(Double(cadre.width), forKey: cleLargeur)
         UserDefaults.standard.set(Double(defilement.frame.height), forKey: cleHauteur)
     }

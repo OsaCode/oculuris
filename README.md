@@ -108,7 +108,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Un clic sur l'icône** de la barre des menus ouvre une barre de recherche : tapez « 1240 cciv » ou « art. 8 CEDH », puis Entrée. Un clic ailleurs, ou Échap, la referme. **Un clic droit** (ou Ctrl et clic) donne les options : mettre en pause, ouvrir les réglages, quitter.
 
-**Plusieurs encarts à la fois.** Saisissez un encart par le haut pour le déplacer : il reste alors au premier plan, et le prochain clic sur une loupe en ouvre un nouveau. L'épingle, en haut à droite, le garde sans le déplacer. Elle devient ensuite une croix, pour le fermer.
+**Plusieurs encarts à la fois.** Étirez un encart par ses bords ou ses coins pour changer sa taille. Saisissez un encart par le haut pour le déplacer : il reste alors au premier plan, et le prochain clic sur une loupe en ouvre un nouveau. L'épingle, en haut à droite, le garde sans le déplacer. Elle devient ensuite une croix, pour le fermer.
 
 **Suivre un renvoi.** Les articles et arrêts cités dans le texte d'un encart sont soulignés. Un clic ouvre le leur à côté, et l'encart de départ reste épinglé. Un « article 1231-1 » cité dans le Code civil est bien celui du Code civil, et l'article 1147 cité par un arrêt de 2012 s'ouvre dans sa rédaction d'avant la réforme de 2016.
 
