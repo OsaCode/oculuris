@@ -94,11 +94,24 @@ L'icône dans la barre des menus permet de mettre en pause, de chercher une réf
 
 La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
+## Base officielle des codes (recommandée)
+
+Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie de la base officielle des codes, publiée chaque jour par la DILA, l'administration qui édite Légifrance. Elle apporte :
+
+- des articles à jour, actualisés automatiquement tant qu'Oculuris est ouvert ;
+- toutes les versions antérieures de chaque article, avec deux flèches pour passer de l'une à l'autre ;
+- une consultation immédiate, même hors connexion.
+
+Le téléchargement initial pèse 1,2 Go et demande 4 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
+
+Les flèches suivent l'article comme Légifrance : une version antérieure peut donc porter sur un tout autre sujet si l'article a été renuméroté. L'ancien article 1240 du Code civil, par exemple, traitait du paiement ; l'équivalent de l'actuel 1240 était l'article 1382.
+
 ## Sources des textes
 
 | Source | Contenu | Accès |
 |---|---|---|
-| [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre |
+| [Base LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/) de la DILA | codes, toutes versions | libre, à télécharger depuis les réglages |
+| [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre, utilisé sans la base officielle |
 | [antoinejeannot/jurisprudence](https://huggingface.co/datasets/antoinejeannot/jurisprudence) sur Hugging Face | arrêts, d'après Judilibre | libre |
 | API Légifrance et Judilibre | textes à jour | compte [PISTE](https://piste.gouv.fr) gratuit |
 
@@ -110,7 +123,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
 - Les décisions du Conseil d'État et du Conseil constitutionnel, la CEDH et les lois non codifiées ne sont pas prises en charge.
-- Les anciennes rédactions d'articles demandent un accès PISTE, et seul le Code civil d'avant octobre 2016 est géré.
+- Les versions antérieures des articles demandent la base officielle ou un accès PISTE.
 
 ## Développement
 
@@ -120,6 +133,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Ecran.swift` | capture et lecture de l'écran |
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
 | `Sources/Sources.swift` | recherche des textes en ligne |
+| `Sources/BaseLegi.swift`, `GardienBase.swift` | base officielle : téléchargement, mises à jour, versions |
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |
 

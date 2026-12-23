@@ -10,6 +10,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let autoriser = NSMenuItem(title: "Autoriser la lecture de l'écran…", action: #selector(Application.demanderAutorisation), keyEquivalent: "")
     private let bibliotheque = Bibliotheque()
     private let loupes = Loupes()
+    private let gardien = GardienBase()
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
     private var encart: Encart!
@@ -36,8 +37,10 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         detecteur = d
+        BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
+        gardien.surveiller()
         encart = Encart(bibliotheque: bibliotheque)
-        reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque)
+        reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien)
         guetteur = Guetteur(detecteur: d)
         guetteur.codeParDefaut = Reglages.codeParDefaut
         guetteur.quandChange = { [weak self] t in
@@ -93,9 +96,10 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         etat.isEnabled = false
         let chercher = NSMenuItem(title: "Chercher une référence…", action: #selector(chercherReference), keyEquivalent: "f")
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
-        for i in [pause, autoriser, chercher, ouvrirReglages] { i.target = self }
+        let redemarrer = NSMenuItem(title: "Redémarrer Oculuris", action: #selector(redemarrerApplication), keyEquivalent: "")
+        for i in [pause, autoriser, chercher, ouvrirReglages, redemarrer] { i.target = self }
         let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in [etat, autoriser, pause, .separator(), chercher, ouvrirReglages, .separator(), quitter] { menu.addItem(i) }
+        for i in [etat, autoriser, pause, .separator(), chercher, ouvrirReglages, .separator(), redemarrer, quitter] { menu.addItem(i) }
         icone.menu = menu
 
         // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
@@ -143,6 +147,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Reglages.ouvrirAutorisationEcran()
     }
 
+    @objc private func redemarrerApplication() { redemarrer() }
+
     @objc private func montrerReglages() { reglages.montrer() }
 
     /// Saisie à la main, pour ce que la lecture de l'écran aurait manqué.
@@ -174,6 +180,23 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 // NSApplication ne garde pas son délégué : la propriété statique le maintient en vie.
+/// Quitte, puis rouvre l'application une seconde plus tard.
+@MainActor
+func redemarrer() {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = ["-c", "sleep 1; exec /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+    do {
+        try p.run()
+        NSApp.terminate(nil)
+    } catch {
+        let a = NSAlert()
+        a.messageText = "Redémarrage impossible"
+        a.informativeText = error.localizedDescription
+        a.runModal()
+    }
+}
+
 MainActor.assumeIsolated {
     let application = NSApplication.shared
     application.delegate = Application.unique

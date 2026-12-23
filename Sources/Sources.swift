@@ -17,9 +17,16 @@ struct Contenu: Codable {
     var resumePresent: Bool?
     /// Jour auquel la source garantit le texte d'un article.
     var applicableAu: Date?
+    /// « Version en vigueur depuis le … », affiché sur sa propre ligne avec les flèches.
+    var periode: String?
+    var versions: [VersionArticle]?
+    var indice: Int?
+    /// Vrai quand on consulte une version qui n'est pas celle d'aujourd'hui.
+    var horsVigueur: Bool?
 
     /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
     func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
+        if horsVigueur == true { return ("(ce n'est pas la version en vigueur)", true) }
         guard let d = applicableAu else { return nil }
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
@@ -85,6 +92,7 @@ actor Bibliotheque {
 
     private var cache: [String: Fiche] = [:]
     private let reserve = Reserve.habituelle
+    private let base = BaseLegi.habituelle
     private var datesJeux: [String: Date] = [:]
     private var jeton: (valeur: String, expire: Date)?
 
@@ -94,6 +102,11 @@ actor Bibliotheque {
     }
 
     func chercher(_ r: Reference) async throws -> Contenu {
+        // La base officielle locale passe avant tout : complète, à jour et immédiate.
+        if r.estArticle, base.installee, let code = r.code, let numero = r.numero,
+           let a = base.article(code: code, numero: numero, jour: r.ancien == true && code == "civ" ? "2016-09-30" : aujourdhui()) {
+            return contenuBase(a, r)
+        }
         let jours = Reserve.jours
         // Une application ouverte longtemps ne doit pas garder un vieux texte en mémoire.
         if let f = cache[r.cle], Reserve.valable(f, max(jours, 1), Date()) { return f.contenu }
@@ -116,6 +129,38 @@ actor Bibliotheque {
             c.details.append("Copie gardée sur ce Mac : la recherche en ligne a échoué")
             return c
         }
+    }
+
+    /// Une autre version de l'article affiché.
+    func version(_ v: VersionArticle, parmi versions: [VersionArticle], _ r: Reference) async throws -> Contenu {
+        if let a = base.article(id: v.id) { return contenuBase(a, r) }
+        guard pisteConfigure else { throw Erreur("cette version n'est pas disponible") }
+        var c = contenu(try await articlePiste(v.id), r)
+        dater(&c, v, versions, r)
+        return c
+    }
+
+    private func contenuBase(_ a: ArticleLegi, _ r: Reference) -> Contenu {
+        // Dans le XML, un retour à la ligne n'est qu'une espace : seules les balises séparent les paragraphes.
+        let corps = texteBrut(a.texte.replacingOccurrences(of: "\n", with: " "))
+        var c = Contenu(titre: r.titre, corps: corps.isEmpty ? "Cette version ne contient pas de texte." : corps,
+                        lien: URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\(a.id)"), trouve: !corps.isEmpty)
+        c.applicableAu = base.date
+        dater(&c, VersionArticle(id: a.id, debut: a.debut, fin: a.fin), base.versions(groupe: a.groupe), r)
+        if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
+        return c
+    }
+
+    /// Remplit la période, la place parmi les versions et le texte à copier.
+    private func dater(_ c: inout Contenu, _ v: VersionArticle, _ versions: [VersionArticle], _ r: Reference) {
+        let jour = aujourdhui(), debut = dateLisible(v.debut) ?? v.debut, fin = dateLisible(v.fin) ?? v.fin
+        let passee = v.fin <= jour, future = v.debut > jour
+        c.periode = passee ? "Version en vigueur du \(debut) au \(fin)" : future ? "Version à venir, le \(debut)" : "Version en vigueur depuis le \(debut)"
+        c.horsVigueur = passee || future
+        c.versions = versions
+        c.indice = versions.firstIndex { $0.id == v.id }
+        let precision = passee ? ", version du \(debut) au \(fin)" : future ? ", version à venir le \(debut)" : ""
+        c.aCopier = "\(c.corps) (art. \(r.numeroLisible) \(r.nomCode ?? "")\(precision))"
     }
 
     func purger() {
@@ -164,6 +209,7 @@ actor Bibliotheque {
         guard let a = (enVigueur.isEmpty ? articles : enVigueur).max(by: { ($0.dateDebut ?? 0) < ($1.dateDebut ?? 0) }) else { return introuvable }
         var c = contenu(a, r)
         c.applicableAu = await dateDuJeu(jeu)
+        if a.versionPrecedente != nil { c.details.append("Versions antérieures : télécharge la base officielle dans les réglages") }
         return c
     }
 
@@ -185,24 +231,25 @@ actor Bibliotheque {
         var texteHtml: String?
         var etat: String?
         var dateDebut: Double?
+        var versionPrecedente: String?
+        var articleVersions: [Version]?
+        struct Version: Decodable {
+            var id: String?
+            var dateDebut: Double?
+            var dateFin: Double?
+        }
     }
 
     private func contenu(_ a: Article, _ r: Reference) -> Contenu {
         var details: [String] = []
-        if let d = a.dateDebut, d > -6e12 {
-            let f = DateFormatter()
-            f.calendar = Calendar(identifier: .gregorian)
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.timeZone = TimeZone(identifier: "Europe/Paris")
-            f.dateFormat = "yyyy-MM-dd"
-            details.append("Version en vigueur depuis le " + (dateLisible(f.string(from: Date(timeIntervalSince1970: d / 1000))) ?? "?"))
-        }
+        let periode = a.dateDebut.map { "Version en vigueur depuis le " + (dateLisible(jourISO($0)) ?? "?") }
         if (a.etat ?? "").hasPrefix("ABROGE") { details = ["Article abrogé"] }
         let corps = texteBrut(a.texteHtml ?? a.texte ?? "")
         return Contenu(titre: r.titre, details: details, corps: corps.isEmpty ? "Texte vide dans la base." : corps,
                        lien: a.id.flatMap { URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\($0)") } ?? Self.rechercheLegifrance(r),
                        trouve: !corps.isEmpty,
-                       aCopier: "\(corps) (art. \(r.numeroLisible)\(r.ancien == true ? " anc." : "") \(r.nomCode ?? ""))")
+                       aCopier: "\(corps) (art. \(r.numeroLisible)\(r.ancien == true ? " anc." : "") \(r.nomCode ?? ""))",
+                       periode: (a.etat ?? "").hasPrefix("ABROGE") ? nil : periode)
     }
 
     private func articleLegifrance(_ r: Reference) async throws -> Contenu {
@@ -230,11 +277,21 @@ actor Bibliotheque {
             }
         }
         guard let id = ident else { throw Erreur("article introuvable") }
-        struct Reponse: Decodable { var article: Article? }
-        guard let a = try JSONDecoder().decode(Reponse.self, from: try await legifrance("consult/getArticle", ["id": id])).article else { throw Erreur("réponse vide") }
+        let a = try await articlePiste(id)
         var c = contenu(a, r)
+        let versions = (a.articleVersions ?? []).compactMap { v -> VersionArticle? in
+            guard let i = v.id, let d = v.dateDebut else { return nil }
+            return VersionArticle(id: i, debut: jourISO(d), fin: v.dateFin.map(jourISO) ?? "2999-01-01")
+        }.filter { $0.debut < $0.fin }.sorted { $0.debut < $1.debut }
+        if r.ancien != true, let v = versions.first(where: { $0.id == id }) { dater(&c, v, versions, r) }
         if r.ancien == true { c.details = ["Rédaction antérieure au 1er octobre 2016"] } else { c.applicableAu = Date() }
         return c
+    }
+
+    private func articlePiste(_ id: String) async throws -> Article {
+        struct Reponse: Decodable { var article: Article? }
+        guard let a = try JSONDecoder().decode(Reponse.self, from: try await legifrance("consult/getArticle", ["id": id])).article else { throw Erreur("réponse vide") }
+        return a
     }
 
     // MARK: Arrêts
@@ -436,6 +493,17 @@ func dateISO(_ s: String) -> String? {
     guard let m = Int(p[1]) ?? mois.firstIndex(where: { p[1].hasPrefix($0) }).map({ $0 + 1 }) else { return nil }
     return String(format: "%04d-%02d-%02d", a, m, j)
 }
+
+func jourISO(_ d: Date) -> String {
+    let f = DateFormatter()
+    f.calendar = Calendar(identifier: .gregorian)
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = TimeZone(identifier: "Europe/Paris")
+    f.dateFormat = "yyyy-MM-dd"
+    return f.string(from: d)
+}
+func jourISO(_ millisecondes: Double) -> String { jourISO(Date(timeIntervalSince1970: millisecondes / 1000)) }
+func aujourdhui() -> String { jourISO(Date()) }
 
 /// « 2006-10-06 » devient « 6 octobre 2006 ».
 func dateLisible(_ iso: String) -> String? {

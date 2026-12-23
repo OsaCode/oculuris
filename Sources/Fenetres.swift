@@ -149,6 +149,11 @@ final class Encart: NSObject, NSWindowDelegate {
     private let fenetre: FenetreEncart
     private let titre = NSTextField(wrappingLabelWithString: "")
     private let details = NSTextField(wrappingLabelWithString: "")
+    private let periode = NSTextField(labelWithString: "")
+    private let avant = NSButton(title: "", target: nil, action: nil)
+    private let apres = NSButton(title: "", target: nil, action: nil)
+    private let rang = NSTextField(labelWithString: "")
+    private let lignePeriode = NSStackView()
     private let texte = NSTextView(frame: NSRect(x: 0, y: 0, width: 388, height: 100))
     private let defilement = NSScrollView()
     private let ouvrir = NSButton(title: "", target: nil, action: nil)
@@ -160,6 +165,7 @@ final class Encart: NSObject, NSWindowDelegate {
     private var ajustement = false
     private var lien: URL?
     private var contenu: Contenu?
+    private var reference: Reference?
     private var ancre = NSRect.zero
     private var moniteur: Any?
     private var demande = 0
@@ -191,6 +197,23 @@ final class Encart: NSObject, NSWindowDelegate {
         titre.font = .boldSystemFont(ofSize: 15)
         details.font = .systemFont(ofSize: 11)
         details.textColor = .secondaryLabelColor
+        periode.font = .systemFont(ofSize: 11)
+        periode.textColor = .secondaryLabelColor
+        periode.lineBreakMode = .byTruncatingTail
+        periode.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(200), for: .horizontal)
+        rang.font = .systemFont(ofSize: 11)
+        rang.textColor = .secondaryLabelColor
+        for (b, symbole, nom, action) in [(avant, "chevron.left", "Version précédente", #selector(versionAvant)),
+                                          (apres, "chevron.right", "Version suivante", #selector(versionApres))] {
+            b.image = NSImage(systemSymbolName: symbole, accessibilityDescription: nom)
+            b.isBordered = false
+            b.toolTip = nom
+            b.target = self
+            b.action = action
+        }
+        for v in [periode, avant, rang, apres] as [NSView] { lignePeriode.addArrangedSubview(v) }
+        lignePeriode.spacing = 6
+        lignePeriode.setHuggingPriority(.required, for: .vertical)
         texte.isEditable = false
         texte.drawsBackground = false
         texte.font = NSFont(name: "Times New Roman", size: 15) ?? .systemFont(ofSize: 14)
@@ -218,7 +241,7 @@ final class Encart: NSObject, NSWindowDelegate {
         }
         for b in [ouvrir, copier] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
-        let pile = NSStackView(views: [titre, details, defilement, boutons])
+        let pile = NSStackView(views: [titre, lignePeriode, details, defilement, boutons])
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -287,7 +310,35 @@ final class Encart: NSObject, NSWindowDelegate {
         }
     }
 
+    @objc private func versionAvant() { changerVersion(-1) }
+    @objc private func versionApres() { changerVersion(1) }
+
+    private func changerVersion(_ pas: Int) {
+        guard let versions = contenu?.versions, let i = contenu?.indice, let r = reference, versions.indices.contains(i + pas) else { return }
+        demande += 1
+        let numero = demande
+        avant.isEnabled = false
+        apres.isEnabled = false
+        Task {
+            var c: Contenu
+            do { c = try await bibliotheque.version(versions[i + pas], parmi: versions, r) } catch {
+                guard let actuel = contenu else { return }
+                c = actuel
+                c.details.append("Version inaccessible : \(error.localizedDescription)")
+            }
+            if numero == demande && fenetre.isVisible { remplir(c, r) }
+        }
+    }
+
     private func remplir(_ c: Contenu, _ r: Reference) {
+        reference = r
+        periode.stringValue = c.periode ?? ""
+        lignePeriode.isHidden = c.periode == nil
+        let nombre = c.versions?.count ?? 0, i = c.indice ?? 0
+        for v in [avant, rang, apres] as [NSView] { v.isHidden = nombre < 2 }
+        avant.isEnabled = i > 0
+        apres.isEnabled = i < nombre - 1
+        rang.stringValue = "\(i + 1) sur \(nombre)"
         var d = c.details
         if r.codeSuppose == true { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
@@ -299,7 +350,8 @@ final class Encart: NSObject, NSWindowDelegate {
                                                                               .foregroundColor: perimee ? NSColor.systemRed : NSColor.secondaryLabelColor]))
         }
         titre.attributedStringValue = t
-        titre.toolTip = date?.1 == true ? "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance." : nil
+        titre.toolTip = date?.1 == true ? (c.horsVigueur == true ? "Version consultée pour mémoire : les flèches ramènent à la version en vigueur."
+            : "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance.") : nil
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
         texte.string = c.corps
@@ -324,7 +376,8 @@ final class Encart: NSObject, NSWindowDelegate {
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Somme des éléments : un texte court garde un encart court, même après un long arrêt.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
-        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautDetails + hauteurTexte.constant + 8 + boutons.fittingSize.height + 14
+        let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
+        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + hauteurTexte.constant + 8 + boutons.fittingSize.height + 14
         let taille = NSSize(width: largeur, height: min(max(voulue, 160), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
