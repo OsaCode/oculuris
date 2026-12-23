@@ -99,6 +99,12 @@ L'icône dans la barre des menus permet de mettre en pause, de chercher une réf
 
 La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si la base officielle est installée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
+### Arrêts sans numéro de pourvoi
+
+Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction.
+
+L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
+
 ## Base officielle des codes (recommandée)
 
 Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie de la base officielle des codes, publiée chaque jour par la DILA, l'administration qui édite Légifrance. Elle apporte :
@@ -137,6 +143,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `detecteur.js` | repère les références dans un texte ; ajouter une abréviation se fait dans la liste `CODES` |
 | `Sources/Ecran.swift` | capture et lecture de l'écran |
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
+| `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |
 | `Sources/Sources.swift` | recherche des textes en ligne |
 | `Sources/BaseLegi.swift`, `GardienBase.swift` | base officielle : téléchargement, mises à jour, versions |
 | `Sources/MiseAJour.swift` | mises à jour depuis GitHub |

@@ -23,6 +23,10 @@ struct Contenu: Codable {
     var indice: Int?
     /// Vrai quand on consulte une version qui n'est pas celle d'aujourd'hui.
     var horsVigueur: Bool?
+    /// Référence seule d'un arrêt, pour le bouton « Copier la référence ».
+    var reference: String?
+    /// Autres arrêts possibles quand la mention n'a pas de numéro.
+    var candidats: [Candidat]?
 
     /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
     func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
@@ -45,6 +49,15 @@ struct Erreur: LocalizedError {
 struct Rangs<T: Decodable>: Decodable {
     struct Rang: Decodable { var row: T }
     var rows: [Rang]
+}
+
+/// Liste de textes, quelle que soit la forme choisie par la source.
+struct Souple: Decodable {
+    var valeurs: [String]
+    init(from d: Decoder) throws {
+        let c = try d.singleValueContainer()
+        valeurs = (try? c.decode([String].self)) ?? (try? c.decode(String.self)).map { [$0] } ?? []
+    }
 }
 
 /// Identifiants PISTE, gardés dans le trousseau du Mac.
@@ -102,6 +115,7 @@ actor Bibliotheque {
     }
 
     func chercher(_ r: Reference) async throws -> Contenu {
+        if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
         // La base officielle locale passe avant tout : complète, à jour et immédiate.
         if r.estArticle, base.installee, let code = r.code, let numero = r.numero,
            let a = base.article(code: code, numero: numero, jour: r.ancien == true && code == "civ" ? "2016-09-30" : aujourdhui()) {
@@ -305,6 +319,7 @@ actor Bibliotheque {
         var summary: String?
         var text: String?
         var publication: [String]?
+        var themes: Souple?
 
         /// « Publié au Bulletin », « Non publié »… L'API de PISTE peut renvoyer des codes d'une lettre.
         var mentionPublication: String {
@@ -333,11 +348,8 @@ actor Bibliotheque {
         let filtre: String
         if let p = r.pourvoi {
             filtre = "\"number\"='\(p.filter { $0.isNumber || "-.".contains($0) })'"
-        } else if let jour = r.date.flatMap(dateISO) {
-            let mots = ["1re chambre civile": "Première%civile", "2e chambre civile": "Deuxi%civile", "3e chambre civile": "Troisi%civile",
-                        "Chambre civile": "%civile", "Chambre commerciale": "%commerciale%", "Chambre sociale": "%sociale%",
-                        "Chambre criminelle": "%criminelle%", "Assemblée plénière": "Assemblée%", "Chambre mixte": "%mixte%"]
-            filtre = "\"decision_date\"='\(jour)' AND \"chamber\" LIKE '\(mots[r.formation ?? ""] ?? "%")'"
+        } else if let f = filtreJour(r) {
+            filtre = f
         } else { throw Erreur("référence incomplète") }
         var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, 2)
         // Numéro inconnu mais date connue : la fin du numéro suffit souvent à retrouver l'arrêt.
@@ -377,7 +389,64 @@ actor Bibliotheque {
         let reference = referenceArret(formation: d.chamber ?? r.formation, date: d.decision_date, numero: d.number ?? r.pourvoi)
         c.aCopier = sommaire.isEmpty ? reference : "\(sommaire) (\(reference))"
         c.resumePresent = !sommaire.isEmpty
+        c.reference = reference
         return c
+    }
+
+    /// Retrouve l'arrêt par sa date et sa chambre, puis départage avec le texte des notes.
+    private func arretSansNumero(_ r: Reference) async throws -> Contenu {
+        if let n = ChoixArrets.lire(r) {
+            var precise = r
+            precise.pourvoi = n
+            var c = try await chercher(precise)
+            c.details.insert("Arrêt que tu as choisi pour cette mention", at: 0)
+            c.candidats = (try? await arretsDuJour(r))?.map(candidat).filter { $0.numero != n }
+            return c
+        }
+        let arrets = try await arretsDuJour(r)
+        guard !arrets.isEmpty else {
+            // Rien dans la copie libre : PISTE connaît peut-être un arrêt plus récent.
+            return try await arret(r)
+        }
+        let v = r.voisinage ?? ["", ""]
+        let c = Contexte.classer(proche: v[0], large: v[1], arrets.map { ($0.themes?.valeurs.joined(separator: " ") ?? "", $0.summary ?? "", $0.text ?? "") })
+        let classes = c.ordre.map { arrets[$0] }
+        if arrets.count == 1 || c.net {
+            var trouve = contenu(classes[0], r)
+            trouve.details.insert(arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date et cette chambre dans la base"
+                : "Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
+            trouve.candidats = classes.dropFirst().map(candidat)
+            return trouve
+        }
+        return Contenu(titre: r.titre, details: ["Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
+                       corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: classes.map(candidat))
+    }
+
+    private var jours: [String: [Decision]] = [:]
+
+    /// Les arrêts avec résumé d'abord, car ce sont ceux qu'on cite ; tous les autres à défaut.
+    private func arretsDuJour(_ r: Reference) async throws -> [Decision] {
+        if let j = jours[r.cle] { return j }
+        guard let base = filtreJour(r) else { return [] }
+        var l: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 100)
+        l.removeAll { ($0.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if l.isEmpty { l = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base, 100) }
+        l.removeAll { $0.number == nil }
+        jours[r.cle] = l
+        return l
+    }
+
+    private func candidat(_ d: Decision) -> Candidat {
+        let s = texteBrut(d.summary ?? "").replacingOccurrences(of: "\n", with: " ")
+        return Candidat(numero: d.number ?? "", publication: d.mentionPublication, themes: d.themes?.valeurs ?? [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
+    }
+
+    private func filtreJour(_ r: Reference) -> String? {
+        guard let jour = r.date.flatMap(dateISO) else { return nil }
+        let mots = ["1re chambre civile": "Première%civile", "2e chambre civile": "Deuxi%civile", "3e chambre civile": "Troisi%civile",
+                    "Chambre civile": "%civile", "Chambre commerciale": "%commerciale%", "Chambre sociale": "%sociale%",
+                    "Chambre criminelle": "%criminelle%", "Assemblée plénière": "Assemblée%", "Chambre mixte": "%mixte%"]
+        return "\"decision_date\"='\(jour)' AND \"chamber\" LIKE '\(mots[r.formation ?? ""] ?? "%")'"
     }
 
     private func arretJudilibre(_ r: Reference) async throws -> Contenu {

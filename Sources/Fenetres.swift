@@ -35,6 +35,11 @@ final class FenetreEncart: Flottante {
     }
 }
 
+/// Réagit au premier clic, même si l'encart n'a pas encore le clavier.
+final class TexteEncart: NSTextView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class VueLoupe: NSView {
     var clic: (() -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -145,7 +150,7 @@ final class Loupes {
 
 /// L'encart qui montre le texte de l'article ou de l'arrêt.
 @MainActor
-final class Encart: NSObject, NSWindowDelegate {
+final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let fenetre: FenetreEncart
     private let titre = NSTextField(wrappingLabelWithString: "")
     private let details = NSTextField(wrappingLabelWithString: "")
@@ -154,11 +159,12 @@ final class Encart: NSObject, NSWindowDelegate {
     private let apres = NSButton(title: "", target: nil, action: nil)
     private let rang = NSTextField(labelWithString: "")
     private let lignePeriode = NSStackView()
-    private let texte = NSTextView(frame: NSRect(x: 0, y: 0, width: 388, height: 100))
+    private let texte = TexteEncart(frame: NSRect(x: 0, y: 0, width: 388, height: 100))
     private let defilement = NSScrollView()
     private let ouvrir = NSButton(title: "", target: nil, action: nil)
     private let copier = NSButton(title: "Copier", target: nil, action: nil)
     private let boutons = NSStackView()
+    private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
     private let largeurFenetre: NSLayoutConstraint
     /// Vrai quand c'est l'application, et non l'utilisateur, qui change la taille.
@@ -183,7 +189,7 @@ final class Encart: NSObject, NSWindowDelegate {
         super.init()
         fenetre.hasShadow = true
         fenetre.styleMask.insert(.resizable)
-        fenetre.contentMinSize = NSSize(width: 340, height: 160)
+        fenetre.contentMinSize = NSSize(width: 370, height: 160)
         fenetre.delegate = self
         fenetre.echappement = { [weak self] in self?.cacher() }
 
@@ -226,20 +232,21 @@ final class Encart: NSObject, NSWindowDelegate {
         texte.autoresizingMask = [.width]
         texte.minSize = .zero
         texte.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        texte.delegate = self
         defilement.documentView = texte
         defilement.drawsBackground = false
         defilement.hasVerticalScroller = true
         defilement.autohidesScrollers = true
 
-        for (b, action) in [(ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
+        for (b, action) in [(ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte)), (copierReference, #selector(copierSeule))] {
             b.target = self
             b.action = action
         }
-        for b in [ouvrir, copier] {
+        for b in [ouvrir, copier, copierReference] {
             b.bezelStyle = .rounded
             b.controlSize = .small
         }
-        for b in [ouvrir, copier] { boutons.addArrangedSubview(b) }
+        for b in [ouvrir, copier, copierReference] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
         let pile = NSStackView(views: [titre, lignePeriode, details, defilement, boutons])
         pile.orientation = .vertical
@@ -289,15 +296,19 @@ final class Encart: NSObject, NSWindowDelegate {
 
     func montrer(_ lue: Reference, pres cadre: NSRect, verifier: (() async -> Reference)? = nil) {
         ancre = cadre
-        demande += 1
-        let numero = demande
-        remplir(Contenu(titre: lue.titre, corps: "Recherche en cours…"), lue)
         if moniteur == nil {
             moniteur = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
                 Task { @MainActor in self?.cacher() }
             }
         }
+        charger(lue, verifier: verifier)
         fenetre.orderFrontRegardless()
+    }
+
+    private func charger(_ lue: Reference, verifier: (() async -> Reference)? = nil) {
+        demande += 1
+        let numero = demande
+        remplir(Contenu(titre: lue.titre, corps: "Recherche en cours…"), lue)
         Task {
             let r = await verifier?() ?? lue
             var c: Contenu
@@ -307,6 +318,54 @@ final class Encart: NSObject, NSWindowDelegate {
                             nomLien: r.estArticle ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
             }
             if numero == demande && fenetre.isVisible { remplir(c, r) }
+        }
+    }
+
+    private static let police = NSFont(name: "Times New Roman", size: 15) ?? NSFont.systemFont(ofSize: 14)
+    private static let normal: [NSAttributedString.Key: Any] = [.font: police, .foregroundColor: NSColor.labelColor]
+    private static let petit: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
+
+    /// Une liste à choisir si l'arrêt n'est pas trouvé ; sinon l'arrêt, avec un lien vers les autres.
+    private func avecCandidats(_ c: Contenu, _ l: [Candidat]) -> NSAttributedString {
+        let t = NSMutableAttributedString(string: "")
+        func ajouter(_ s: String, _ a: [NSAttributedString.Key: Any]) { t.append(NSAttributedString(string: s, attributes: a)) }
+        if c.trouve {
+            ajouter("Pas le bon arrêt ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres"])
+            ajouter("\n\n" + c.corps, Self.normal)
+            return t
+        }
+        for (i, x) in l.enumerated() {
+            ajouter((i > 0 ? "\n\n" : ""), Self.normal)
+            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)"])
+            ajouter("  \(x.publication)\n", Self.petit)
+            if !x.themes.isEmpty { ajouter(x.themes.prefix(5).joined(separator: ", ") + "\n", Self.petit) }
+            ajouter(x.resume.isEmpty ? "Pas de résumé." : x.resume, Self.normal)
+        }
+        return t
+    }
+
+    func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        guard let l = link as? String, let r = reference, let c = contenu else { return false }
+        if l == "autres" {
+            var liste = Contenu(titre: r.titre, details: ["Choisis l'arrêt cité : Oculuris s'en souviendra"], corps: "", lien: Bibliotheque.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre")
+            liste.candidats = c.candidats
+            remplir(liste, r)
+        } else if l.hasPrefix("choix:") {
+            ChoixArrets.garder(String(l.dropFirst(6)), r)
+            charger(r)
+        }
+        return true
+    }
+
+    @objc private func copierSeule() {
+        guard let s = contenu?.reference else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+        copierReference.title = "Référence copiée"
+        let numero = demande
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if self?.demande == numero { self?.copierReference.title = "Copier la référence" }
         }
     }
 
@@ -354,11 +413,15 @@ final class Encart: NSObject, NSWindowDelegate {
             : "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance.") : nil
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
-        texte.string = c.corps
+        if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
+            texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
+        }
         lien = c.lien
         contenu = c
         copier.title = "Copier"
         copier.isEnabled = c.trouve
+        copierReference.title = "Copier la référence"
+        copierReference.isHidden = c.reference == nil
         ouvrir.title = c.nomLien
         ouvrir.isHidden = c.lien == nil
 

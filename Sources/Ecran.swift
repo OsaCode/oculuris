@@ -121,7 +121,10 @@ final class Guetteur {
             let texte = ordonner(lignes, rapport: CGFloat(l) / CGFloat(h)).map { $0.separateur + lignes[$0.indice].texte }.joined()
             relectures.append(detecteur.detecter(texte, codeParDefaut: codeParDefaut))
         }
-        return departager(t.reference, relectures)
+        var r = departager(t.reference, relectures)
+        r.contexte = r.contexte ?? t.reference.contexte
+        r.voisinage = t.reference.voisinage ?? r.voisinage
+        return r
     }
 
     /// Copie agrandie.
@@ -144,6 +147,16 @@ final class Guetteur {
         guard !zone.isEmpty, let morceau = image.cropping(to: zone) else { return nil }
         // Redessinée pour ne pas retenir l'image de l'écran entier en mémoire.
         return Self.dessiner(morceau, morceau.width, morceau.height)
+    }
+
+    /// « ¤ » sépare les paragraphes dans le texte recomposé.
+    private func voisinage(_ texte: String, _ debut: Int, _ fin: Int) -> [String] {
+        let u = Array(texte.utf16)
+        guard debut <= fin, fin <= u.count else { return ["", ""] }
+        func morceau(_ a: Int, _ b: Int) -> String { String(decoding: u[max(0, a)..<min(u.count, b)], as: UTF16.self) }
+        let avant = morceau(debut - 2000, debut), apres = morceau(fin, fin + 800)
+        let proche = (avant.components(separatedBy: "¤").last ?? "").suffix(700) + " " + (apres.components(separatedBy: "¤").first ?? "").prefix(400)
+        return [String(proche), avant + " " + apres]
     }
 
     private func extrait(_ texte: String, _ a: Int, _ b: Int) -> String {
@@ -205,6 +218,7 @@ final class Guetteur {
         let f = nsEcran.frame
         return detecteur.detecter(texte, codeParDefaut: codeParDefaut).compactMap { trouvee in
             var r = trouvee
+            if !r.estArticle && r.pourvoi == nil { r.voisinage = voisinage(texte, r.debut, r.fin) }
             if r.codeSuppose == true { r.contexte = extrait(texte, r.debut - 25, r.ancre + 30) }
             if r.estArticle && r.code == nil { return nil }
             // La loupe va à la fin de la mention, sur la ligne où elle se termine.

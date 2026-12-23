@@ -19,6 +19,8 @@ struct Reference: Codable, Hashable {
     var pourvoi: String?
     /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
     var contexte: String?
+    /// Paragraphe de la mention, puis texte plus large : sert à retrouver un arrêt sans numéro. Reste sur ce Mac.
+    var voisinage: [String]?
 
     var estArticle: Bool { type == "article" }
 
