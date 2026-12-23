@@ -17,6 +17,8 @@ struct Reference: Codable, Hashable {
     var formation: String?
     var date: String?
     var pourvoi: String?
+    /// « Perruche », pour un grand arrêt cité par son nom.
+    var nom: String?
     /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
     var contexte: String?
     /// Paragraphe de la mention, puis texte plus large : sert à retrouver un arrêt sans numéro. Reste sur ce Mac.

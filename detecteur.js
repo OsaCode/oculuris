@@ -94,6 +94,53 @@
   const RE_ARRET = new RegExp("(?:" + COUR + "(" + FORMATION + ")?[\\s.,;(]*(?:du\\s+)?|(" + ENTIERE + "[\\s.,;(]*(?:du\\s+)?|" + ABREGEE + "[\\s.,;(]*))(" + DATE + ")(?:" + DIFFUSION + "[\\s.,;(]*(?:pourvoi\\s*)?(?:n[°o.]?s?\\s*)?(" + POURVOI + "))?", "g");
   const RE_POURVOI = new RegExp("(?:pourvoi\\s*)?n[°o]s?\\s*(" + POURVOI + ")", "g");
 
+  // Grands arrêts connus par leur nom. Pour en ajouter : motif sans accents, nom, formation, date, pourvoi.
+  // L'application compare la date avec celle de la base et prévient si elles diffèrent.
+  const NOMS = [
+    ["perruche", "Perruche", "Assemblée plénière", "17 nov. 2000", "99-13.701"],
+    ["myr\\s?'?ho|boot\\s?'?shop", "Boot shop (Myr'ho)", "Assemblée plénière", "6 oct. 2006", "05-13.255"],
+    ["(?:sucriere\\s+(?:de\\s+)?)?bois[\\s-]*rouge", "Bois-Rouge", "Assemblée plénière", "13 janv. 2020", "17-19.963"],
+    ["chronopost", "Chronopost", "Chambre commerciale", "22 oct. 1996", "93-18.632"],
+    ["faurecia", "Faurecia", "Chambre commerciale", "29 juin 2010", "09-11.841"],
+    ["baldus", "Baldus", "1re chambre civile", "3 mai 2000", "98-11.381"],
+    ["poussin", "Poussin", "1re chambre civile", "22 févr. 1978", "76-11.551"],
+    ["cruz", "Cruz", "3e chambre civile", "15 déc. 1993", "91-10.199"],
+    ["manoukian", "Manoukian", "Chambre commerciale", "26 nov. 2003", "00-10.243"],
+    ["marechaux", "Les Maréchaux", "Chambre commerciale", "10 juill. 2007", "06-14.768"],
+    ["huard", "Huard", "Chambre commerciale", "3 nov. 1992", "90-18.547"],
+    ["point\\s+club\\s+video", "Point Club Vidéo", "1re chambre civile", "3 juill. 1996", "94-14.800"],
+    ["besse", "Besse", "Assemblée plénière", "12 juill. 1991", "90-13.602"],
+    ["costedoat", "Costedoat", "Assemblée plénière", "25 févr. 2000", "97-17.378"],
+    ["cousin", "Cousin", "Assemblée plénière", "14 déc. 2001", "00-82.066"],
+    ["blieck", "Blieck", "Assemblée plénière", "29 mars 1991", "89-15.231"],
+    ["bertrand", "Bertrand", "2e chambre civile", "19 févr. 1997", "94-21.111"],
+    ["levert", "Levert", "2e chambre civile", "10 mai 2001", "99-11.287"],
+    ["desmares", "Desmares", "2e chambre civile", "21 juill. 1982", "81-12.850"],
+    ["derguini", "Derguini", "Assemblée plénière", "9 mai 1984", "80-93.481"],
+    ["lemaire", "Lemaire", "Assemblée plénière", "9 mai 1984", "80-93.031"],
+    ["fullenwarth", "Fullenwarth", "Assemblée plénière", "9 mai 1984", "79-16.612"],
+    ["gabillet", "Gabillet", "Assemblée plénière", "9 mai 1984", "80-14.994"],
+    ["dangereux", "Dangereux", "Chambre mixte", "27 févr. 1970", "68-10.276"],
+    ["cesareo", "Cesareo", "Assemblée plénière", "7 juill. 2006", "04-10.672"],
+    ["(?:cafes?\\s+)?jacques\\s+vabres?", "Jacques Vabre", "Chambre mixte", "24 mai 1975", "73-13.556"],
+    ["fraisse", "Fraisse", "Assemblée plénière", "2 juin 2000", "99-60.274"],
+    ["baby[\\s-]*loup", "Baby-Loup", "Assemblée plénière", "25 juin 2014", "13-28.369"],
+    ["nikon", "Nikon", "Chambre sociale", "2 oct. 2001", "99-42.942"],
+    ["ponsolle", "Ponsolle", "Chambre sociale", "29 oct. 1996", "92-43.680"],
+    ["raquin", "Raquin", "Chambre sociale", "8 oct. 1987", "84-41.902"],
+    ["expovit", "Expovit", "Chambre sociale", "20 nov. 1991", "89-44.605"],
+    ["take\\s+eat\\s+easy", "Take Eat Easy", "Chambre sociale", "28 nov. 2018", "17-20.079"],
+    ["uber", "Uber", "Chambre sociale", "4 mars 2020", "19-13.316"],
+    ["rozenblum", "Rozenblum", "Chambre criminelle", "4 févr. 1985", "84-91.581"],
+    ["vilgrain", "Vilgrain", "Chambre commerciale", "27 févr. 1996", "94-11.241"],
+  ];
+  const UN_NOM = "(?:" + NOMS.map((n) => n[0]).join("|") + ")(?![a-z])";
+  // « arrêt Perruche », « jurisprudences Blieck et Bertrand » : le nom seul serait trop ambigu (Bertrand, Uber…).
+  const RE_NOMS = new RegExp("(?:arrets?|jurisprudences?|affaires?|aff\\.|solutions?)\\s+(?:dits?\\s+)?(?:l[ae]s?\\s+|du\\s+|de\\s+(?:la\\s+)?)?[«\"'\\s]*(" + UN_NOM + "(?:\\s*(?:,|et|puis|/)\\s*" + UN_NOM + ")*)", "g");
+  // « arrêt du 6 octobre 2006 », « arrêt Dupont, rendu le 6 octobre 2006 ».
+  const AUTRE_JUGE = /appel|conseil|\betat\b|\bca\b|\bce\b|\bcaa\b|\bcjue\b|\bcjce\b|\bcedh\b|tribunal|constitutionnel|\btc\b|\btj\b|\bcc\b|europeenne|justice|ministeriel|prefectoral/;
+  const RE_ARRET_DATE = new RegExp("arrets?((?:\\s+[^\\s.,;()]+){0,5}?)\\s*,?\\s*(?:rendus?\\s+|en\\s+date\\s+)?(?:du|le)\\s+(" + DATE + ")", "g");
+
   // Minuscules sans accents, longueur inchangée : les positions restent celles du texte d'origine.
   function plier(t) {
     let r = "";
@@ -176,6 +223,27 @@
       occuper(m.index, fin);
     });
 
+    // Grands arrêts cités par leur nom ; si la référence est écrite à côté, elle suffit.
+    parcourir(RE_NOMS, (m) => {
+      const depart = m.index + m[0].length - m[1].length, re = new RegExp(UN_NOM, "g");
+      let n;
+      while ((n = re.exec(m[1]))) {
+        const debut = depart + n.index, fin = debut + n[0].length;
+        const [, nom, formation, date, pourvoi] = NOMS.find((x) => new RegExp("^(?:" + x[0] + ")$").test(n[0]));
+        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && (r.pourvoi === pourvoi || (r.date && jourDe(r.date) === jourDe(date))));
+        if (voisine) { voisine.nom = nom; voisine.pourvoi = voisine.pourvoi || pourvoi; continue; }
+        refs.push({ type: "arret", debut, fin, extrait: texte.slice(debut, fin), nom, formation, date, pourvoi });
+        occuper(debut, fin);
+      }
+    });
+    // Date sans chambre : seulement après le mot « arrêt », et s'il ne s'agit pas d'une autre juridiction.
+    parcourir(RE_ARRET_DATE, (m) => {
+      if (AUTRE_JUGE.test(m[1]) || AUTRE_JUGE.test(t.slice(Math.max(0, m.index - 45), m.index))) return false;
+      const fin = m.index + m[0].length;
+      refs.push({ type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), date: texte.substr(m.index + m[0].lastIndexOf(m[2]), m[2].length).replace(/\s+/g, " ") });
+      occuper(m.index, fin);
+    });
+
     // 2. « art. 1240 et 1241 C. civ. », avec ou sans code derrière.
     const sansCode = [];
     parcourir(RE_ART, (m) => {
@@ -230,6 +298,12 @@
     return refs.sort((x, y) => x.debut - y.debut);
   }
 
+  // « 17 nov. 2000 » et « 17/11/2000 » donnent la même clé.
+  function jourDe(s) {
+    const p = plier(s).split(/[\s/.]+/).filter(Boolean);
+    const m = /^\d+$/.test(p[1]) ? Number(p[1]) : MOIS.findIndex((x) => new RegExp("^" + x + "$").test(p[1])) + 1;
+    return parseInt(p[0], 10) + "-" + m + "-" + p[2];
+  }
   function normaliserPourvoi(s) {
     const d = s.replace(/\D/g, "");
     return d.slice(0, 2) + "-" + d.slice(2, 4) + "." + d.slice(4);

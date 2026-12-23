@@ -350,7 +350,7 @@ actor Bibliotheque {
         } else if let f = filtreJour(r) {
             filtre = f
         } else { throw Erreur("référence incomplète") }
-        var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, 2)
+        var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, r.pourvoi == nil ? 2 : 6)
         // Numéro inconnu mais date connue : la fin du numéro suffit souvent à retrouver l'arrêt.
         if trouves.isEmpty, let p = r.pourvoi, let jour = r.date.flatMap(dateISO) {
             for motif in ["%-\(p.suffix(6))", "\(p.prefix(5))%"] where trouves.isEmpty {
@@ -359,6 +359,11 @@ actor Bibliotheque {
                 if proches.count == 1 { trouves = proches }
             }
         }
+        // Un même pourvoi peut avoir donné deux décisions, par exemple un renvoi puis l'arrêt d'assemblée plénière :
+        // la date de la mention tranche, sinon celle qui a un résumé, puis la plus récente.
+        let jour = r.date.flatMap(dateISO)
+        func rang(_ d: Decision) -> (Int, Int, String) { (d.decision_date.map { String($0.prefix(10)) } == jour ? 1 : 0, (d.summary ?? "").isEmpty ? 0 : 1, d.decision_date ?? "") }
+        if r.pourvoi != nil { trouves.sort { rang($0) > rang($1) } }
         guard let d = trouves.first, trouves.count == 1 || r.pourvoi != nil else {
             return Contenu(titre: r.titre,
                            corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Cherche-le sur Judilibre."
@@ -382,6 +387,7 @@ actor Bibliotheque {
             c.details.append("Attention : aucun arrêt n° \(p) ; voici celui du même jour au numéro le plus proche")
             c.aVerifier = true
         }
+        if let n = r.nom { c.details.insert("Arrêt connu sous le nom de \(n)", at: 0) }
         c.details.append(d.mentionPublication)
         if let s = d.solution { c.details.append("Solution : \(s)") }
         let sommaire = texteBrut(d.summary ?? "")
@@ -412,7 +418,7 @@ actor Bibliotheque {
         let classes = c.ordre.map { arrets[$0] }
         if arrets.count == 1 || c.net {
             var trouve = contenu(classes[0], r)
-            trouve.details.insert(arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date et cette chambre dans la base"
+            trouve.details.insert(arrets.count == 1 ? "Retrouvé sans numéro : seul arrêt correspondant à cette date\(r.formation == nil ? "" : " et cette chambre") dans la base"
                 : "Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
             trouve.aVerifier = arrets.count > 1
             trouve.candidats = classes.dropFirst().map(candidat)

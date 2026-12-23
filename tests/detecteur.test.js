@@ -37,6 +37,14 @@ const cas = [
   ["Cour de cassation, Chambre sociale, 3 mai 2018. n° 16-26.437", "ARRET Chambre sociale|3 mai 2018|16-26.437"], ["Cass. com., 3 mai 2018, FS-P+B, n° 16-26.437", "ARRET Chambre commerciale|3 mai 2018|16-26.437"],
   ["Cass., 3 mai 2018, n° 16-26.437", "ARRET 3 mai 2018|16-26.437"], ["Civ. 3e, 12\njanvier 2022, n° 20-\n12.345", "ARRET 3e chambre civile|12 janvier 2022|20-12.345"],
   ["Civ. 1re, 12 janv. 2022 et l'art. 1240 cciv", "ARRET 1re chambre civile|12 janv. 2022, civ 1240"],
+  // grands arrêts par leur nom, et date sans chambre
+  ["l'arrêt Perruche a été brisé par la loi", "ARRET Assemblée plénière|17 nov. 2000|99-13.701"], ["(arrêt Boot shop)", "ARRET Assemblée plénière|6 oct. 2006|05-13.255"],
+  ["jurisprudences Blieck et Bertrand", "ARRET Assemblée plénière|29 mars 1991|89-15.231, ARRET 2e chambre civile|19 févr. 1997|94-21.111"],
+  ["arrêt Baby-Loup", "ARRET Assemblée plénière|25 juin 2014|13-28.369"], ["arrêt « Chronopost »", "ARRET Chambre commerciale|22 oct. 1996|93-18.632"], ["arrêt des Maréchaux", ""], ["arrêt Les Maréchaux", "ARRET Chambre commerciale|10 juill. 2007|06-14.768"],
+  ["arrêt Perruche, Ass. plén., 17 nov. 2000", "ARRET Assemblée plénière|17 nov. 2000|99-13.701"], ["arrêt Perruche (Ass. plén., 17/11/2000, n° 99-13.701)", "ARRET Assemblée plénière|17/11/2000|99-13.701"],
+  ["Civ. 1re, 3 mai 2000, arrêt Baldus", "ARRET 1re chambre civile|3 mai 2000|98-11.381"], ["arrêt Perruche du 17 novembre 2000", "ARRET Assemblée plénière|17 nov. 2000|99-13.701"],
+  ["un arrêt du 6 octobre 2006", "ARRET 6 octobre 2006"], ["l'arrêt Dupont, rendu le 6 octobre 2006", "ARRET 6 octobre 2006"], ["un arrêt de principe du 6 octobre 2006", "ARRET 6 octobre 2006"],
+  ["arrêt du Conseil d'État du 3 mai 2018", ""], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", ""], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
   // ne doit rien trouver
   ["la société commerciale du 3 mai 2018", ""], ["la réunion sociale, 3 mai 2018", ""], ["la responsabilité civile, 3 mai 2018", ""],
   ["arrêt de la chambre sociale du 3 mai 2018", "ARRET Chambre sociale|3 mai 2018"],

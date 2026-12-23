@@ -103,6 +103,8 @@ La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de ma
 
 Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction.
 
+Sans chambre, il faut écrire « arrêt » devant la date : « l'arrêt du 6 octobre 2006 ». Une trentaine de grands arrêts sont aussi reconnus par leur nom, à la même condition : « l'arrêt Perruche ». Pour en ajouter, complétez la liste `NOMS` de `detecteur.js`.
+
 L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
 
 ## Base officielle des codes (recommandée)

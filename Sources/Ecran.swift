@@ -179,6 +179,7 @@ final class Guetteur {
         }
         var r = departager(t.reference, relectures)
         r.contexte = r.contexte ?? t.reference.contexte
+        r.nom = r.nom ?? t.reference.nom
         r.voisinage = t.reference.voisinage ?? r.voisinage
         return r
     }
