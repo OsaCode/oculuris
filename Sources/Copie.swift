@@ -186,9 +186,10 @@ func nom(arret: Bool) -> String {
             if x.gras { h = "**\(h)**" }
             return t[..<ou.lowerBound] + h + t[ou.upperBound...]
         }
-        let citation = markdown.map { "> " + $0 }.joined(separator: "\n")
-        // Si Notion refuse l'encadré, il restera la citation plutôt que des balises.
-        return Depot(texte: citation, notion: format == .encadre ? Notion.encadre(m, encadre) : nil)
+        // Deux espaces en fin de ligne : un retour à la ligne en Markdown, sans quoi les alinéas se colleraient.
+        let citation = markdown.map { "> " + $0 }.joined(separator: "  \n")
+        // Le bloc Notion garde les alinéas dans une seule citation ; s'il était refusé, il resterait le Markdown.
+        return Depot(texte: citation, notion: Notion.bloc(m, format == .encadre ? encadre : nil))
     }
 
     /// Applique `f` à chaque bout, sans jamais faire courir une balise d'un paragraphe à l'autre.
@@ -254,10 +255,13 @@ func nom(arret: Bool) -> String {
 enum Notion {
     static let type = "text/_notion-blocks-v3-production"
 
-    static func encadre(_ m: [Copie.Morceau], _ e: Copie.Encadre) -> Data? {
+    /// Un encadré si `e` est donné, une citation sinon.
+    static func bloc(_ m: [Copie.Morceau], _ e: Copie.Encadre?) -> Data? {
         var format: [String: String] = [:]
-        if !e.icone.isEmpty { format["page_icon"] = e.icone }
-        if e.couleur != .aucune { format["block_color"] = e.couleur.rawValue }
+        if let e {
+            if !e.icone.isEmpty { format["page_icon"] = e.icone }
+            if e.couleur != .aucune { format["block_color"] = e.couleur.rawValue }
+        }
         let id = UUID().uuidString.lowercased(), parent = UUID().uuidString.lowercased(), espace = UUID().uuidString.lowercased(), auteur = UUID().uuidString.lowercased()
         let titre: [[Any]] = m.map { x in
             var styles: [[String]] = []
@@ -268,7 +272,7 @@ enum Notion {
         }
         let maintenant = Int(Date().timeIntervalSince1970 * 1000)
         let bloc: [String: Any] = [
-            "id": id, "space_id": espace, "version": 1, "type": "callout", "properties": ["title": titre],
+            "id": id, "space_id": espace, "version": 1, "type": e == nil ? "quote" : "callout", "properties": ["title": titre],
             "format": format,
             "created_time": maintenant, "last_edited_time": maintenant, "parent_id": parent, "parent_table": "block", "alive": true,
             "created_by_table": "notion_user", "created_by_id": auteur, "last_edited_by_table": "notion_user", "last_edited_by_id": auteur,
