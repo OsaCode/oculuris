@@ -530,6 +530,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Coin en haut à gauche au moment de la prise : il reste juste même si le texte arrive et change la hauteur.
     private var origine = NSPoint.zero
     private var saisies = 0
+    /// Taille de l'encart tenu, par rapport à sa taille normale.
+    private static let prise: CGFloat = 1.03
     /// Complète la référence avec ce que l'utilisateur a tapé, ou renvoie nil si ce n'est pas compris.
     var completer: ((Reference, String) -> Reference?)?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
@@ -762,12 +764,30 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     /// Agrandissement autour du centre, quel que soit le point d'ancrage choisi par AppKit.
-    private func echelle(_ x: CGFloat, _ y: CGFloat) -> CATransform3D {
+    private func echelle(_ x: CGFloat, _ y: CGFloat, angle: CGFloat = 0, decalage: CGSize = .zero) -> CATransform3D {
         guard let c = fond.layer else { return CATransform3DIdentity }
-        var t = CATransform3DMakeScale(x, y, 1)
-        t.m41 = (0.5 - c.anchorPoint.x) * c.bounds.width * (1 - x)
-        t.m42 = (0.5 - c.anchorPoint.y) * c.bounds.height * (1 - y)
+        let centre = CGPoint(x: (0.5 - c.anchorPoint.x) * c.bounds.width, y: (0.5 - c.anchorPoint.y) * c.bounds.height)
+        var t = CATransform3DIdentity
+        (t.m11, t.m12) = (x * cos(angle), x * sin(angle))
+        (t.m21, t.m22) = (-y * sin(angle), y * cos(angle))
+        t.m41 = centre.x - (centre.x * t.m11 + centre.y * t.m21) + decalage.width
+        t.m42 = centre.y - (centre.x * t.m12 + centre.y * t.m22) + decalage.height
         return t
+    }
+
+    /// Tant qu'il est tenu, l'encart tremble : il ne peut pas rester en l'air.
+    private func trembler() {
+        guard let c = fond.layer else { return }
+        // Même amplitude au bord, environ un point et demi, quelle que soit la taille de l'encart.
+        let angle = min(0.009, 1.5 / max(1, max(c.bounds.width, c.bounds.height) / 2))
+        // Suite irrégulière : un va-et-vient parfait aurait l'air mécanique.
+        let pas: [(a: CGFloat, x: CGFloat, y: CGFloat)] = [(0, 0, 0), (1, 0.4, -0.3), (-0.8, -0.5, 0.2), (0.7, 0.2, 0.5), (-1, -0.3, -0.4), (0.9, 0.5, 0.3), (-0.6, -0.4, 0.4), (0.8, 0.1, -0.5), (0, 0, 0)]
+        let a = CAKeyframeAnimation(keyPath: "transform")
+        a.values = pas.map { NSValue(caTransform3D: echelle(Self.prise, Self.prise, angle: $0.a * angle, decalage: CGSize(width: $0.x, height: $0.y))) }
+        a.calculationMode = .cubic
+        a.duration = 0.6
+        a.repeatCount = .infinity
+        c.add(a, forKey: "relief")
     }
 
     private func animer(_ etapes: [(x: CGFloat, y: CGFloat)], instants: [Double], duree: Double, fin: (() -> Void)? = nil) {
@@ -775,7 +795,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Repris en plein mouvement, l'encart repart de la taille qu'il a à cet instant.
         let actuel = c.presentation()?.transform ?? CATransform3DIdentity
         let a = CAKeyframeAnimation(keyPath: "transform")
-        a.values = ([echelle(actuel.m11, actuel.m22)] + etapes.map { echelle($0.x, $0.y) }).map { NSValue(caTransform3D: $0) }
+        a.values = ([actuel] + etapes.map { echelle($0.x, $0.y) }).map { NSValue(caTransform3D: $0) }
         a.keyTimes = ([0] + instants).map { NSNumber(value: $0) }
         a.timingFunctions = etapes.map { _ in CAMediaTimingFunction(name: .easeInEaseOut) }
         a.duration = duree
@@ -795,7 +815,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private func soulever() {
         if !sobre {
             reglerMarge((max(cadre.width, cadre.height) * 0.02).rounded(.up) + 4)
-            animer([(1.03, 1.03)], instants: [1], duree: 0.14)
+            animer([(Self.prise, Self.prise)], instants: [1], duree: 0.14) { [weak self] in self?.trembler() }
         }
         origine = NSPoint(x: fenetre.frame.minX, y: fenetre.frame.maxY)
     }
