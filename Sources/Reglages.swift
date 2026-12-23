@@ -12,6 +12,13 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let choixDelai = NSPopUpButton()
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
+    private let miseAJour: MiseAJour
+    private let onglets = NSSegmentedControl(labels: ["Général", "Textes et sources"], trackingMode: .selectOne, target: nil, action: nil)
+    private var general: [NSView] = []
+    private var textes: [NSView] = []
+    private let verifAuto = NSButton(checkboxWithTitle: "Vérifier chaque jour s'il existe une nouvelle version", target: nil, action: nil)
+    private let etatMaj = NSTextField(wrappingLabelWithString: "")
+    private let boutonMaj = NSButton(title: "", target: nil, action: nil)
     private let etatBase = NSTextField(wrappingLabelWithString: "")
     private let barre = NSProgressIndicator()
     private let boutonBase = NSButton(title: "", target: nil, action: nil)
@@ -28,8 +35,9 @@ final class Reglages: NSObject, NSWindowDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "codeParDefaut") }
     }
 
-    init(codes: [CodeConnu], bibliotheque: Bibliotheque, gardien: GardienBase) {
+    init(codes: [CodeConnu], bibliotheque: Bibliotheque, gardien: GardienBase, miseAJour: MiseAJour) {
         self.gardien = gardien
+        self.miseAJour = miseAJour
         self.codes = codes
         self.bibliotheque = bibliotheque
         fenetre = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
@@ -63,6 +71,14 @@ final class Reglages: NSObject, NSWindowDelegate {
         boutonBase.action = #selector(agirSurBase)
         supprimerBase.target = self
         supprimerBase.action = #selector(retirerBase)
+        verifAuto.target = self
+        verifAuto.action = #selector(changerVerification)
+        boutonMaj.target = self
+        boutonMaj.action = #selector(agirSurMaj)
+        etatMaj.preferredMaxLayoutWidth = 432
+        etatMaj.font = .systemFont(ofSize: 11)
+        etatMaj.textColor = .secondaryLabelColor
+        miseAJour.quandChange = { [weak self] in self?.actualiserMaj() }
         gardien.quandChange = { [weak self] in self?.actualiserBase() }
         ident.placeholderString = "Client ID"
         secret.placeholderString = "Client Secret"
@@ -81,20 +97,29 @@ final class Reglages: NSObject, NSWindowDelegate {
         boutons.spacing = 8
 
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
-        let pile = NSStackView(views: [
+        let actionsMaj = NSStackView(views: [boutonMaj, relancer])
+        actionsMaj.spacing = 8
+        general = [
             intitule("Article cité sans code"), choixCode,
             intitule("Apparence de la loupe"), choixStyle, ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
+            intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj,
+        ]
+        textes = [
             intitule("Base officielle des codes (recommandée)"), etatBase, barre, actionsBase,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
             note("Il donne les arrêts récents. Sans lui, l'application utilise des copies libres. Les identifiants restent dans le trousseau de ce Mac."),
-            ident, secret, boutons, etat, relancer,
-        ])
+            ident, secret, boutons, etat,
+        ]
+        onglets.target = self
+        onglets.action = #selector(changerOnglet)
+        onglets.selectedSegment = 0
+        let pile = NSStackView(views: [onglets] + general + textes)
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [onglets, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         let vue = NSView()
         vue.addSubview(pile)
@@ -139,6 +164,9 @@ final class Reglages: NSObject, NSWindowDelegate {
         secret.stringValue = Trousseau.lire("secret")
         etat.stringValue = ""
         autorisation.stringValue = CGPreflightScreenCaptureAccess() ? "Autorisée." : "Pas encore autorisée : coche Oculuris dans Enregistrement de l'écran, puis relance l'application."
+        verifAuto.state = MiseAJour.automatique ? .on : .off
+        actualiserMaj()
+        changerOnglet()
         if !fenetre.isVisible { fenetre.center() }
         NSApp.activate(ignoringOtherApps: true)
         fenetre.makeKeyAndOrderFront(nil)
@@ -150,10 +178,41 @@ final class Reglages: NSObject, NSWindowDelegate {
         quandCodeChange?(Self.codeParDefaut)
     }
 
+    @objc private func changerOnglet() {
+        let premier = onglets.selectedSegment == 0
+        for v in general { v.isHidden = !premier }
+        for v in textes { v.isHidden = premier }
+        if !premier { actualiserBase() } else { actualiserMaj() }
+        ajusterFenetre()
+    }
+
+    /// Donne à la fenêtre la hauteur de l'onglet affiché, sans bouger sa barre de titre.
+    private func ajusterFenetre() {
+        guard let vue = fenetre.contentView else { return }
+        vue.layoutSubtreeIfNeeded()
+        let haut = fenetre.frame.maxY
+        fenetre.setContentSize(vue.fittingSize)
+        fenetre.setFrameOrigin(NSPoint(x: fenetre.frame.minX, y: haut - fenetre.frame.height))
+    }
+
+    private func actualiserMaj() {
+        etatMaj.stringValue = miseAJour.message
+        etatMaj.isHidden = miseAJour.message.isEmpty || onglets.selectedSegment != 0
+        boutonMaj.title = miseAJour.disponible.map { "Mettre à jour vers \($0.version)" } ?? "Rechercher une mise à jour"
+        boutonMaj.isEnabled = !miseAJour.occupe
+        if fenetre.isVisible { ajusterFenetre() }
+    }
+
+    @objc private func agirSurMaj() {
+        if miseAJour.disponible != nil { miseAJour.proposer() } else { miseAJour.verifier(discret: false) }
+    }
+
+    @objc private func changerVerification() { MiseAJour.automatique = verifAuto.state == .on }
+
     private func actualiserBase() {
         // Un message d'échec reste affiché au-dessus du bilan jusqu'à la prochaine action.
         etatBase.stringValue = gardien.enCours ? gardien.message : [gardien.message, gardien.bilan].filter { !$0.isEmpty }.joined(separator: "\n")
-        barre.isHidden = !gardien.enCours || gardien.progression == nil
+        barre.isHidden = !gardien.enCours || gardien.progression == nil || onglets.selectedSegment == 0
         barre.doubleValue = gardien.progression ?? 0
         boutonBase.title = gardien.enCours ? "Interrompre" : gardien.installee ? "Mettre à jour" : "Télécharger"
         supprimerBase.isHidden = gardien.enCours || !gardien.installee
@@ -208,7 +267,7 @@ final class Reglages: NSObject, NSWindowDelegate {
             if ouverture.state == .on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
             ouverture.state = SMAppService.mainApp.status == .enabled ? .on : .off
-            etat.stringValue = "Ouverture au démarrage impossible : \(error.localizedDescription)"
+            etatMaj.stringValue = "Ouverture au démarrage impossible : \(error.localizedDescription)"
         }
     }
 

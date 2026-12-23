@@ -65,11 +65,16 @@ Vous pouvez maintenant fermer le Terminal et supprimer le dossier téléchargé.
 | « Il faut macOS 14 ou plus récent » | Mettez macOS à jour dans Réglages Système, Général, Mise à jour de logiciels, si votre Mac le permet. |
 | « Il manque les outils de développement d'Apple » | Faites l'étape 3, puis recommencez l'étape 2. |
 | « La compilation a échoué » | [Signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`. |
+| « macOS refuse de remplacer l'application » | Dans Réglages Système, Confidentialité et sécurité, Gestion des apps, activez Oculuris, puis réessayez. |
 | Aucune loupe n'apparaît | Cliquez sur l'icône d'Oculuris en haut de l'écran : la première ligne du menu indique s'il manque l'autorisation ou si l'application est en pause. |
 
 ### Mettre à jour
 
-Téléchargez la nouvelle version et refaites les étapes 1 et 2. Vos réglages sont conservés.
+À partir de la version 0.3, Oculuris vérifie une fois par jour s'il existe une nouvelle version. Si c'est le cas, cliquez sur son icône en haut de l'écran, puis sur **Mettre à jour vers la version…** : elle se télécharge, se prépare pendant une minute environ, puis Oculuris redémarre. Rien ne s'installe sans votre accord, et vos réglages sont conservés.
+
+La vérification quotidienne se désactive dans les réglages. Il faut garder les outils d'Apple installés à l'étape 3.
+
+Avec une version plus ancienne, téléchargez la nouvelle et refaites les étapes 1 et 2.
 
 ### Désinstaller
 
@@ -92,7 +97,7 @@ L'icône dans la barre des menus permet de mettre en pause, de chercher une réf
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si la base officielle est installée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ## Base officielle des codes (recommandée)
 
@@ -134,8 +139,11 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
 | `Sources/Sources.swift` | recherche des textes en ligne |
 | `Sources/BaseLegi.swift`, `GardienBase.swift` | base officielle : téléchargement, mises à jour, versions |
+| `Sources/MiseAJour.swift` | mises à jour depuis GitHub |
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |
+
+Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée.
 
 Tests du détecteur, avec Node.js :
 

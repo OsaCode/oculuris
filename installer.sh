@@ -25,15 +25,30 @@ cp detecteur.js icone.icns "$APP/Contents/Resources/"
 if ! codesign --force --sign - --identifier $ID -r="designated => identifier \"$ID\"" "$APP" >> journal.txt 2>&1; then
   echo "La signature a échoué : le détail est dans journal.txt."; exit 1
 fi
-DEST=/Applications; [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
+DEST=${OCULURIS_DEST:-/Applications}; [ -w "$DEST" ] || { DEST="$HOME/Applications"; mkdir -p "$DEST"; }
+
+# L'ancienne version n'est écartée qu'une fois la nouvelle prête, et revient en cas d'échec.
+NOUVELLE="$DEST/.Oculuris-nouvelle.app"
+rm -rf "$NOUVELLE"
+if ! ditto "$APP" "$NOUVELLE"; then rm -rf "$NOUVELLE"; echo "Copie impossible dans $DEST."; exit 1; fi
+if [ -e "$DEST/Oculuris.app" ] && ! mv "$DEST/Oculuris.app" "$TMP/ancienne.app"; then
+  rm -rf "$NOUVELLE"
+  echo "macOS refuse de remplacer l'application. Autorise Oculuris (ou le Terminal) dans Réglages Système, Confidentialité et sécurité, Gestion des apps, puis réessaie."; exit 1
+fi
+if ! mv "$NOUVELLE" "$DEST/Oculuris.app"; then
+  [ -e "$TMP/ancienne.app" ] && mv "$TMP/ancienne.app" "$DEST/Oculuris.app"
+  rm -rf "$NOUVELLE"
+  echo "Remplacement impossible dans $DEST."; exit 1
+fi
+echo "Installée dans $DEST." | tee -a journal.txt
+
+# Ce script peut avoir été lancé par Oculuris lui-même : il doit survivre à sa fermeture.
+trap '' HUP PIPE
 pkill -x Oculuris && sleep 1
-rm -rf "$DEST/Oculuris.app"
 # L'application s'appelait « Loupe juridique » : les deux ne doivent pas tourner ensemble.
 pkill -x LoupeJuridique && sleep 1
 for ANCIENNE in "/Applications/Loupe juridique.app" "$HOME/Applications/Loupe juridique.app"; do
   [ -f "$ANCIENNE/Contents/MacOS/LoupeJuridique" ] && rm -rf "$ANCIENNE"
 done
-if ! ditto "$APP" "$DEST/Oculuris.app"; then echo "Copie impossible dans $DEST."; exit 1; fi
-echo "Installée dans $DEST." | tee -a journal.txt
 open "$DEST/Oculuris.app"
-echo "Autorise « Oculuris » dans Enregistrement de l'écran, puis accepte de la relancer."
+echo "Autorise « Oculuris » dans Enregistrement de l'écran si macOS le demande, puis accepte de la relancer."

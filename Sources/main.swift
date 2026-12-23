@@ -11,6 +11,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let bibliotheque = Bibliotheque()
     private let loupes = Loupes()
     private let gardien = GardienBase()
+    private let miseAJour = MiseAJour()
+    private let nouveaute = NSMenuItem(title: "", action: #selector(Application.installerNouveaute), keyEquivalent: "")
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
     private var encart: Encart!
@@ -39,8 +41,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         detecteur = d
         BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
         gardien.surveiller()
+        miseAJour.surveiller()
         encart = Encart(bibliotheque: bibliotheque)
-        reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien)
+        reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien, miseAJour: miseAJour)
         guetteur = Guetteur(detecteur: d)
         guetteur.codeParDefaut = Reglages.codeParDefaut
         guetteur.quandChange = { [weak self] t in
@@ -97,9 +100,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let chercher = NSMenuItem(title: "Chercher une référence…", action: #selector(chercherReference), keyEquivalent: "f")
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
         let redemarrer = NSMenuItem(title: "Redémarrer Oculuris", action: #selector(redemarrerApplication), keyEquivalent: "")
-        for i in [pause, autoriser, chercher, ouvrirReglages, redemarrer] { i.target = self }
+        for i in [nouveaute, pause, autoriser, chercher, ouvrirReglages, redemarrer] { i.target = self }
         let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in [etat, autoriser, pause, .separator(), chercher, ouvrirReglages, .separator(), redemarrer, quitter] { menu.addItem(i) }
+        for i in [etat, autoriser, pause, nouveaute, .separator(), chercher, ouvrirReglages, .separator(), redemarrer, quitter] { menu.addItem(i) }
         icone.menu = menu
 
         // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
@@ -129,6 +132,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let permis = CGPreflightScreenCaptureAccess()
         if permis && !guetteur.actif && !enPause { actualiser() }
         autoriser.isHidden = permis
+        nouveaute.isHidden = miseAJour.disponible == nil
+        nouveaute.isEnabled = !miseAJour.occupe
+        nouveaute.title = miseAJour.occupe ? "Mise à jour en cours…" : "Mettre à jour vers la version \(miseAJour.disponible?.version ?? "")…"
         pause.isHidden = !permis
         pause.title = enPause ? "Reprendre" : "Mettre en pause"
         if !permis { etat.title = "Autorisation manquante" }
@@ -147,6 +153,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Reglages.ouvrirAutorisationEcran()
     }
 
+    @objc private func installerNouveaute() { miseAJour.proposer() }
     @objc private func redemarrerApplication() { redemarrer() }
 
     @objc private func montrerReglages() { reglages.montrer() }
