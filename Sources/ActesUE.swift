@@ -7,18 +7,35 @@ struct ActeUE {
     var version: String
     var titre: String
     var articles: [ArticleTraite]
+    /// Pour un acte abrogé : la « version » qui l'annonce, datée du jour de l'abrogation, et le texte qui le remplace.
+    var abrogation: (version: String, par: String)?
 
-    /// Jour de la version consolidée ; nil pour le texte d'origine.
-    var consolideAu: String? {
+    private static func jour(_ version: String) -> String? {
         guard version.hasPrefix("0"), let j = version.split(separator: "-").last, j.count == 8 else { return nil }
         return "\(j.prefix(4))-\(j.dropFirst(4).prefix(2))-\(j.suffix(2))"
     }
+    var abrogeLe: String? { abrogation.flatMap { Self.jour($0.version) } }
+    /// Les trois informations tiennent dans la colonne « version » de la base.
+    var versionEcrite: String { abrogation.map { "\(version);\($0.version);\($0.par)" } ?? version }
+    mutating func lireVersion(_ s: String) {
+        let p = s.split(separator: ";", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
+        version = p[0]
+        abrogation = p.count == 3 ? (p[1], p[2]) : nil
+    }
+    /// Jour de la version consolidée ; nil pour le texte d'origine.
+    var consolideAu: String? { Self.jour(version) }
     func article(_ num: String) -> ArticleTraite? { articles.first { $0.num == num } }
 }
 
 /// Accès de l'Office des publications (Cellar) prévu pour les programmes : pas de compte, pas de clé.
 enum OfficeUE {
-    struct Fichier { var version: String; var titre: String; var adresses: [String] }
+    struct Fichier {
+        var version: String
+        var titre: String
+        var adresses: [String]
+        /// Versions plus anciennes, de la plus récente à la plus ancienne.
+        var anterieures: [Fichier] = []
+    }
 
     private static func demander(_ select: String) throws -> [[String]] {
         let q = "PREFIX xsd: <http://www.w3.org/2001/XMLSchema#> PREFIX cdm: <http://publications.europa.eu/ontology/cdm#> " + select
@@ -74,9 +91,11 @@ enum OfficeUE {
         }
         var r: [String: Fichier] = [:]
         for (c, versions) in choix {
-            guard var f = versions.compactMap({ fichiers[$0] }).first(where: { !$0.adresses.isEmpty }) else { continue }
+            var l = versions.compactMap { fichiers[$0] }.filter { !$0.adresses.isEmpty }
+            for i in l.indices { l[i].adresses.sort() }
+            guard var f = l.first else { continue }
+            f.anterieures = Array(l.dropFirst())
             if let o = fichiers[c]?.titre, !o.isEmpty { f.titre = o }
-            f.adresses.sort()
             r[c] = f
         }
         return r
@@ -91,8 +110,16 @@ enum OfficeUE {
     }
 
     static func telecharger(_ celex: String, _ f: Fichier) throws -> ActeUE {
-        guard let l = decouper(try lignes(f)) else { throw Erreur("texte non découpé") }
-        return ActeUE(celex: celex, version: f.version, titre: f.titre, articles: l)
+        let texte = try lignes(f)
+        if let l = decouper(texte) { return ActeUE(celex: celex, version: f.version, titre: f.titre, articles: l) }
+        // Un acte abrogé a une dernière « version » sans article, qui dit seulement par quoi il est remplacé.
+        let annonce = texte.firstIndex { $0.range(of: "^abrogée? par ?:?$", options: [.regularExpression, .caseInsensitive]) != nil }
+        let par = annonce.flatMap { i in texte[i...].first { $0.range(of: "^(?:Règlement|Directive|Décision)", options: [.regularExpression, .caseInsensitive]) != nil } }
+        for a in f.anterieures {
+            guard let l = decouper(try lignes(a)) else { continue }
+            return ActeUE(celex: celex, version: a.version, titre: f.titre, articles: l, abrogation: annonce == nil ? nil : (f.version, par ?? ""))
+        }
+        throw Erreur("texte non découpé")
     }
 
     /// Le nombre d'articles n'est pas connu d'avance : on suit leur numérotation.
@@ -169,12 +196,17 @@ struct BaseActes: SourceOfficielle {
 
     private func versions() -> [String: String] {
         guard installee, let db = try? Sqlite(fichier, creer: false) else { return [:] }
-        return Dictionary((try? db.lignes("SELECT celex,version FROM actes", []) { ($0.texte(0), $0.texte(1)) }) ?? [], uniquingKeysWith: { $1 })
+        return Dictionary((try? db.lignes("SELECT celex,version FROM actes", []) { l -> (String, String) in
+            // Pour un acte abrogé, la dernière version connue est celle qui annonce l'abrogation.
+            let p = l.texte(1).split(separator: ";").map(String.init)
+            return (l.texte(0), p.count > 1 ? p[1] : p.first ?? "")
+        }) ?? [], uniquingKeysWith: { $1 })
     }
 
     func acte(_ celex: String) -> ActeUE? {
         guard installee, let db = try? Sqlite(fichier, creer: false),
               var a = (try? db.lignes("SELECT version,titre FROM actes WHERE celex=?", [celex]) { ActeUE(celex: celex, version: $0.texte(0), titre: $0.texte(1), articles: []) })?.first else { return nil }
+        a.lireVersion(a.version)
         a.articles = (try? db.lignes("SELECT num,titre,texte FROM articles WHERE celex=? ORDER BY rang", [celex]) { ArticleTraite(num: $0.texte(0), titre: $0.texte(1), texte: $0.texte(2)) }) ?? []
         return a.articles.isEmpty ? nil : a
     }
@@ -185,7 +217,7 @@ struct BaseActes: SourceOfficielle {
         do {
             try db.modifier("DELETE FROM articles WHERE celex=?", [.texte(a.celex)])
             for (i, x) in a.articles.enumerated() { try db.modifier("REPLACE INTO articles VALUES(?,?,?,?,?)", [.texte(a.celex), .entier(Int64(i)), .texte(x.num), .texte(x.titre), .texte(x.texte)]) }
-            try db.modifier("REPLACE INTO actes VALUES(?,?,?)", [.texte(a.celex), .texte(a.version), .texte(a.titre)])
+            try db.modifier("REPLACE INTO actes VALUES(?,?,?)", [.texte(a.celex), .texte(a.versionEcrite), .texte(a.titre)])
             try db.executer("COMMIT")
         } catch {
             try? db.executer("ROLLBACK")

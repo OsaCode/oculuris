@@ -211,8 +211,11 @@ actor Bibliotheque {
         var c = Contenu(titre: x.titre, corps: a.texte, lien: lien, nomLien: "Ouvrir sur EUR-Lex", trouve: true)
         if !a.titre.isEmpty { c.details.append(a.titre) }
         if numero != lu, morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
+        if let ab = acte.abrogation {
+            c.details.append("Acte abrogé" + (acte.abrogeLe.flatMap(dateLisible).map { " le \($0)" } ?? "") + (ab.par.isEmpty ? "" : ". Remplacé par : \(ab.par)"))
+        }
         if !acte.titre.isEmpty { c.details.append(acte.titre) }
-        c.details.append(acte.consolideAu.flatMap(dateLisible).map { "Version consolidée au \($0)" } ?? "Texte d'origine : aucune version consolidée en ligne")
+        c.details.append(acte.consolideAu.flatMap(dateLisible).map { (acte.abrogation == nil ? "Version consolidée au " : "Dernière version avant l'abrogation, consolidée au ") + $0 } ?? "Texte d'origine : aucune version consolidée en ligne")
         c.citation = Citation(texte: a.texte, lien: lien?.absoluteString, numero: numero, code: r.code, nomCode: r.nomCode)
         return c
     }
