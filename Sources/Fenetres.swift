@@ -520,7 +520,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         for b in [ouvrir, copier, copierReference] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
-        champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom))
+        champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + BaseActes.principaux.map(\.nom))
         champSource.completes = true
         champSource.numberOfVisibleItems = 12
         champSource.placeholderString = "code civil, cciv, loi n° 85-677…"

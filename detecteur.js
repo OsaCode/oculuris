@@ -118,6 +118,112 @@
     ["ddhc|declaration\\s+(?:(?:francaise\\s+)?des\\s+droits(?:\\s+de\\s+l'\\s*homme(?:\\s+et\\s+du\\s+citoyen)?)?(?:\\s*,?\\s*(?:du\\s+26\\s+aout\\s+|de\\s+)?1789)?|de\\s+1789)(?!\\s+(?:universel|de\\s+l'\\s*enfant))", "ddhc", "Déclaration des droits de l'homme et du citoyen de 1789"],
     ["constitution\\s+(?:du\\s+27\\s+octobre\\s+|de\\s+)1946|const\\.?\\s*(?:de\\s+)?1946", "const46", "Constitution du 27 octobre 1946"],
   ];
+  // Actes de l'Union gardés d'office sur le Mac : numéro CELEX, nom courant, façons de l'écrire. Les autres se reconnaissent à leur numéro.
+  const ACTES = [
+    ["32016R0679", "RGPD", "rgpd|r\\.g\\.p\\.d|reglement\\s+general\\s+(?:sur\\s+la\\s+protection\\s+des\\s+donnees|de\\s+protection\\s+des\\s+donnees)"],
+    ["32008R0593", "Rome I", "rome\\s+(?:i|1)"],
+    ["32007R0864", "Rome II", "rome\\s+(?:ii|2)"],
+    ["32010R1259", "Rome III", "rome\\s+(?:iii|3)"],
+    ["32012R1215", "Bruxelles I bis", "bruxelles\\s+(?:i|1)\\s*bis"],
+    ["32001R0044", "Bruxelles I", "bruxelles\\s+(?:i|1)"],
+    ["32003R2201", "Bruxelles II bis", "bruxelles\\s+(?:ii|2)\\s*bis"],
+    ["32019R1111", "Bruxelles II ter", "bruxelles\\s+(?:ii|2)\\s*ter"],
+    ["32022R2065", "DSA", "dsa|digital\\s+services\\s+act|sur\\s+les\\s+services\\s+numeriques"],
+    ["32022R1925", "DMA", "dma|digital\\s+markets\\s+act|sur\\s+les\\s+marches\\s+numeriques"],
+    ["32024R1689", "règlement IA", "ia\\s+act|ai\\s+act|(?:reglement\\s+|sur\\s+l'\\s*)(?:ia|intelligence\\s+artificielle)"],
+    ["32023R2854", "Data Act", "data\\s+act"],
+    ["32022R0868", "Data Governance Act", "data\\s+governance\\s+act|dga"],
+    ["32023R1114", "MiCA", "mica"],
+    ["32022R2554", "DORA", "dora"],
+    ["32014R0596", "abus de marché", "sur\\s+les\\s+abus\\s+de\\s+marche|abus\\s+de\\s+marche"],
+    ["32004R0139", "concentrations", "sur\\s+les\\s+concentrations|(?:reglement\\s+)concentrations"],
+    ["32003R0001"],
+    ["32015R0848", "insolvabilité", "(?:reglement\\s+)insolvabilite"],
+    ["32012R0650", "successions", "(?:reglement\\s+)successions"],
+    ["32014R0910", "eIDAS", "eidas"],
+    ["32017R1001", "marque de l'Union", "sur\\s+la\\s+marque\\s+de\\s+l'\\s*union\\s+europeenne"],
+    ["32001R2157"],
+    ["32017R1129", "prospectus", "(?:reglement\\s+)prospectus"],
+    ["32020R1784"],
+    ["32020R1783"],
+    ["32006R1896"],
+    ["32007R0861"],
+    ["32009R0004", "obligations alimentaires", "(?:reglement\\s+)(?:obligations\\s+)?aliments|(?:reglement\\s+)obligations\\s+alimentaires"],
+    ["32016R1103", "régimes matrimoniaux", "(?:reglement\\s+)regimes\\s+matrimoniaux"],
+    ["32022R2560"],
+    ["32000L0031", "commerce électronique", "(?:directive\\s+)(?:sur\\s+le\\s+)?(?:commerce\\s+electronique|e-commerce)"],
+    ["31993L0013", "clauses abusives", "(?:directive\\s+)(?:sur\\s+les\\s+)?clauses\\s+abusives"],
+    ["31985L0374"],
+    ["32024L2853"],
+    ["32005L0029", "pratiques commerciales déloyales", "(?:directive\\s+)(?:sur\\s+les\\s+)?pratiques\\s+commerciales\\s+deloyales"],
+    ["32011L0083", "droits des consommateurs", "(?:directive\\s+)(?:sur\\s+les\\s+|relative\\s+aux\\s+)?droits\\s+des\\s+consommateurs"],
+    ["32006L0123", "services", "(?:directive\\s+)services(?!\\s+(?:de|numeriques|medias))"],
+    ["32019L0771"],
+    ["32019L0770"],
+    ["32022L2555", "NIS 2", "nis\\s*2"],
+    ["32016L0680", "police-justice", "(?:directive\\s+)police[\\s-]+justice"],
+    ["32019L0790", "DAMUN", "damun"],
+    ["32016L0943", "secrets d'affaires", "(?:directive\\s+)(?:sur\\s+les?\\s+)?secrets?\\s+d(?:'|es\\s+)\\s*affaires"],
+    ["32019L1937", "lanceurs d'alerte", "(?:directive\\s+)lanceurs\\s+d'\\s*alerte"],
+    ["32022L2464", "CSRD", "csrd"],
+    ["32024L1760", "devoir de vigilance", "cs3d|csddd|(?:directive\\s+)(?:sur\\s+le\\s+)?devoir\\s+de\\s+vigilance"],
+    ["32003L0088", "temps de travail", "(?:directive\\s+)temps\\s+de\\s+travail"],
+    ["31996L0071", "détachement", "(?:directive\\s+)detachement"],
+    ["32019L1023", "restructuration et insolvabilité", "(?:directive\\s+)(?:restructuration(?:\\s+et\\s+insolvabilite)?|insolvabilite)"],
+    ["32014L0104"],
+    ["32015L2366", "DSP 2", "dsp\\s*2"],
+    ["32014L0065", "MIF 2", "mifi?d?\\s*(?:2|ii)"],
+    ["32004L0025", "OPA", "(?:directive\\s+)opa"],
+    ["32017L1132"],
+    ["32000L0078"],
+    ["32000L0043"],
+    ["32001L0023"],
+    ["31998L0059", "licenciements collectifs", "(?:directive\\s+)licenciements\\s+collectifs"],
+    ["32020L1828", "actions représentatives", "(?:directive\\s+)actions\\s+representatives"],
+    ["32008L0048"],
+    ["32023L2225"],
+    ["32014L0017"],
+    ["32015L2302", "voyages à forfait", "(?:directive\\s+)voyages\\s+a\\s+forfait"],
+    ["32011L0007", "retards de paiement", "(?:directive\\s+)retards?\\s+de\\s+paiement"],
+    ["32004L0038"],
+    ["32001L0029"],
+    ["32002L0058", "ePrivacy", "e-?privacy|(?:directive\\s+)vie\\s+privee(?:\\s+et\\s+communications\\s+electroniques)?"],
+    ["32014L0024"],
+    ["32002F0584", "mandat d'arrêt européen", "(?:decision-cadre\\s+)(?:sur\\s+le\\s+)?mandat\\s+d'\\s*arret\\s+europeen"],
+    ["32006L0054"],
+    ["31999L0044"],
+    ["31999L0070"],
+    ["32002L0014"],
+  ];
+  // Numéro CELEX : 3, année, lettre (R règlement, L directive, D décision, F décision-cadre), numéro sur quatre chiffres.
+  function acte(genre, n, a, b, sigle) {
+    const an = (x) => (x.length === 2 ? 1900 + Number(x) : Number(x)), plausible = (x) => (x.length === 2 && x >= "52") || (x.length === 4 && x >= "1952" && x <= "2099");
+    const lettre = /^regl/.test(genre) ? "R" : /^dir/.test(genre) ? "L" : /cadre/.test(genre) ? "F" : "D";
+    // Un règlement s'écrit « n° 1215/2012 » jusqu'en 2014 et « 2016/679 » depuis 2015 ; les directives ont toujours l'année en tête.
+    const anneeEnTete = lettre !== "R" || (!n && a.length === 4 && a >= "2015" && a <= "2099") || !plausible(b);
+    const [annee, num] = anneeEnTete ? [a, b] : [b, a];
+    if (!plausible(annee) || Number(num) < 1) return null;
+    const y = an(annee), s = (sigle || (lettre === "F" ? "jai" : y >= 2010 ? "ue" : y >= 1994 ? "ce" : "cee")).toUpperCase(), celex = "3" + y + lettre + num.padStart(4, "0");
+    const mot = { R: "règlement", L: "directive", F: "décision-cadre", D: "décision" }[lettre];
+    const connu = ACTES.find((x) => x[0] === celex);
+    const nom = (y >= 2015 ? mot + " (" + s + ") " + y + "/" + Number(num) : lettre === "R" ? mot + " (" + s + ") n° " + Number(num) + "/" + annee : mot + " " + annee + "/" + Number(num) + "/" + s) + (connu && connu[1] ? " (" + connu[1] + ")" : "");
+    return { nature: "traite", code: "ue:" + celex, nomCode: nom };
+  }
+  const acteConnu = (celex) => { const [, y, l, n] = /^3(\d{4})(.)(\d{4})$/.exec(celex), num = String(Number(n)), court = l === "L" && y < "1999" ? y.slice(2) : y; return acte({ R: "regl", L: "dir", F: "cadre" }[l], "", ...(l === "R" && y < "2015" ? [num, y] : [court, num])); };
+  const NUM_ACTE = "(regl(?:ements?)?|dir(?:ectives?)?|decisions?-cadre|decisions?(?=[^/]{0,12}/\\d{1,4}/|\\s*\\())(?![a-z])[\\s.]*(?:(?:d'\\s*execution|delegue)e?\\s+)?(?:\\(?(ue|cee?|euratom|jai)(?:\\s*,\\s*euratom)?(?![a-z])\\)?\\s*)?(n\\s?[°ºo]s?\\s*)?(\\d{1,4})\\s?/\\s?(\\d{1,4})(?![\\d/]*\\d)(?:\\s?/\\s?(ue|cee?|jai|euratom)(?![a-z]))?";
+  // Entre l'acte et son article : « du Parlement européen et du Conseil du 25 octobre 2011 ».
+  const AUTEURS = "(?:\\s*,?\\s*(?:du|de\\s+la)\\s+(?:parlement(?:\\s+europeen)?\\s+et\\s+du\\s+conseil|conseil|commission))?(?:\\s*,?\\s*(?:du|en\\s+date\\s+du)\\s+" + DATE + ")?";
+  const SURNOM_ACTE = "(?:(?:reglement|directive)s?\\s+(?:(?:europeenn?e?|dite?)\\s+)?[«“\"]?\\s*)?(?:" + ACTES.map((x) => "(" + (x[2] || "(?!)").replace(/^\(\?:(directive|reglement|decision-cadre)\\s\+\)/, '(?:$1\\s+[«“"]?\\s*)') + ")").join("|") + ")(?![a-z0-9])(?:\\s*[»”\"])?";
+  const ACTE = "(?:" + NUM_ACTE + AUTEURS + "|" + SURNOM_ACTE + ")";
+  const NB_ACTE = 6 + ACTES.length;
+  // Groupes d'ACTE à partir de m[i].
+  function acteDuMatch(m, i) {
+    if (m[i]) return acte(m[i], m[i + 2], m[i + 3], m[i + 4], m[i + 1] || m[i + 5]);
+    const k = ACTES.findIndex((_, j) => m[i + 6 + j] !== undefined);
+    return k < 0 ? null : acteConnu(ACTES[k][0]);
+  }
+  const RE_ACTE_ICI = new RegExp("^" + LIEN_CODE + ACTE);
+  const RE_ACTE_INV = new RegExp(ACTE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const TRAITE = "(?:" + TRAITES.map((x) => "(" + x[0] + ")").join("|") + ")" + FIN;
   const RE_TRAITE_ICI = new RegExp("^" + LIEN_CODE + TRAITE);
   const RE_TRAITE_INV = new RegExp(TRAITE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
@@ -457,9 +563,16 @@
     });
     parcourir(RE_TRAITE_INV, (m) => {
       const fin = m.index + m[0].length, liste = m[TRAITES.length + 1], suite = t.slice(fin, fin + 220);
-      if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_TRAITE_ICI.test(suite) || RE_HORS_ICI.test(suite) || (RE_PERSO_ICI && RE_PERSO_ICI.test(suite))) return false;
+      if (RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_TRAITE_ICI.test(suite) || RE_ACTE_ICI.test(suite) || RE_HORS_ICI.test(suite) || (RE_PERSO_ICI && RE_PERSO_ICI.test(suite))) return false;
       if (new RegExp(ART + LISTE + LIEN + "$").test(t.slice(Math.max(0, m.index - 60), m.index))) return false;
       ajouterArticles(fin - liste.length, liste, traiteDuMatch(m), {});
+      occuper(m.index, fin);
+    });
+    parcourir(RE_ACTE_INV, (m) => {
+      const fin = m.index + m[0].length, liste = m[NB_ACTE + 1], suite = t.slice(fin, fin + 220), lu = acteDuMatch(m, 1);
+      if (!lu || RE_CODE_ICI.test(suite) || RE_TEXTE_ICI.test(suite) || RE_TRAITE_ICI.test(suite) || RE_ACTE_ICI.test(suite) || RE_HORS_ICI.test(suite)) return false;
+      if (lettreOuChiffre(t[m.index - 1]) || new RegExp(ART + LISTE + LIEN + "$").test(t.slice(Math.max(0, m.index - 60), m.index))) return false;
+      ajouterArticles(fin - liste.length, liste, lu, {});
       occuper(m.index, fin);
     });
     if (RE_PERSO_INV) parcourir(RE_PERSO_INV, (m) => {
@@ -491,7 +604,8 @@
       const p = RE_PERSO_ICI && RE_PERSO_ICI.exec(suite);
       const k = !p && RE_CODE_ICI.exec(suite);
       // La Constitution de 1946 ne doit pas être prise pour celle de 1958.
-      const tr = !p && !k && RE_TRAITE_ICI.exec(t.slice(fin, fin + 220));
+      let tr = !p && !k && RE_TRAITE_ICI.exec(t.slice(fin, fin + 220)), lu = tr && traiteDuMatch(tr);
+      if (!p && !k && !tr && (tr = RE_ACTE_ICI.exec(t.slice(fin, fin + 220))) && !(lu = acteDuMatch(tr, 1))) tr = null;
       const loi = !k && !tr && RE_TEXTE_ICI.exec(t.slice(fin, fin + 160));
       if (p && estLibre(fin, fin + p[0].length)) {
         ajouterArticles(debutListe, m[1], PERSO.textes.find((_, i) => p[i + 1] !== undefined).texte, base, fin + p[0].length);
@@ -504,7 +618,7 @@
         ajouterArticles(debutListe, m[1], texteDuMatch(loi, 1), base, fin + loi[0].length);
         occuper(m.index, fin + loi[0].length);
       } else if (tr && estLibre(fin, fin + tr[0].length)) {
-        ajouterArticles(debutListe, m[1], traiteDuMatch(tr), base, fin + tr[0].length);
+        ajouterArticles(debutListe, m[1], lu, base, fin + tr[0].length);
         occuper(m.index, fin + tr[0].length);
       } else if (h) {
         occuper(m.index, fin + h[0].length);
@@ -569,7 +683,7 @@
     return "Chambre des requêtes";
   }
 
-  return { detecter, plier, CODES: BASE.map(({ id, nom }) => ({ id, nom })) };
+  return { detecter, plier, CODES: BASE.map(({ id, nom }) => ({ id, nom })), ACTES: ACTES.map(([celex]) => { const a = acteConnu(celex); return { id: a.code, nom: a.nomCode }; }) };
   }
 
   const vide = { codes: [], textes: [], noms: [], juges: [] };
@@ -618,7 +732,7 @@
     return verdicts;
   }
 
-  const api = { detecter: (t, o) => courant.detecter(t, o), configurer, CODES: base.CODES };
+  const api = { detecter: (t, o) => courant.detecter(t, o), configurer, CODES: base.CODES, ACTES: base.ACTES };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.DetecteurJuridique = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

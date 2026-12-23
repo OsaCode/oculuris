@@ -102,6 +102,7 @@ actor Bibliotheque {
         "sport": "code-sport", "elec": "code-electoral",
     ]
 
+    private var actesLus: [String: ActeUE] = [:]
     private var cache: [String: Fiche] = [:]
     private let reserve = Reserve.habituelle
     private let base = BaseLegi.habituelle
@@ -183,7 +184,41 @@ actor Bibliotheque {
 
     // MARK: Traités
 
+    private func articleDActe(_ r: Reference, _ celex: String) async -> Contenu {
+        let base = BaseActes.habituelle, lu = r.numero ?? "", page = URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:\(celex)")
+        var acte = base.acte(celex) ?? actesLus[celex]
+        if acte == nil {
+            do {
+                acte = try await Task.detached {
+                    guard let f = try OfficeUE.trouver([celex], aujourdhui: aujourdhui())[celex] else { throw Erreur("ce numéro n'existe pas, ou l'acte n'a pas de texte français en ligne") }
+                    let a = try OfficeUE.telecharger(celex, f)
+                    // Gardé pour de bon si la source est installée, sinon jusqu'à la fermeture d'Oculuris.
+                    if base.installee { try? base.garder(a) }
+                    return a
+                }.value
+            } catch { return Contenu(titre: r.titre, corps: "Le texte n'a pas pu être téléchargé : \(error.localizedDescription).", lien: page, nomLien: "Ouvrir sur EUR-Lex") }
+        }
+        guard let acte else { return Contenu(titre: r.titre, corps: "Texte introuvable.", lien: page, nomLien: "Ouvrir sur EUR-Lex") }
+        actesLus[celex] = acte
+        let lien = URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:\(acte.version)")
+        // « art. 6-1 » s'écrit parfois pour « art. 6, § 1 ».
+        let morceaux = lu.split(separator: "-").map(String.init), numero = acte.article(lu) != nil ? lu : morceaux.first ?? lu
+        guard let a = acte.article(numero) else {
+            return Contenu(titre: r.titre, corps: "Cet acte n'a pas d'article \(lu)" + (acte.articles.last.map { " : le dernier est l'article \($0.num)." } ?? "."), lien: lien, nomLien: "Ouvrir sur EUR-Lex")
+        }
+        var x = r
+        x.numero = numero
+        var c = Contenu(titre: x.titre, corps: a.texte, lien: lien, nomLien: "Ouvrir sur EUR-Lex", trouve: true)
+        if !a.titre.isEmpty { c.details.append(a.titre) }
+        if numero != lu, morceaux.count > 1 { c.details.append("Mention du paragraphe \(morceaux[1])") }
+        if !acte.titre.isEmpty { c.details.append(acte.titre) }
+        c.details.append(acte.consolideAu.flatMap(dateLisible).map { "Version consolidée au \($0)" } ?? "Texte d'origine : aucune version consolidée en ligne")
+        c.citation = Citation(texte: a.texte, lien: lien?.absoluteString, numero: numero, code: r.code, nomCode: r.nomCode)
+        return c
+    }
+
     private func articleDeTraite(_ r: Reference) async -> Contenu {
+        if let c = r.code, c.hasPrefix("ue:") { return await articleDActe(r, String(c.dropFirst(3))) }
         guard let t = Traite.trouver(r.code), let lu = r.numero else { return Contenu(titre: r.titre, corps: "Référence incomplète.") }
         // « art. 6-1 CEDH » est une façon d'écrire « art. 6, § 1 ».
         let morceaux = lu.split(separator: "-").map(String.init), numero = morceaux.first ?? lu

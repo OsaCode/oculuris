@@ -75,6 +75,10 @@ const cas = [
   ["article 101 TFUE", "traite:tfue 101"], ["TFUE, art. 45", "traite:tfue 45"], ["article 267 du traité sur le fonctionnement de l'Union européenne", "traite:tfue 267"], ["art. 4 § 3 TUE", "traite:tue 4"], ["art. 6 du traité sur l'Union européenne", "traite:tue 6"],
   ["art. 47 de la Charte", "traite:charte 47"], ["art. 47 Charte UE", "traite:charte 47"], ["art. 1er de la Charte de l'environnement", ""],
   ["art. 4 DDHC", "traite:ddhc 4"], ["art. 16 de la Déclaration de 1789", "traite:ddhc 16"], ["art. 10 de la Déclaration universelle des droits de l'homme", ""],
+  ["art. 17 § 2 du RGPD", "ue:32016R0679 17"], ["RGPD, art. 6", "ue:32016R0679 6"], ["article 6 du règlement (UE) 2016/679 du Parlement européen et du Conseil du 27 avril 2016", "ue:32016R0679 6"],
+  ["art. 7 règl. (UE) n° 1215/2012", "ue:32012R1215 7"], ["art. 5 Bruxelles I bis", "ue:32012R1215 5"], ["art. 5 du règlement 44/2001", "ue:32001R0044 5"], ["art. 4 du règlement Rome II", "ue:32007R0864 4"], ["art. 13 du règlement (CEE) n° 1408/71", "ue:31971R1408 13"],
+  ["art. 6 bis de la directive 2011/83/UE", "ue:32011L0083 6 bis"], ["directive (UE) 2019/771 du 20 mai 2019, article 7", "ue:32019L0771 7"], ["art. 3 de la directive 93/13/CEE du Conseil, du 5 avril 1993", "ue:31993L0013 3"], ["art. 4 de la directive « droits des consommateurs »", "ue:32011L0083 4"],
+  ["art. 1 de la décision-cadre 2002/584/JAI", "ue:32002F0584 1"], ["art. 5 du règlement de copropriété", ""], ["art. 12 du règlement intérieur 2016/2017", ""], ["art. 2 de la directive 12/2011", ""],
   ["al. 8 du Préambule de 1946", "traite:preambule46 8"], ["8e alinéa du préambule de la Constitution du 27 octobre 1946", "traite:preambule46 8"], ["Préambule de 1946, al. 5", "traite:preambule46 5"], ["l'article 55 de la Constitution", "constitution 55"], ["article 3 de la loi du 5 juillet 1985", "loi:85-677 3"], ["25 CP par an", ""], ["en 2022 Civ. 1re", ""],
   ["12 janvier 2022 civ.", ""], ["3 civilement responsables", ""], ["3 com", ""], ["645 civilisations", ""], ["500 € com.", ""], ["party 12 comme", ""], ["il part 3 fois", ""],
 ];

@@ -62,6 +62,8 @@ struct BaseTraites: SourceOfficielle {
                                         source: "https://eur-lex.europa.eu/legal-content/FR/TXT/HTML/?uri=CELEX:")
     static let adresseEDH = "https://www.echr.coe.int/documents/d/echr/Convention_FRA"
     static let adresse1946 = "https://www.conseil-constitutionnel.fr/les-constitutions-dans-l-histoire/constitution-de-1946-ive-republique"
+    /// Oculuris se présente sous son nom : ces sites sont ouverts à la réutilisation.
+    static let agent = "Oculuris (https://github.com/OsaCode/oculuris)"
     let dossier: URL
     let source: String
     var nomFichier: String { "traites.sqlite" }
@@ -116,9 +118,8 @@ struct BaseTraites: SourceOfficielle {
     }
 
     private func telechargerTraite(_ id: String) throws -> [(String, [ArticleTraite])] {
-        func lire(_ u: String, _ entetes: [String] = []) -> Data? {
-            // Oculuris se présente sous son nom : ces sites sont ouverts à la réutilisation.
-            try? executer("/usr/bin/curl", ["-sSL", "--fail", "--retry", "2", "--max-time", "90", "-A", "Oculuris (https://github.com/OsaCode/oculuris)"] + entetes + [u])
+        func lire(_ u: String) -> Data? {
+            try? executer("/usr/bin/curl", ["-sSL", "--fail", "--retry", "2", "--max-time", "90", "-A", Self.agent, u])
         }
         let nom = Traite.trouver("traite:" + id)?.nom ?? id
         guard let t = Traite.trouver("traite:" + id) else { return [] }
@@ -133,10 +134,10 @@ struct BaseTraites: SourceOfficielle {
             return [(id, l)]
         default:
             let celex = ["tue": "12016M", "tfue": "12016E", "charte": "12016P"][id]!
-            // EUR-Lex d'abord ; Cellar, l'accès de l'Office des publications aux programmes, s'il refuse.
-            let essais: [() -> Data?] = [{ lire(source + celex + "/TXT") },
-                                         { lire("https://publications.europa.eu/resource/celex/\(celex)%2FTXT", ["-H", "Accept: application/xhtml+xml, text/html", "-H", "Accept-Language: fra"]) }]
-            for e in essais { if let d = e(), let l = Self.decouper(Self.lignes(html: d), t) { return [(id, l)] } }
+            // L'Office des publications d'abord, prévu pour les programmes ; la page d'EUR-Lex s'il ne répond pas.
+            let essais: [() -> [String]?] = [{ (try? OfficeUE.trouver([celex + "/TXT"], aujourdhui: aujourdhui()))?.values.first.flatMap { try? OfficeUE.lignes($0) } },
+                                             { lire(source + celex + "/TXT").map(Self.lignes(html:)) }]
+            for e in essais { if let x = e(), let l = Self.decouper(x, t) { return [(id, l)] } }
             throw Erreur("\(nom) : le site de l'Union européenne ne répond pas comme prévu, réessaie plus tard")
         }
     }
@@ -206,16 +207,21 @@ struct BaseTraites: SourceOfficielle {
             if let p = l.first, let m = correspond(p, "^\\((ex-articles? .*?)\\)(?: ?\\( ?\\d+ ?\\))*$") { a.note = m[1]; l.removeFirst() }
             // Dans la Charte, chaque article a un titre.
             if t.id == "charte", l.count > 1 { a.titre = l.removeFirst() }
-            // « a) » et son texte sont dans deux cases d'un tableau.
-            var p: [String] = [], attente = ""
-            for x in l {
-                if correspond(x, "^(?:[a-z]{1,4}\\)|[—–-]|\\d{1,2}\\.)$") != nil { attente += x + " "; continue }
-                p.append(attente + x)
-                attente = ""
-            }
-            a.texte = p.joined(separator: "\n\n")
+            a.texte = recollerListes(l).joined(separator: "\n\n")
             return a
         }
+    }
+
+    /// « a) » et son texte sont dans deux cases d'un tableau.
+    static func recollerListes(_ l: [String]) -> [String] {
+        var p: [String] = [], attente = ""
+        for x in l {
+            if correspond(x, "^(?:\\(?(?:[a-z]{1,4}|\\d{1,3})(?: (?:bis|ter|quater|quinquies|sexies))?\\)|[—–•-]|\\d{1,3}(?: (?:bis|ter))?\\.)$") != nil { attente += x + " "; continue }
+            p.append(attente + x)
+            attente = ""
+        }
+        if !attente.isEmpty { p.append(attente) }
+        return p
     }
 
     static func decouperEDH(_ texte: String) -> [(String, [ArticleTraite])]? {

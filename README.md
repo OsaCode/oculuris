@@ -1,6 +1,6 @@
 # Oculuris
 
-Application pour macOS qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, à la Convention européenne des droits de l'homme et aux traités de l'Union européenne, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
+Application pour macOS qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, à la Convention européenne des droits de l'homme, aux traités, règlements et directives de l'Union européenne, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
 
 Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`, `CE, ass., 20 oct. 1989, Nicolo`, `Cons. const., n° 71-44 DC`…
 
@@ -9,7 +9,7 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 | | Place sur le Mac | À télécharger |
 |---|---|---|
 | **Sans source locale** | moins de 10 Mo, plus les textes consultés gardés deux semaines | rien : chaque texte est cherché en ligne au clic |
-| **Avec les sources cochées par défaut** (Conseil constitutionnel, codes, lois, arrêts publiés) | 1,6 Go | 1,5 Go |
+| **Avec les sources cochées par défaut** (Conseil constitutionnel, textes européens, codes, lois, arrêts publiés) | 1,6 Go | 1,5 Go |
 | **Les mêmes, avec le Conseil d'État et le Tribunal des conflits** | 2,2 Go | 2,7 Go |
 | **Avec toutes les sources** | environ 5 Go (estimation) | 3,4 Go |
 
@@ -134,18 +134,21 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
 
-Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent d'EUR-Lex, de la Cour européenne des droits de l'homme et du Conseil constitutionnel.
+Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et du Conseil constitutionnel.
+
+Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac est téléchargé au premier clic, puis gardé. La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
 
 Un article cité sans code ni loi est ignoré. Dans les réglages, on peut choisir de le rattacher à un code, ou de **demander la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…).
 
 ## Sources locales (recommandées)
 
-Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Ils viennent des bases publiées par la DILA, l'administration qui édite Légifrance.
+Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Les textes français viennent des bases publiées par la DILA, l'administration qui édite Légifrance ; les textes européens, de l'Office des publications de l'Union européenne et de la Cour européenne des droits de l'homme.
 
 | Source | Contenu | Téléchargement | Place sur le Mac |
 |---|---|---|---|
 | Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
 | Traités européens | Convention européenne des droits de l'homme et ses protocoles, TUE, TFUE, Charte des droits fondamentaux, Constitution de 1946 | 3 Mo (estimation) | 2 Mo (estimation) |
+| Règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 15 Mo (estimation) |
 | Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 920 Mo les deux |
 | CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | 680 Mo sans les CAA ; environ 1 à 2 Go de plus avec (estimation) |
 | Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 610 Mo |
@@ -177,7 +180,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 ## Limites connues
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
-- Les textes de l'Union sont ceux de la version consolidée de 2016 ; les règlements et directives ne sont pas pris en charge. La Constitution de 1946 est donnée dans son texte d'origine, sans la révision de 1954.
+- Les traités de l'Union sont donnés dans leur version consolidée de 2016. Pour les règlements et directives, les annexes et les considérants ne sont pas affichés, et une version consolidée n'a pas de valeur officielle : seul le Journal officiel fait foi. La Constitution de 1946 est donnée dans son texte d'origine, sans la révision de 1954.
 - Les arrêts de la CJUE et de la CEDH, les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge.
 - Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
 - Les versions antérieures des articles demandent la source locale ou un accès PISTE.

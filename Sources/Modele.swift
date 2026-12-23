@@ -67,11 +67,15 @@ final class Detecteur {
         contexte.evaluateScript("""
         function _detecter(t, d) { return JSON.stringify(DetecteurJuridique.detecter(t, { codeParDefaut: d })); }
         function _configurer(l) { return JSON.stringify(DetecteurJuridique.configurer(JSON.parse(l))); }
+        function _actes() { return JSON.stringify(DetecteurJuridique.ACTES); }
         function _codes() { return JSON.stringify(DetecteurJuridique.CODES); }
         """)
         guard let json = contexte.objectForKeyedSubscript("_codes")?.call(withArguments: [])?.toString(),
               let liste = try? JSONDecoder().decode([CodeConnu].self, from: Data(json.utf8)) else { return nil }
         codes = liste
+        if let json = contexte.objectForKeyedSubscript("_actes")?.call(withArguments: [])?.toString() {
+            BaseActes.principaux = (try? JSONDecoder().decode([CodeConnu].self, from: Data(json.utf8))) ?? []
+        }
     }
 
     /// Ajoute les abréviations de l'utilisateur, et dit comment chacune a été comprise.

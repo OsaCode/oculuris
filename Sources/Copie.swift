@@ -34,6 +34,13 @@ struct Citation: Codable {
                 // « du TFUE », « de la Charte » : l'article suit le nom d'origine, même remplacé.
                 let lien = ["Convention", "Charte", "Déclaration", "Constitution"].contains { t.nom.hasPrefix($0) } ? "de la " : "du "
                 base = "\(alinea ? (n == .entiere ? "alinéa" : "al.") : mot) \(numero) " + (n == .entiere ? lien : "") + nom
+            } else if let nom = nomCode, code?.hasPrefix("ue:") == true {
+                // « règlement (UE) 2016/679 (RGPD) » ; en très abrégé, « RGPD » ou « règl. (UE) 2016/679 »
+                let surnom = nom.hasSuffix(")") ? nom.range(of: " (", options: .backwards).map { String(nom[$0.upperBound...].dropLast()) } : nil
+                let sigle = surnom.flatMap { s in s.contains(" ") && !["Rome", "Bruxelles", "NIS", "DSP", "MIF", "Data"].contains { s.hasPrefix($0) } || s.first?.isLowercase == true ? nil : s }
+                let court = sigle ?? nom.replacingOccurrences(of: "règlement", with: "règl.").replacingOccurrences(of: "directive", with: "dir.").replacingOccurrences(of: "décision-cadre", with: "déc.-cadre")
+                    .replacingOccurrences(of: surnom.map { " (\($0))" } ?? "\u{0}", with: "")
+                base = "\(mot) \(numero) " + (n == .entiere ? (nom.hasPrefix("règlement") ? "du " : "de la ") : "") + (n == .courte ? court : nom.replacingOccurrences(of: " n° ", with: " \(no) "))
             } else if let nom = nomCode, let type = ["loi", "ordonnance", "décret", "Constitution"].first(where: { nom.hasPrefix($0) }) {
                 let bref = ["loi": "L.", "ordonnance": "Ord.", "décret": "Décr.", "Constitution": "Const."][type]!
                 let choisi = perso[type.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()]
