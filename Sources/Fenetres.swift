@@ -425,6 +425,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let boutonSource = NSButton(title: "Chercher", target: nil, action: nil)
     private let ligneSource = NSStackView()
     private var enQuestion = false
+    var quandEchappe: (() -> Void)?
     /// Complète la référence avec ce que l'utilisateur a tapé, ou renvoie nil si ce n'est pas compris.
     var completer: ((Reference, String) -> Reference?)?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
@@ -456,7 +457,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         fenetre.styleMask.insert(.resizable)
         fenetre.contentMinSize = NSSize(width: 370, height: 160)
         fenetre.delegate = self
-        fenetre.echappement = { [weak self] in self?.cacher() }
+        fenetre.echappement = { [weak self] in
+            self?.cacher()
+            self?.quandEchappe?()
+        }
 
         fenetre.contentView = fond
         for v in [verre, voile] as [NSView] {
@@ -785,6 +789,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc private func ouvrirLien() {
         if let l = lien { NSWorkspace.shared.open(l) }
         cacher()
+        quandEchappe?()
     }
 
     @objc private func copierTexte() {

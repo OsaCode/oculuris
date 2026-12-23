@@ -59,7 +59,7 @@ Oculuris doit voir l'écran pour y repérer les références. Aucune image n'est
 
 1. Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, puis **Enregistrement de l'écran** (le nom varie un peu selon la version de macOS).
 2. Activez **Oculuris** dans la liste.
-3. Si macOS propose de quitter et rouvrir l'application, acceptez. Sinon, quittez Oculuris depuis son icône dans la barre du haut, puis rouvrez-la depuis le dossier Applications.
+3. Si macOS propose de quitter et rouvrir l'application, acceptez. Sinon, quittez Oculuris (clic droit sur son icône dans la barre du haut), puis rouvrez-la depuis le dossier Applications.
 
 macOS peut redemander cette autorisation de temps en temps : c'est normal.
 
@@ -79,11 +79,11 @@ Vous pouvez maintenant fermer le Terminal et supprimer le dossier téléchargé.
 | « Il manque les outils de développement d'Apple » | Faites l'étape 3, puis recommencez l'étape 2. |
 | « La compilation a échoué » | [Signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`. |
 | « macOS refuse de remplacer l'application » | Dans Réglages Système, Confidentialité et sécurité, Gestion des apps, activez Oculuris, puis réessayez. |
-| Aucune loupe n'apparaît | Cliquez sur l'icône d'Oculuris en haut de l'écran : la première ligne du menu indique s'il manque l'autorisation ou si l'application est en pause. |
+| Aucune loupe n'apparaît | Faites un clic droit sur l'icône d'Oculuris en haut de l'écran : la première ligne du menu indique s'il manque l'autorisation ou si l'application est en pause. |
 
 ### Mettre à jour
 
-À partir de la version 0.3, Oculuris vérifie une fois par jour s'il existe une nouvelle version. Si c'est le cas, cliquez sur son icône en haut de l'écran, puis sur **Mettre à jour vers la version…** : elle se télécharge, se prépare pendant une minute environ, puis Oculuris redémarre. Rien ne s'installe sans votre accord, et vos réglages sont conservés.
+À partir de la version 0.3, Oculuris vérifie une fois par jour s'il existe une nouvelle version. Si c'est le cas, faites un clic droit sur son icône en haut de l'écran, puis cliquez sur **Mettre à jour vers la version…** : elle se télécharge, se prépare pendant une minute environ, puis Oculuris redémarre. Rien ne s'installe sans votre accord, et vos réglages sont conservés.
 
 La vérification quotidienne se désactive dans les réglages. Il faut garder les outils d'Apple installés à l'étape 3.
 
@@ -92,7 +92,7 @@ Avec une version plus ancienne, téléchargez la nouvelle et refaites les étape
 ### Désinstaller
 
 1. Dans les réglages d'Oculuris, cliquez sur **Ouvrir le dossier** et supprimez les fichiers qui s'y trouvent.
-2. Cliquez sur l'icône d'Oculuris en haut de l'écran, puis sur **Quitter Oculuris**.
+2. Faites un clic droit sur l'icône d'Oculuris en haut de l'écran, puis cliquez sur **Quitter Oculuris**.
 3. Dans le dossier Applications, mettez Oculuris à la corbeille.
 
 ### Avec Git
@@ -106,7 +106,7 @@ bash oculuris/installer.sh
 
 Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. **Restez appuyé** une demi-seconde pour copier directement, sans ouvrir l'encart : la loupe devient une coche pendant deux secondes. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les dispositions et la jurisprudence. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
-L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
+**Un clic sur l'icône** de la barre des menus ouvre une barre de recherche : tapez « 1240 cciv » ou « art. 8 CEDH », puis Entrée. Un clic ailleurs, ou Échap, la referme. **Un clic droit** (ou Ctrl et clic) donne les options : mettre en pause, ouvrir les réglages, quitter. Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 
 ### Vos propres abréviations
 

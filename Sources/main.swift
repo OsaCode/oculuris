@@ -16,6 +16,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
     private var encart: Encart!
+    private var recherche: Recherche!
+    private let options = NSMenu()
     private var reactivite: Reactivite!
     private var reglages: Reglages!
     private var temoin: Flottante!
@@ -46,6 +48,18 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         miseAJour.surveiller()
         encart = Encart(bibliotheque: bibliotheque, codes: d.codes)
         encart.completer = { d.completer($0, source: $1) }
+        encart.quandEchappe = { [weak self] in self?.recherche.fermer() }
+        recherche = Recherche()
+        recherche.chercher = { [weak self] s, barre in self?.ouvrirSaisie(s, barre) ?? false }
+        // Une référence qu'on vient de copier est proposée ; il suffit d'appuyer sur Entrée.
+        recherche.proposition = {
+            guard let copie = NSPasteboard.general.string(forType: .string), copie.count < 80, !d.detecter(copie, codeParDefaut: "").isEmpty else { return "" }
+            return copie.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        recherche.quandFerme = { [weak self] in
+            self?.icone.button?.highlight(false)
+            self?.encart.cacher()
+        }
         reglages = Reglages(codes: d.codes, bibliotheque: bibliotheque, gardien: gardien, miseAJour: miseAJour)
         guetteur = Guetteur(detecteur: d)
         guetteur.codeParDefaut = Reglages.codeParDefaut
@@ -63,6 +77,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         loupes.quandClic = { [weak self] t, cadre in
             guard let self else { return }
+            self.recherche.fermer()
             self.encart.montrer(t.reference, pres: cadre) { await self.guetteur.verifier(t) }
         }
         reglages.quandStyleChange = { [weak self] in self?.loupes.changerStyle() }
@@ -121,17 +136,19 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         image?.isTemplate = true
         icone.button?.image = image
 
-        let menu = NSMenu()
-        menu.delegate = self
-        menu.autoenablesItems = false
+        icone.button?.toolTip = "Clic : chercher une référence\nClic droit : options"
+        icone.button?.target = self
+        icone.button?.action = #selector(cliquerIcone)
+        icone.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+
+        options.delegate = self
+        options.autoenablesItems = false
         etat.isEnabled = false
-        let chercher = NSMenuItem(title: "Chercher une référence…", action: #selector(chercherReference), keyEquivalent: "f")
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
         let redemarrer = NSMenuItem(title: "Redémarrer Oculuris", action: #selector(redemarrerApplication), keyEquivalent: "")
-        for i in [nouveaute, pause, autoriser, chercher, ouvrirReglages, redemarrer] { i.target = self }
+        for i in [nouveaute, pause, autoriser, ouvrirReglages, redemarrer] { i.target = self }
         let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in [etat, autoriser, pause, nouveaute, .separator(), chercher, ouvrirReglages, .separator(), redemarrer, quitter] { menu.addItem(i) }
-        icone.menu = menu
+        for i in [etat, autoriser, pause, nouveaute, .separator(), ouvrirReglages, .separator(), redemarrer, quitter] { options.addItem(i) }
 
         // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
         let principal = NSMenu()
@@ -186,33 +203,35 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func montrerReglages() { reglages.montrer() }
 
-    /// Saisie à la main, pour ce que la lecture de l'écran aurait manqué.
-    @objc private func chercherReference() {
-        let a = NSAlert()
-        a.messageText = "Chercher une référence"
-        a.informativeText = "Par exemple : 1240 cciv, L. 225-38 ccom, art. 37 loi n° 91-647"
-        let champ = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
-        if let copie = NSPasteboard.general.string(forType: .string), copie.count < 80,
-           !detecteur.detecter(copie, codeParDefaut: "").isEmpty { champ.stringValue = copie }
-        a.accessoryView = champ
-        a.addButton(withTitle: "Chercher")
-        a.addButton(withTitle: "Annuler")
-        a.window.initialFirstResponder = champ
-        NSApp.activate(ignoringOtherApps: true)
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        let saisie = champ.stringValue
+    /// Saisie à la main, pour ce que la lecture de l'écran aurait manqué. L'encart s'ouvre juste sous la barre.
+    private func ouvrirSaisie(_ saisie: String, _ barre: NSRect) -> Bool {
         let code = Reglages.codeParDefaut
         func lire(_ s: String) -> Reference? { detecteur.detecter(s, codeParDefaut: code).first { !$0.estArticle || $0.code != nil } }
         // « 2276 » seul : l'encart demandera d'où vient l'article.
         guard let r = lire(saisie) ?? lire("art. " + saisie) ?? detecteur.detecter("art. " + saisie, codeParDefaut: "").first else {
-            let b = NSAlert()
-            b.messageText = "Référence non reconnue"
-            b.informativeText = "Essaie avec le numéro suivi du code ou de la loi, par exemple 1240 cciv."
-            b.runModal()
+            encart.cacher()
+            return false
+        }
+        // L'encart laisse de la place pour une loupe : ici, un petit écart suffit.
+        encart.montrer(r, pres: NSRect(x: barre.minX, y: barre.minY + 14, width: barre.width, height: barre.height - 14))
+        return true
+    }
+
+    /// Clic gauche : la recherche. Clic droit, ou Ctrl et clic : les options.
+    @objc private func cliquerIcone() {
+        guard let b = icone.button, let f = b.window else { return }
+        let e = NSApp.currentEvent
+        if e?.type == .rightMouseUp || (e?.type == .leftMouseUp && e?.modifierFlags.contains(.control) == true) {
+            recherche.fermer()
+            // Le menu n'est attaché que le temps de l'ouvrir : sinon, il répondrait aussi au clic gauche.
+            icone.menu = options
+            b.performClick(nil)
+            icone.menu = nil
             return
         }
-        let souris = NSEvent.mouseLocation
-        encart.montrer(r, pres: NSRect(x: souris.x, y: souris.y, width: 1, height: 1))
+        recherche.basculer(depuis: f.convertToScreen(b.convert(b.bounds, to: nil)))
+        // Le bouton s'éteint de lui-même à la fin du clic : on le rallume juste après.
+        DispatchQueue.main.async { [weak self] in self?.icone.button?.highlight(self?.recherche.ouverte == true) }
     }
 }
 
