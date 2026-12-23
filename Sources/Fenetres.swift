@@ -578,8 +578,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             var c: Contenu
             do { c = try await bibliotheque.chercher(r) } catch {
                 c = Contenu(titre: r.titre, corps: "La recherche a échoué : \(error.localizedDescription).",
-                            lien: r.estArticle ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r),
-                            nomLien: r.estArticle ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
+                            lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r),
+                            nomLien: r.estArticle || r.juridiction != nil ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
             }
             if numero == demande && fenetre.isVisible { remplir(c, r) }
         }
@@ -612,7 +612,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         guard let l = link as? String, let r = reference, let c = contenu else { return false }
         if l == "autres" {
             var liste = Contenu(titre: r.titre, details: ["Choisis \(r.estArticle ? "le texte" : "l'arrêt") cité : Oculuris s'en souviendra"], corps: "",
-                                lien: r.estArticle ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
+                                lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle || r.juridiction != nil ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
             liste.candidats = c.candidats
             remplir(liste, r)
         } else if l.hasPrefix("choix:") {

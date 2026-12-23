@@ -3,7 +3,14 @@ import Foundation
 /// Lance les téléchargements de la base officielle et raconte où ils en sont.
 @MainActor
 final class GardienBase {
-    private let base = BaseLegi.habituelle
+    /// Dans l'ordre des téléchargements : les plus légers d'abord.
+    private let bases: [(nom: String, poids: String, parties: Set<PartieLocale>, base: SourceOfficielle)] = [
+        ("Conseil constitutionnel", "13 Mo", [.constit], BaseDecisions.constit),
+        ("Cour de cassation, arrêts publiés", "250 Mo", [.cass], BaseDecisions.cassation),
+        ("Cour de cassation, arrêts inédits", "660 Mo", [.inca], BaseDecisions.inedits),
+        ("Codes et lois", "1,2 Go", [.codes, .lois], BaseLegi.habituelle),
+        ("Jurisprudence administrative", "1,2 Go", [.ce, .caa], BaseDecisions.administratives),
+    ]
     private var tache: Task<Void, Never>?
     private var minuterie: Timer?
     private(set) var message = ""
@@ -11,8 +18,8 @@ final class GardienBase {
     var quandChange: (() -> Void)?
 
     var enCours: Bool { tache != nil }
-    var installee: Bool { base.installee }
-    var contientLois: Bool { base.contientLois }
+    /// Ce qui est vraiment sur le Mac, quelles que soient les cases cochées.
+    var presentes: Set<PartieLocale> { bases.reduce(into: []) { $0.formUnion($1.base.parties) } }
 
     /// Vérifie au lancement, puis toutes les six heures. Ne touche à rien si la base n'est pas installée.
     func surveiller() {
@@ -22,56 +29,78 @@ final class GardienBase {
         }
     }
 
-    private func actualiserEnFond() { if installee { lancer(complete: false) } }
+    private func actualiserEnFond() { if bases.contains(where: \.base.installee) { lancer(complete: false) } }
 
+    /// Avec `complete`, applique les cases cochées : télécharge ce qui manque et retire le reste. Sinon, met seulement à jour ce qui est installé.
     func lancer(complete: Bool) {
         guard tache == nil else { return }
+        let voulues = PartieLocale.choisies
+        let aTraiter = bases.filter { $0.base.installee || (complete && !voulues.isDisjoint(with: $0.parties)) }
+        guard !aTraiter.isEmpty else { return dire("Coche au moins une source à télécharger.") }
+        enTete = ""
         dire("Connexion au site officiel…")
-        let base = self.base
         tache = Task { [weak self] in
-            let travail = Task.detached(priority: .utility) {
-                try base.actualiser(complete: complete) { etape in Task { @MainActor in self?.suivre(etape) } }
-            }
+            var echecs: [String] = []
             do {
-                try await withTaskCancellationHandler { try await travail.value } onCancel: { travail.cancel() }
-                self?.finir("")
-            } catch is CancellationError {
-                self?.finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.")
-            } catch { self?.finir("Échec : \(error.localizedDescription).") }
+                for b in aTraiter {
+                    self?.commencer(b.nom)
+                    let travail = Task.detached(priority: .utility) {
+                        if complete, voulues.isDisjoint(with: b.parties) { return try b.base.supprimer() }
+                        try b.base.actualiser(complete: complete, voulues: voulues.intersection(b.parties)) { etape in Task { @MainActor in self?.suivre(etape, b.nom) } }
+                    }
+                    // Une source en panne n'empêche pas les suivantes.
+                    do { try await withTaskCancellationHandler { try await travail.value } onCancel: { travail.cancel() } } catch is CancellationError { throw CancellationError() } catch {
+                        echecs.append("\(b.nom) : \(error.localizedDescription).")
+                    }
+                }
+                self?.finir(echecs.joined(separator: "\n"))
+            } catch { self?.finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.") }
         }
     }
 
     func annuler() { tache?.cancel() }
 
-    func supprimer() {
-        guard tache == nil else { return }
-        do {
-            try base.supprimer()
-            dire("")
-        } catch { dire("Suppression impossible : \(error.localizedDescription)") }
+    /// Ce que fera le bouton, d'après les cases cochées.
+    var aFaire: String {
+        let voulues = PartieLocale.choisies, presentes = presentes
+        let nouvelles = bases.filter { !voulues.intersection($0.parties).isSubset(of: presentes) }
+        let retirees = PartieLocale.allCases.filter { presentes.contains($0) && !voulues.contains($0) }
+        var l: [String] = []
+        if !nouvelles.isEmpty { l.append("À télécharger : " + nouvelles.map { "\($0.nom) (\($0.poids))" }.joined(separator: ", ") + ".") }
+        if !retirees.isEmpty { l.append("À retirer de ce Mac : " + retirees.map(\.nom).joined(separator: ", ") + ". Il faudra les retélécharger pour les retrouver.") }
+        return l.joined(separator: "\n")
     }
 
-    /// Phrase à montrer quand rien n'est en cours.
+    /// Place prise, au total et par source.
     var bilan: String {
-        guard installee else { return "Tous les codes, et les lois, ordonnances et décrets en vigueur, à jour chaque jour et avec leurs versions antérieures, même hors connexion. Téléchargement unique de 1,2 Go." }
-        let date = base.date.flatMap { dateLisible(jourISO($0)) } ?? "date inconnue"
-        return "À jour au \(date). Taille : \(ByteCountFormatter.string(fromByteCount: base.octets, countStyle: .file))."
-            + (base.contientLois ? "" : "\nCette copie ne contient que les codes. Pour y ajouter les lois, ordonnances et décrets, il faut la retélécharger une fois (1,2 Go).")
+        let l = bases.filter(\.base.installee)
+        guard !l.isEmpty else { return "Rien sur ce Mac pour l'instant : les textes sont cherchés en ligne, avec du retard." }
+        let f = { (n: Int64) in ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
+        return "Place prise sur ce Mac : \(f(l.reduce(0) { $0 + $1.base.octets }))\n" + l.map { b in
+            "• \(b.nom) : \(f(b.base.octets)), à jour au \(b.base.date.flatMap { dateLisible(jourISO($0)) } ?? "date inconnue")"
+        }.joined(separator: "\n")
     }
 
-    private func suivre(_ e: EtapeBase) {
-        guard enCours else { return }
+    private var enTete = ""
+    private func commencer(_ nom: String) {
+        enTete = nom
+        progression = nil
+        dire("\(nom) : recherche des mises à jour…")
+    }
+
+    private func suivre(_ e: EtapeBase, _ nom: String) {
+        guard enCours, nom == enTete else { return }
         switch e {
         case .telechargement(let recus, let total):
             progression = total.map { Double(recus) / Double(max($0, 1)) }
             let f = { (n: Int64) in ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
-            dire("Téléchargement : \(f(recus))" + (total.map { " sur \(f($0))" } ?? ""))
+            dire("\(nom) : \(f(recus))" + (total.map { " sur \(f($0))" } ?? ""))
         case .lecture(let n):
             progression = nil
-            dire("Rangement des articles : \(n) lus. Cela prend quelques minutes.")
+            dire("\(nom) : rangement, \(n) textes lus. Cela prend quelques minutes.")
         case .misesAJour(let faites, let total):
             progression = Double(faites) / Double(max(total, 1))
-            dire("Mises à jour quotidiennes : \(faites) sur \(total)")
+            dire("\(nom) : mise à jour \(faites + 1) sur \(total)")
         }
     }
 

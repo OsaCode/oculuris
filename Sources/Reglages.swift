@@ -55,7 +55,16 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let etatBase = NSTextField(wrappingLabelWithString: "")
     private let barre = NSProgressIndicator()
     private let boutonBase = NSButton(title: "", target: nil, action: nil)
-    private let supprimerBase = NSButton(title: "Supprimer", target: nil, action: nil)
+    /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
+    private let casesSources: [(partie: PartieLocale, case: NSButton)] = [
+        (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
+        (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
+        (.caa, "CAA", "Cours administratives d'appel"), (.cass, "Arrêts publiés", "Arrêts de la Cour de cassation publiés au Bulletin"), (.inca, "Inédits", "Arrêts de la Cour de cassation non publiés"),
+    ].map { p, titre, aide in
+        let b = NSButton(checkboxWithTitle: titre, target: nil, action: nil)
+        b.toolTip = aide
+        return (p, b)
+    }
     private let ident = NSTextField()
     private let secret = NSSecureTextField()
     private let etat = NSTextField(wrappingLabelWithString: "")
@@ -120,8 +129,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         barre.maxValue = 1
         boutonBase.target = self
         boutonBase.action = #selector(agirSurBase)
-        supprimerBase.target = self
-        supprimerBase.action = #selector(retirerBase)
+        for (_, c) in casesSources {
+            c.target = self
+            c.action = #selector(changerSources)
+        }
         verifAuto.target = self
         verifAuto.action = #selector(changerVerification)
         boutonMaj.target = self
@@ -142,8 +153,6 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         delai.spacing = 8
         let espace = NSStackView(views: [ouvrirDossier, stockage])
         espace.spacing = 10
-        let actionsBase = NSStackView(views: [boutonBase, supprimerBase])
-        actionsBase.spacing = 8
         let boutons = NSStackView(views: [enregistrer, inscription])
         boutons.spacing = 8
 
@@ -152,6 +161,13 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             l.widthAnchor.constraint(equalToConstant: 150).isActive = true
             let p = NSStackView(views: [l] + vues)
             p.spacing = 10
+            return p
+        }
+        func source(_ nom: String, _ parties: [PartieLocale]) -> NSStackView {
+            let l = NSTextField(labelWithString: nom)
+            l.widthAnchor.constraint(equalToConstant: 190).isActive = true
+            let p = NSStackView(views: [l] + casesSources.filter { parties.contains($0.partie) }.map(\.case))
+            p.spacing = 14
             return p
         }
         for s in [opaciteLoupe, opacitePastille, translucidite] { s.widthAnchor.constraint(equalToConstant: 180).isActive = true }
@@ -191,8 +207,14 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             intitule("Encart"), ligneType, ligneVerre, exemple,
         ]
         textes = [
+            intitule("Sources locales"),
+            note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
+            source("Conseil constitutionnel", [.constit]),
+            source("Dispositions légales", [.codes, .lois]),
+            source("Jurisprudence administrative", [.ce, .caa]),
+            source("Jurisprudence judiciaire", [.cass, .inca]),
+            boutonBase, barre, etatBase,
             intitule("Article cité sans code ni loi"), choixCode,
-            intitule("Base officielle des codes et des lois (recommandée)"), etatBase, barre, actionsBase,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
             note("Il donne les arrêts récents. Sans lui, l'application utilise des copies libres. Les identifiants restent dans le trousseau de ce Mac."),
@@ -238,7 +260,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [onglets, genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [onglets, genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, etatBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         let vue = NSView()
         vue.addSubview(pile)
@@ -438,25 +460,24 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
 
     private func actualiserBase() {
         // Un message d'échec reste affiché au-dessus du bilan jusqu'à la prochaine action.
-        etatBase.stringValue = gardien.enCours ? gardien.message : [gardien.message, gardien.bilan].filter { !$0.isEmpty }.joined(separator: "\n")
+        for (p, c) in casesSources {
+            c.state = p.choisie ? .on : .off
+            c.isEnabled = !gardien.enCours
+        }
+        etatBase.stringValue = (gardien.enCours ? [gardien.message] : [gardien.message, gardien.aFaire, gardien.bilan]).filter { !$0.isEmpty }.joined(separator: "\n")
         barre.isHidden = !gardien.enCours || gardien.progression == nil || onglet != .textes
         barre.doubleValue = gardien.progression ?? 0
-        boutonBase.title = gardien.enCours ? "Interrompre" : !gardien.installee ? "Télécharger" : gardien.contientLois ? "Mettre à jour" : "Ajouter les lois"
-        supprimerBase.isHidden = gardien.enCours || !gardien.installee
+        boutonBase.title = gardien.enCours ? "Interrompre" : "Télécharger et mettre à jour"
+        if fenetre.isVisible, onglet == .textes { ajusterFenetre() }
     }
 
     @objc private func agirSurBase() {
         if gardien.enCours { gardien.annuler() } else { gardien.lancer(complete: true) }
     }
 
-    @objc private func retirerBase() {
-        let a = NSAlert()
-        a.messageText = "Supprimer la base officielle ?"
-        a.informativeText = "Il faudra la retélécharger (1,2 Go) pour retrouver les articles à jour et leurs versions antérieures."
-        a.addButton(withTitle: "Annuler")
-        a.addButton(withTitle: "Supprimer")
-        guard a.runModal() == .alertSecondButtonReturn else { return }
-        gardien.supprimer()
+    @objc private func changerSources(_ b: NSButton) {
+        for (p, c) in casesSources where c === b { p.choisie = c.state == .on }
+        actualiserBase()
     }
 
     @objc private func changerReactivite() {

@@ -15,6 +15,9 @@ struct Citation: Codable {
     var date: String?
     var pourvoi: String?
     var publication: String?
+    /// « CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation.
+    var juridiction: String?
+    var ville: String?
 
     var estArret: Bool { numero == nil }
 
@@ -34,6 +37,13 @@ struct Citation: Codable {
             case .entiere: base = "article \(numero) du \(nomCode ?? "")"
             }
             return ([base.trimmingCharacters(in: .whitespaces)] + [precision].compactMap { $0 }).joined(separator: ", ")
+        }
+        if let j = juridiction {
+            // « CE, ass., 30 oct. 2009, n° 298348 » ou « Conseil d'État, assemblée, 30 octobre 2009, n° 298348 »
+            let sigle = ["CC": "Cons. const.", "TC": "T. confl."][j] ?? j
+            let tete = n == .entiere ? (Reference.juridictions[j] ?? j) + (ville.map { " de \($0)" } ?? "") : sigle + (ville.map { " \($0)" } ?? "")
+            let f = formation.flatMap { ["Assemblée": n == .entiere ? "assemblée" : "ass.", "Section": n == .entiere ? "section" : "sect."][$0] }
+            return ([tete, f, date.flatMap { Copie.jour($0, court: n != .entiere) }, pourvoi.map { "n° \($0)" }].compactMap { $0 }).joined(separator: ", ")
         }
         let chambre = Copie.Chambre.trouver(formation)
         let p = pourvoi.map { "n° \($0)" }

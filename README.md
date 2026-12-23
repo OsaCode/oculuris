@@ -1,8 +1,20 @@
 # Oculuris
 
-Application pour macOS qui repère à l'écran les références à des articles de code ou de loi et à des arrêts de la Cour de cassation, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
+Application pour macOS qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
 
-Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`…
+Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`, `CE, ass., 20 oct. 1989, Nicolo`, `Cons. const., n° 71-44 DC`…
+
+## Place nécessaire
+
+| | Place sur le Mac | À télécharger |
+|---|---|---|
+| **Sans source locale** | moins de 10 Mo, plus les textes consultés gardés deux semaines | rien : chaque texte est cherché en ligne au clic |
+| **Avec les sources cochées par défaut** (Conseil constitutionnel, codes, lois, arrêts publiés) | environ 1 Go | 1,5 Go |
+| **Avec toutes les sources** | environ 3 Go | 3,4 Go |
+
+La place prise par les sources est une estimation ; l'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
+
+L'installation demande aussi les outils de développement d'Apple, qui occupent quelques Go s'ils ne sont pas déjà sur le Mac.
 
 ## Installation
 
@@ -93,15 +105,15 @@ bash oculuris/installer.sh
 
 Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. **Restez appuyé** une demi-seconde pour copier directement, sans ouvrir l'encart : la loupe devient une coche pendant deux secondes. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation ou en encadré Notion, avec des réglages séparés pour les articles et les arrêts. Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
-L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages ont quatre onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Textes et sources** (article cité sans code, base officielle, durée de conservation, accès PISTE) et **Copiage**.
+L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages ont quatre onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si la base officielle est installée. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ### Arrêts sans numéro de pourvoi
 
-Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction.
+Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction. Les décisions administratives et constitutionnelles citées sans numéro suivent la même règle.
 
 Le nom de l'affaire peut être écrit avant la date, et le rang de la chambre avant « cass. » : « 3ème cass. ERDF 28 janvier 2015 ».
 
@@ -113,19 +125,29 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 ### Lois, ordonnances et décrets
 
-Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la base officielle ci-dessous. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
+Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
 
 Un article cité sans code ni loi est ignoré. Dans les réglages, on peut choisir de le rattacher à un code.
 
-## Base officielle des codes et des lois (recommandée)
+## Sources locales (recommandées)
 
-Dans les réglages, le bouton **Télécharger** installe sur votre Mac une copie de la base officielle des codes, des lois, des ordonnances et des décrets en vigueur, publiée chaque jour par la DILA, l'administration qui édite Légifrance. Elle apporte :
+Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Ils viennent des bases publiées par la DILA, l'administration qui édite Légifrance.
 
-- des articles à jour, actualisés automatiquement tant qu'Oculuris est ouvert ;
-- toutes les versions antérieures de chaque article, avec deux flèches pour passer de l'une à l'autre ;
-- une consultation immédiate, même hors connexion.
+| Source | Contenu | Téléchargement | Place estimée |
+|---|---|---|---|
+| Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 15 Mo |
+| Codes, lois | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures | 1,2 Go, pour l'un ou les deux | 0,5 à 1 Go |
+| CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | jusqu'à 1,2 Go |
+| Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 300 Mo |
+| Inédits | Cour de cassation, autres arrêts | 660 Mo | 700 Mo |
 
-Le téléchargement initial pèse 1,2 Go et demande 5 Go libres pendant l'installation. Il reprend où il s'est arrêté s'il est interrompu. Une base installée avant la version 0.9 ne contient que les codes : le bouton **Ajouter les lois** la retélécharge. Les mises à jour quotidiennes pèsent ensuite quelques mégaoctets.
+Elles apportent :
+
+- des textes à jour, actualisés automatiquement tant qu'Oculuris est ouvert ;
+- une consultation immédiate, même hors connexion ;
+- toutes les versions antérieures des articles, avec deux flèches pour passer de l'une à l'autre.
+
+Un téléchargement interrompu reprend où il s'est arrêté. Décocher une source puis cliquer sur le même bouton la retire du Mac.
 
 Les flèches suivent l'article comme Légifrance : une version antérieure peut donc porter sur un tout autre sujet si l'article a été renuméroté. L'ancien article 1240 du Code civil, par exemple, traitait du paiement ; l'équivalent de l'actuel 1240 était l'article 1382.
 
@@ -133,9 +155,9 @@ Les flèches suivent l'article comme Légifrance : une version antérieure peut 
 
 | Source | Contenu | Accès |
 |---|---|---|
-| [Base LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/) de la DILA | codes, lois, ordonnances et décrets en vigueur, avec leurs versions | libre, à télécharger depuis les réglages |
-| [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre, utilisé sans la base officielle |
-| [antoinejeannot/jurisprudence](https://huggingface.co/datasets/antoinejeannot/jurisprudence) sur Hugging Face | arrêts, d'après Judilibre | libre |
+| Bases [LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/), [CONSTIT](https://echanges.dila.gouv.fr/OPENDATA/CONSTIT/), [JADE](https://echanges.dila.gouv.fr/OPENDATA/JADE/), [CASS](https://echanges.dila.gouv.fr/OPENDATA/CASS/) et [INCA](https://echanges.dila.gouv.fr/OPENDATA/INCA/) de la DILA | textes et décisions, voir ci-dessus | libre, à télécharger depuis les réglages |
+| [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre, utilisé sans la source locale |
+| [antoinejeannot/jurisprudence](https://huggingface.co/datasets/antoinejeannot/jurisprudence) sur Hugging Face | arrêts, d'après Judilibre, jusqu'à mars 2025 | libre, utilisé sans la source locale |
 | API Légifrance et Judilibre | textes à jour | compte [PISTE](https://piste.gouv.fr) gratuit |
 
 Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres licences.
@@ -145,9 +167,9 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 ## Limites connues
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
-- Les décisions du Conseil d'État et du Conseil constitutionnel et la CEDH ne sont pas prises en charge.
+- La CJUE, la CEDH, les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge.
 - Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
-- Les versions antérieures des articles demandent la base officielle ou un accès PISTE.
+- Les versions antérieures des articles demandent la source locale ou un accès PISTE.
 
 ## Développement
 
@@ -160,7 +182,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Copie.swift` | mise en forme des textes copiés |
 | `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |
 | `Sources/Sources.swift` | recherche des textes en ligne |
-| `Sources/BaseLegi.swift`, `GardienBase.swift` | base officielle : téléchargement, mises à jour, versions |
+| `Sources/Archives.swift`, `BaseLegi.swift`, `BaseDecisions.swift`, `GardienBase.swift` | sources locales : téléchargement, mises à jour, lecture |
 | `Sources/MiseAJour.swift` | mises à jour depuis GitHub |
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |

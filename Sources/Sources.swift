@@ -52,6 +52,7 @@ struct Rangs<T: Decodable>: Decodable {
 /// Liste de textes, quelle que soit la forme choisie par la source.
 struct Souple: Decodable {
     var valeurs: [String]
+    init(_ v: [String]) { valeurs = v }
     init(from d: Decoder) throws {
         let c = try d.singleValueContainer()
         valeurs = (try? c.decode([String].self)) ?? (try? c.decode(String.self)).map { [$0] } ?? []
@@ -115,6 +116,8 @@ actor Bibliotheque {
     func chercher(_ r: Reference) async throws -> Contenu {
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature != nil { return articleDeLoi(r) }
+        if r.juridiction != nil { return decision(r) }
+        if !r.estArticle, let p = r.pourvoi, let c = arretLocal(r, p) { return c }
         if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
         // La base officielle locale passe avant tout : complète, à jour et immédiate.
         if r.estArticle, base.installee, let code = r.code, let numero = r.numero,
@@ -176,12 +179,117 @@ actor Bibliotheque {
         return c
     }
 
+    // MARK: Décisions des bases locales
+
+    /// Les arrêts publiés d'abord, puis les inédits, s'ils sont installés.
+    private func arretsLocaux(numero: String? = nil, date: String? = nil) -> [Decision] {
+        [BaseDecisions.cassation, .inedits].flatMap { $0.decisions("CASS", numero: numero, date: date) }.map { d in
+            Decision(id: d.id, number: d.num.isEmpty ? nil : d.num, chamber: d.formation, decision_date: d.date, solution: d.solution.isEmpty ? nil : d.solution,
+                     summary: d.resume.isEmpty ? nil : d.resume, text: d.texte, publication: d.mentionPublication.map { [$0] },
+                     themes: d.themes.isEmpty ? nil : Souple(d.themes.components(separatedBy: "\n")))
+        }
+    }
+
+    private func arretLocal(_ r: Reference, _ pourvoi: String) -> Contenu? {
+        let l = arretsLocaux(numero: pourvoi), jour = r.date.flatMap(dateISO)
+        guard let d = l.first(where: { $0.decision_date == jour }) ?? l.first(where: { $0.summary != nil }) ?? l.first else { return nil }
+        return contenu(d, r)
+    }
+
+    /// Décision du Conseil constitutionnel ou d'une juridiction administrative.
+    private func decision(_ r: Reference) -> Contenu {
+        let j = r.juridiction ?? "CE", nom = Reference.juridictions[j] ?? j
+        let (base, partie) = BaseDecisions.pour(j)
+        func echec(_ m: String) -> Contenu { Contenu(titre: r.titre, corps: m, lien: Self.rechercheLegifrance(r)) }
+        guard base.parties.contains(partie) else {
+            return echec("Pour lire cette décision dans Oculuris, ouvre les réglages, onglet Textes et sources, coche « \(partie == .constit ? "Conseil constitutionnel" : partie == .ce ? "CE et TC" : "CAA") », puis télécharge.")
+        }
+        let jour = r.date.flatMap(dateISO)
+        var remarques: [String] = [], douteux = false
+        var l = r.pourvoi.map { base.decisions(j, numero: $0) } ?? []
+        if let jour, !l.isEmpty {
+            let memes = l.filter { $0.date == jour }
+            if memes.isEmpty {
+                remarques.append("Attention : ce numéro correspond à une décision du \(dateLisible(l[0].date) ?? "?")")
+                douteux = true
+            } else { l = memes }
+        }
+        let parNumero = !l.isEmpty
+        if l.isEmpty, let jour {
+            l = base.decisions(j, date: jour)
+            if let n = r.pourvoi, !l.isEmpty {
+                remarques.append("Attention : aucune décision n° \(n) ; voici celles du même jour")
+                douteux = true
+            }
+            func plie(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased() }
+            let bonnes = l.filter { d in
+                let f = plie(d.formation)
+                if let v = r.ville, !plie(d.nomJuridiction).contains(plie(v)) { return false }
+                if r.formation == "Assemblée" { return f.contains("assemblee") }
+                if r.formation == "Section" { return f.hasPrefix("section") }
+                return true
+            }
+            if !bonnes.isEmpty { l = bonnes }
+        }
+        guard !l.isEmpty else {
+            return echec("Décision absente de la base officielle." + (j == "CE" || j == "TC" ? " Elle ne contient pas toutes les décisions anciennes." : "") + " Vérifie la date et le numéro.")
+        }
+        func num(_ d: DecisionLocale) -> String { d.num.isEmpty ? d.id : d.num }
+        // Une décision peut porter plusieurs numéros : on garde celui qui est cité.
+        func numeroCite(_ d: DecisionLocale) -> String? {
+            if d.num.isEmpty { return nil }
+            return parNumero && j != "CC" && BaseDecisions.numeros(d.num).count > 1 ? r.pourvoi : d.num.replacingOccurrences(of: " ! ", with: ", ")
+        }
+        func candidats(_ l: [DecisionLocale]) -> [Candidat] {
+            l.map { d in
+                let s = (d.resume.isEmpty ? (j == "CC" ? d.titre : String(d.texte.prefix(400))) : d.resume).replacingOccurrences(of: "\n", with: " ")
+                return Candidat(numero: num(d), publication: [d.formation, d.mentionPublication ?? ""].filter { !$0.isEmpty }.joined(separator: ", "),
+                                themes: d.themes.isEmpty ? [] : [String(d.themes.replacingOccurrences(of: "\n", with: " ").prefix(180))], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
+            }
+        }
+        var choisie = l[0]
+        if l.count > 1, !parNumero {
+            let v = r.voisinage ?? ["", ""]
+            let c = Contexte.classer(proche: v[0], large: v[1], l.map { ($0.themes + " " + $0.titre, $0.resume, $0.texte) })
+            l = c.ordre.map { l[$0] }
+            if let n = ChoixArrets.lire(r), let d = l.first(where: { num($0) == n }) {
+                choisie = d
+                remarques.insert("Décision que tu as choisie pour cette mention", at: 0)
+            } else if c.net {
+                choisie = l[0]
+                remarques.append("Retrouvée d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est la bonne")
+                douteux = true
+            } else {
+                var x = echec("")
+                x.details = remarques + ["Pas de numéro : \(l.count) décisions possibles, les plus proches de tes notes en premier"]
+                x.candidats = candidats(l)
+                return x
+            }
+        } else if !parNumero { remarques.append("Retrouvée sans numéro : seule décision correspondante dans la base") }
+        let d = choisie
+        let ville = j == "CAA" ? r.ville ?? d.nomJuridiction.range(of: "(?<= de )\\S+$", options: .regularExpression).map { d.nomJuridiction[$0].capitalized } : nil
+        var c = Contenu(titre: [ville.map { "Cour administrative d'appel de \($0)" } ?? nom, d.formation.isEmpty || j == "CC" ? nil : d.formation, dateLisible(d.date), numeroCite(d).map { "n° \($0)" }].compactMap { $0 }.joined(separator: ", "),
+                        corps: "", lien: d.lien, trouve: true)
+        c.details = (r.nom.map { ["Décision connue sous le nom de \($0)"] } ?? []) + remarques
+        if j == "CC", !d.titre.isEmpty { c.details.append(d.titre) }
+        if let m = d.mentionPublication { c.details.append(m) }
+        if !d.solution.isEmpty { c.details.append("Solution : \(d.solution)") }
+        c.corps = [d.resume.isEmpty ? (d.themes.isEmpty ? "" : "THÈMES\n" + d.themes) : "RÉSUMÉ\n" + d.resume, (d.resume + d.themes).isEmpty ? d.texte : "TEXTE INTÉGRAL\n" + d.texte]
+            .filter { !$0.isEmpty }.joined(separator: "\n\n")
+        if douteux { c.aVerifier = true }
+        if l.count > 1, !parNumero { c.candidats = candidats(l.filter { $0.id != d.id }) }
+        let f = d.formation.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased()
+        c.citation = Citation(texte: d.resume.isEmpty && j == "CC" ? d.titre : d.resume, lien: d.lien?.absoluteString, formation: f.contains("assemblee") ? "Assemblée" : f.hasPrefix("section") ? "Section" : nil,
+                              date: d.date, pourvoi: numeroCite(d), publication: d.mentionPublication, juridiction: j, ville: ville)
+        return c
+    }
+
     /// Article d'une loi, d'une ordonnance, d'un décret ou de la Constitution : seule la base officielle locale les contient.
     private func articleDeLoi(_ r: Reference) -> Contenu {
         func echec(_ message: String, _ lien: URL? = nil) -> Contenu { Contenu(titre: r.titre, corps: message, lien: lien ?? Self.rechercheLegifrance(r)) }
         guard let nature = r.nature, let numero = r.numero else { return echec("Référence incomplète.") }
         guard base.contientLois else {
-            return echec(base.installee ? "Ta copie de la base officielle ne contient que les codes. Pour ajouter les lois, ouvre les réglages, onglet Textes et sources, puis clique sur Ajouter les lois."
+            return echec(base.installee ? "Ta copie de la base officielle ne contient que les codes. Pour ajouter les lois, ouvre les réglages, onglet Textes et sources, coche « Lois », puis télécharge."
                 : "Les lois, ordonnances et décrets demandent la base officielle. Elle se télécharge dans les réglages, onglet Textes et sources.")
         }
         let jour = r.date.flatMap(dateISO)
@@ -440,7 +548,7 @@ actor Bibliotheque {
                                lien: Self.rechercheWeb(r), nomLien: "Chercher sur le web")
             }
             return Contenu(titre: r.titre,
-                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Cherche-le sur Judilibre."
+                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources, ou cherche-le sur Judilibre."
                                : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
                            lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre")
         }
@@ -451,13 +559,14 @@ actor Bibliotheque {
         // La base complète ce que la mention ne dit pas : formation, date ou numéro.
         let morceaux = ["Cour de cassation", r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.numeroVrai ?? r.pourvoi).map { "n° \($0)" }]
         var c = Contenu(titre: morceaux.compactMap { $0 }.joined(separator: ", "), corps: "",
-                        lien: URL(string: "https://www.courdecassation.fr/decision/\(d.id)"), nomLien: "Ouvrir sur Judilibre")
+                        lien: URL(string: d.id.hasPrefix("JURITEXT") ? "https://www.legifrance.gouv.fr/juri/id/\(d.id)" : "https://www.courdecassation.fr/decision/\(d.id)"),
+                        nomLien: d.id.hasPrefix("JURITEXT") ? "Ouvrir sur Légifrance" : "Ouvrir sur Judilibre")
         // Une date qui ne colle pas trahit une erreur de lecture ou de prise de notes.
         if let jour = r.date.flatMap(dateISO), let vrai = d.decision_date?.prefix(10), jour != vrai {
             c.details.append("Attention : ce pourvoi correspond à un arrêt du \(vrai.split(separator: "-").reversed().joined(separator: "/"))")
             c.aVerifier = true
         }
-        if let p = r.pourvoi, let n = d.number, n.filter(\.isNumber) != p.filter(\.isNumber) {
+        if let p = r.pourvoi, let n = d.number, !n.split(separator: " ").contains(where: { $0.filter(\.isNumber) == p.filter(\.isNumber) }) {
             c.details.append("Attention : aucun arrêt n° \(p) ; voici celui du même jour au numéro le plus proche")
             c.aVerifier = true
         }
@@ -507,6 +616,17 @@ actor Bibliotheque {
     /// Les arrêts avec résumé d'abord, car ce sont ceux qu'on cite ; tous les autres à défaut.
     private func arretsDuJour(_ r: Reference) async throws -> [Decision] {
         if let j = jours[r.cle] { return j }
+        // La base locale est à jour et répond hors connexion ; la copie en ligne ne sert qu'à défaut.
+        if let jour = r.date.flatMap(dateISO) {
+            var l = arretsLocaux(date: jour).filter { d in r.formation.map { d.chamber == $0 || ($0 == "Chambre civile" && d.chamber?.hasSuffix("chambre civile") == true) || ($0 == "Chambre des requêtes") } ?? true }
+            if l.contains(where: { $0.summary != nil }) { l.removeAll { $0.summary == nil } }
+            // Les arrêts du XIXe siècle n'ont pas de numéro : sans autre candidat, ce n'est pas gênant.
+            if l.count > 1 { l.removeAll { $0.number == nil } }
+            if !l.isEmpty {
+                jours[r.cle] = l
+                return l
+            }
+        }
         guard let base = filtreJour(r) else { return [] }
         var l: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 100)
         l.removeAll { ($0.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -622,7 +742,7 @@ actor Bibliotheque {
     static func rechercheLegifrance(_ r: Reference) -> URL? {
         var u = URLComponents(string: "https://www.legifrance.gouv.fr/search/all")!
         u.queryItems = [.init(name: "tab_selection", value: "all"), .init(name: "searchField", value: "ALL"),
-                        .init(name: "query", value: "article \(r.numeroLisible) \(r.nomCode ?? "")"), .init(name: "page", value: "1"), .init(name: "init", value: "true")]
+                        .init(name: "query", value: r.estArticle ? "article \(r.numeroLisible) \(r.nomCode ?? "")" : r.pourvoi ?? r.titre), .init(name: "page", value: "1"), .init(name: "init", value: "true")]
         return u.url
     }
     static func rechercheWeb(_ r: Reference) -> URL? {

@@ -158,6 +158,20 @@
     ["take\\s+eat\\s+easy", "Take Eat Easy", "Chambre sociale", "28 nov. 2018", "17-20.079"],
     ["uber", "Uber", "Chambre sociale", "4 mars 2020", "19-13.316"],
     ["rozenblum", "Rozenblum", "Chambre criminelle", "4 févr. 1985", "84-91.581"],
+    // Juridictions administratives : le dernier champ précise laquelle.
+    ["blanco", "Blanco", undefined, "8 févr. 1873", "12", "TC"], ["bac\\s+d'\\s*eloka", "Bac d'Eloka", undefined, "22 janv. 1921", "706", "TC"],
+    ["nicolo", "Nicolo", "Assemblée", "20 oct. 1989", "108243", "CE"], ["perreux", "Perreux", "Assemblée", "30 oct. 2009", "298348", "CE"],
+    ["jamart", "Jamart", "Section", "7 févr. 1936", "43321", "CE"], ["benjamin", "Benjamin", undefined, "19 mai 1933", "17413", "CE"],
+    ["(?:dame\\s+)?lamotte", "Dame Lamotte", "Assemblée", "17 févr. 1950", "86949", "CE"], ["barel", "Barel", "Assemblée", "28 mai 1954", "28238", "CE"],
+    ["(?:commune\\s+de\\s+)?morsang[\\s-]*sur[\\s-]*orge", "Commune de Morsang-sur-Orge", "Assemblée", "27 oct. 1995", "136727", "CE"],
+    ["ville\\s+nouvelle\\s+est", "Ville Nouvelle Est", "Assemblée", "28 mai 1971", "78825", "CE"], ["sarran", "Sarran", "Assemblée", "30 oct. 1998", "200286", "CE"],
+    ["(?:societe\\s+)?arcelor", "Arcelor", "Assemblée", "8 févr. 2007", "287110", "CE"], ["gardedieu", "Gardedieu", "Assemblée", "8 févr. 2007", "279522", "CE"],
+    ["danthony", "Danthony", "Assemblée", "23 déc. 2011", "335033", "CE"], ["ternon", "Ternon", "Assemblée", "26 oct. 2001", "197018", "CE"],
+    ["(?:societe\\s+)?kpmg", "KPMG", "Assemblée", "24 mars 2006", "288460", "CE"], ["(?:departement\\s+(?:de|du)\\s+)?tarn[\\s-]*et[\\s-]*garonne", "Tarn-et-Garonne", "Assemblée", "4 avr. 2014", "358994", "CE"],
+    ["terrier", "Terrier", undefined, "6 févr. 1903", "7496", "CE"], ["cadot", "Cadot", undefined, "13 déc. 1889", "66145", "CE"],
+    ["(?:gaz\\s+de\\s+bordeaux|compagnie\\s+generale\\s+d'\\s*eclairage\\s+de\\s+bordeaux)", "Gaz de Bordeaux", undefined, "30 mars 1916", "59928", "CE"],
+    ["canal,?\\s+robin(?:\\s+et\\s+godot)?", "Canal, Robin et Godot", "Assemblée", "19 oct. 1962", "58502", "CE"], ["(?:societe\\s+)?(?:les\\s+)?films\\s+lutetia", "Films Lutetia", "Section", "18 déc. 1959", "36385", "CE"],
+    ["alitalia", "Alitalia", "Assemblée", "3 févr. 1989", "74052", "CE"], ["heyries", "Heyriès", undefined, "28 juin 1918", "63412", "CE"], ["(?:dames\\s+)?dol\\s+et\\s+laurent", "Dol et Laurent", undefined, "28 févr. 1919", "61593", "CE"],
     // Sans pourvoi : trop anciens pour en avoir un.
     ["caquelard", "Caquelard", "Chambre des requêtes", "13 févr. 1834"],
     ["(?:canal\\s+de\\s+)?craponne", "Canal de Craponne", "Chambre civile", "6 mars 1876"],
@@ -172,6 +186,29 @@
   // « arrêt Perruche », « jurisprudences Blieck et Bertrand » : le nom seul serait trop ambigu (Bertrand, Uber…).
   const RE_NOMS = new RegExp("(?:arrets?|jurisprudences?|affaires?|aff\\.|solutions?)\\s+(?:dits?\\s+)?(?:l[ae]s?\\s+|du\\s+|de\\s+(?:la\\s+)?)?[«\"'\\s]*(" + UN_NOM + "(?:\\s*(?:,|et|puis|/)\\s*" + UN_NOM + ")*)", "g");
   // « arrêt du 6 octobre 2006 », « arrêt Dupont, rendu le 6 octobre 2006 ».
+  // Conseil d'État, Tribunal des conflits, cours administratives d'appel, Conseil constitutionnel. Les sigles doivent être en majuscules.
+  const RE_JUGE = new RegExp("(?:(conseil\\s+d'\\s*etat|cons[\\s.]*d'\\s*etat|c\\.\\s?e\\.|ce)|(tribunal\\s+des\\s+conflits|trib[\\s.]*(?:des\\s+)?confl(?:its)?|t[\\s.]*confl|t\\.\\s?c\\.|tc)|(cour\\s+administrative\\s+d'\\s*appel|c\\.?a\\.?a)|(conseil\\s+constitutionnel|cons[\\s.]*const|c\\.\\s?c\\.|cc))(?![a-z])\\.?", "g");
+  const JUGES = ["CE", "TC", "CAA", "CC"];
+  const NUM_CC = "(\\d{2,4}\\s?-\\s?\\d{1,4})(?:\\s?/\\s?\\d{1,4})*\\s*(dc|qpc|lp|rip)(?![a-z])";
+  const NUM_JUGE = {
+    CE: "(?:n[°ºo.]?s?\\s*|req[\\s.]*(?:n[°ºo]\\s*)?)?(\\d{5,6}|\\d{2,3}[.\\s]\\d{3})(?![\\d/-])", TC: "(?:n[°ºo.]?s?\\s*|req[\\s.]*(?:n[°ºo]\\s*)?)(?:c\\s?)?(\\d{4,5})(?![\\d/-])",
+    CAA: "(?:n[°ºo.]?s?\\s*)?(\\d{2}\\s?(?:pa|ly|nt|bx|nc|ma|da|ve|tl)\\s?\\d{5})(?!\\d)", CC: "(?:decisions?\\s+)?(?:n[°ºo.]?s?\\s*)?" + NUM_CC,
+  };
+  const VILLE = /(?:^|[^a-z])(paris|lyon|nantes|bordeaux|nancy|marseille|douai|versailles|toulouse)(?![a-z])/;
+  // Entre la juridiction, la date et le numéro : des noms propres ou l'un de ces mots, sinon c'est une phrase ordinaire.
+  const MOTS_ENTRE = new Set(("ass assemblee plen pleniere sect section sous ss ssr chambre chambres ch reunies reuni ref referes refere juge des du de la les l d et avis ord ordonnance arret arrets " +
+    "decision decisions dans un une rendu rendue en date le c autres autre contentieux formation speciale jugeant seule req n no nos eme e er ere re qpc dc statuant requete contre").split(" "));
+  // `souple` : après la date et devant « n° », le nom des parties peut contenir des mots ordinaires.
+  function entreDeux(brut, souple) {
+    if (/[;¤]/.test(brut)) return false;
+    for (const m of plier(brut).matchAll(/[a-z0-9]+/g)) {
+      const majuscule = /[\p{Lu}\d]/u.test(brut[m.index]);
+      if (/^(cass|civ|crim|soc|com|cjue|cjce|cedh|ce|tc|caa|cc|ca|cour|conseil|tribunal|loi|code|article|art|decret|directive|reglement)$/.test(m[0])) return false;
+      const mot = brut.substr(m.index, m[0].length);
+      if (!souple && !majuscule && mot !== "à" && (!MOTS_ENTRE.has(m[0]) || /é$/.test(mot) && m[0] === "juge")) return false;
+    }
+    return true;
+  }
   const RE_VERBE = /(?:^|\s)(?:a|ont|est|sont|juge|casse|rejette|decide|depuis|avant|apres|le)(?:\s|$)/;
   const AUTRE_JUGE = /appel|conseil|\betat\b|\bca\b|\bce\b|\bcaa\b|\bcjue\b|\bcjce\b|\bcedh\b|tribunal|constitutionnel|\btc\b|\btj\b|\bcc\b|europeenne|justice|ministeriel|prefectoral/;
   const RE_ARRET_DATE = new RegExp("arrets?((?:\\s+[^\\s.,;()]+){0,5}?)\\s*,?\\s*(?:rendus?\\s+|en\\s+date\\s+)?(?:du|le)\\s+(" + DATE + ")", "g");
@@ -271,6 +308,54 @@
       }
     }
 
+    // 0. Juges administratif et constitutionnel.
+    let j;
+    RE_JUGE.lastIndex = 0;
+    while ((j = RE_JUGE.exec(t))) {
+      const rang = [1, 2, 3, 4].find((i) => j[i]), sigle = j[rang].replace(/[\s.]/g, "").length <= 3, juge = JUGES[rang - 1];
+      if (lettreOuChiffre(t[j.index - 1]) || (sigle && !/^[\p{Lu}\s.]+$/u.test(texte.substr(j.index, j[rang].length)))) continue;
+      const depart = j.index + j[0].length, zone = t.slice(depart, depart + 150);
+      if (/(?:reglement|directive|decision|traite|marquage|norme)s?\s*\(?\s*$/.test(t.slice(Math.max(0, j.index - 14), j.index)) && sigle) continue;
+      // « … le Conseil d'État. Le 3 mai 2018 » : le point termine une phrase.
+      if (!sigle && /^(?:conseil|tribunal|cour)/.test(j[rang]) && j[0].endsWith(".")) continue;
+      const d = new RegExp(DATE).exec(zone), n = new RegExp("(?:^|[^a-z0-9])" + NUM_JUGE[juge]).exec(zone);
+      const ici = (x, de) => x && entreDeux(texte.slice(depart + de, depart + x.index), de > 0 && x === n && /n\s*[°ºo]/.test(x[0]));
+      const bornes = (x) => [x.index, x.index + x[0].length];
+      let date = null, num = null, fin = 0;
+      const [premier, second] = d && n ? (d.index < n.index ? [d, n] : [n, d]) : [d || n, null];
+      if (ici(premier, 0) && premier.index < 90) {
+        premier === d ? (date = d) : (num = n);
+        fin = bornes(premier)[1];
+        if (second && second.index >= fin && second.index - fin < 90 && ici(second, fin)) {
+          second === d ? (date = d) : (num = n);
+          fin = bornes(second)[1];
+        }
+      }
+      // « CC » désigne aussi le Code civil : il faut alors un numéro DC ou QPC.
+      if (!fin || (juge === "CC" && sigle && !num)) continue;
+      const debut = j.index, bout = depart + fin;
+      if (!estLibre(debut, bout)) continue;
+      const milieu = zone.slice(0, fin), r = { type: "arret", juridiction: juge, debut, fin: bout, extrait: texte.slice(debut, bout) };
+      if (/(?:^|[^a-z])ass(?:emblee)?(?![a-z])/.test(milieu)) r.formation = "Assemblée";
+      else if (/(?:^|[^a-z])sect(?:ion)?(?![a-z])/.test(milieu) && !/sous/.test(milieu)) r.formation = "Section";
+      const v = juge === "CAA" && VILLE.exec(milieu);
+      if (v) r.ville = v[1][0].toUpperCase() + v[1].slice(1);
+      if (date) r.date = texte.substr(depart + date.index, date[0].length).replace(/\s+/g, " ");
+      if (num) r.pourvoi = num[1].replace(/[\s.]/g, "").toUpperCase() + (juge === "CC" ? " " + num[2].toUpperCase() : "");
+      refs.push(r);
+      occuper(debut, bout);
+      RE_JUGE.lastIndex = bout;
+    }
+    // « n° 71-44 DC », « 2010-1 QPC du 28 mai 2010 » : la nature suffit à reconnaître le Conseil constitutionnel.
+    parcourir(new RegExp("(?:decisions?\\s+)?(?:n[°ºo.]?s?\\s*)?" + NUM_CC + "(?:[\\s,(]*(?:du\\s+)?(" + DATE + "))?", "g"), (m) => {
+      const fin = m.index + m[0].length, nature = texte.slice(m.index).match(/\d\s*(DC|QPC|LP|RIP)(?![A-Za-z])/);
+      if (!nature || plier(nature[1]) !== m[2]) return false;
+      const r = { type: "arret", juridiction: "CC", debut: m.index, fin, extrait: texte.slice(m.index, fin), pourvoi: m[1].replace(/\s/g, "") + " " + m[2].toUpperCase() };
+      if (m[3]) r.date = texte.substr(m.index + m[0].lastIndexOf(m[3]), m[3].length).replace(/\s+/g, " ");
+      refs.push(r);
+      occuper(m.index, fin);
+    });
+
     // 1. Arrêts d'abord, pour que « Civ. 1re » ne soit jamais pris pour le Code civil.
     parcourir(RE_ARRET, (m) => {
       const fin = m.index + m[0].length;
@@ -306,7 +391,7 @@
       if (r.type !== "arret" || r.pourvoi || !r.date) continue;
       const autour = t.slice(Math.max(0, r.debut - 40), r.fin + 40);
       const connu = NOMS.find((x) => jourDe(x[3]) === jourDe(r.date) && new RegExp("(?:^|[^a-z])(?:" + x[0] + ")(?![a-z])").test(autour));
-      if (connu) { r.nom = connu[1]; if (connu[4]) r.pourvoi = connu[4]; }
+      if (connu && connu[5] === r.juridiction) { r.nom = connu[1]; if (connu[4]) r.pourvoi = connu[4]; }
     }
 
     // Grands arrêts cités par leur nom ; si la référence est écrite à côté, elle suffit.
@@ -315,10 +400,10 @@
       let n;
       while ((n = re.exec(m[1]))) {
         const debut = depart + n.index, fin = debut + n[0].length;
-        const [, nom, formation, date, pourvoi] = NOMS.find((x) => new RegExp("^(?:" + x[0] + ")$").test(n[0]));
-        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && ((pourvoi && r.pourvoi === pourvoi) || (r.date && jourDe(r.date) === jourDe(date))));
+        const [, nom, formation, date, pourvoi, juridiction] = NOMS.find((x) => new RegExp("^(?:" + x[0] + ")$").test(n[0]));
+        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && r.juridiction === juridiction && ((pourvoi && r.pourvoi === pourvoi) || (r.date && jourDe(r.date) === jourDe(date))));
         if (voisine) { voisine.nom = nom; voisine.pourvoi = voisine.pourvoi || pourvoi; continue; }
-        refs.push({ type: "arret", debut, fin, extrait: texte.slice(debut, fin), nom, formation, date, pourvoi });
+        refs.push({ type: "arret", debut, fin, extrait: texte.slice(debut, fin), nom, formation, date, pourvoi, juridiction });
         occuper(debut, fin);
       }
     });

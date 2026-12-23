@@ -1,5 +1,4 @@
 import Foundation
-import SQLite3
 
 /// Une version d'un article, avec ses dates (« 2016-10-01 »). `fin` est le premier jour de la suivante.
 struct VersionArticle: Codable, Hashable {
@@ -37,20 +36,13 @@ struct TexteLegi {
     }
 }
 
-enum EtapeBase {
-    case telechargement(recus: Int64, total: Int64?)
-    case lecture(articles: Int)
-    case misesAJour(faites: Int, total: Int)
-}
-
 /// Copie locale de la base LEGI, publiée chaque jour par la DILA : tous les codes, avec toutes leurs versions.
-struct BaseLegi {
+struct BaseLegi: SourceOfficielle {
     static let habituelle = BaseLegi(dossier: Reserve.habituelle.dossier.deletingLastPathComponent().appendingPathComponent("Base officielle", isDirectory: true),
                                      source: "https://echanges.dila.gouv.fr/OPENDATA/LEGI/")
     let dossier: URL
     let source: String
-    var fichier: URL { dossier.appendingPathComponent("legi.sqlite") }
-    var installee: Bool { FileManager.default.fileExists(atPath: fichier.path) }
+    var nomFichier: String { "legi.sqlite" }
 
     // MARK: Consultation
 
@@ -68,11 +60,12 @@ struct BaseLegi {
 
     // MARK: Lois, ordonnances et décrets
 
-    /// Faux pour une base installée avant la version 0.9, qui ne gardait que les codes.
-    var contientLois: Bool {
-        guard installee, let db = try? Sqlite(fichier, creer: false) else { return false }
-        return db.aLaTable("textes")
+    /// Avant la version 0.9, la base ne gardait que les codes et ne le précisait pas.
+    var parties: Set<PartieLocale> {
+        guard installee, let db = try? Sqlite(fichier, creer: false) else { return [] }
+        return db.parties ?? (db.aLaTable("textes") ? [.codes, .lois] : [.codes])
     }
+    var contientLois: Bool { parties.contains(.lois) }
 
     func textes(nature: String, numero: String? = nil, date: String? = nil) -> [TexteLegi] {
         guard let db = try? Sqlite(fichier, creer: false), let (colonne, valeur) = numero.map({ ("num", $0) }) ?? date.map({ ("date", $0) }) else { return [] }
@@ -99,30 +92,6 @@ struct BaseLegi {
         }) ?? []
     }
 
-    /// Jour de la dernière archive intégrée.
-    var date: Date? { horodatage.flatMap(lireHorodatage) }
-
-    private func ecartEnJours(_ a: String, _ b: String) -> Double {
-        guard let x = lireHorodatage(a), let y = lireHorodatage(b) else { return .infinity }
-        return y.timeIntervalSince(x) / 86_400
-    }
-
-    private func lireHorodatage(_ s: String) -> Date? {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "Europe/Paris")
-        f.dateFormat = "yyyyMMdd-HHmmss"
-        return f.date(from: s)
-    }
-
-    private var horodatage: String? {
-        guard installee, let db = try? Sqlite(fichier, creer: false) else { return nil }
-        return try? db.lignes("SELECT valeur FROM infos WHERE cle='archive'", []) { $0.texte(0) }.first
-    }
-
-    var octets: Int64 { taille(fichier) }
-
     private func lire(_ suite: String, _ valeurs: [String]) -> [ArticleLegi] {
         guard let db = try? Sqlite(fichier, creer: false) else { return [] }
         return (try? db.lignes("SELECT id,num,etat,debut,fin,groupe,compresse,texte,code FROM articles " + suite, valeurs) { l in
@@ -135,25 +104,21 @@ struct BaseLegi {
 
     /// Installe la base, ou lui applique les mises à jour parues depuis. À appeler hors du fil principal.
     /// Avec `complete` à faux, ne télécharge jamais la grosse archive (mises à jour en arrière-plan).
-    func actualiser(complete: Bool, progres: @escaping (EtapeBase) -> Void) throws {
+    func actualiser(complete: Bool, voulues: Set<PartieLocale>, progres: @escaping (EtapeBase) -> Void) throws {
         try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
-        let page = String(decoding: try executer("/usr/bin/curl", ["-sSL", "--fail", "--retry", "3", "--max-time", "60", source]), as: UTF8.self)
-        func archives(_ prefixe: String) -> [String] {
-            let re = try! NSRegularExpression(pattern: prefixe + "_(\\d{8}-\\d{6})\\.tar\\.gz")
-            let n = page as NSString
-            return Array(Set(re.matches(in: page, range: NSRange(location: 0, length: n.length)).map { n.substring(with: $0.range(at: 1)) })).sorted()
-        }
-        guard let globale = archives("Freemium_legi_global").last else { throw Erreur("la liste des archives officielles est illisible") }
-        let quotidiennes = archives("(?<![a-zA-Z_])LEGI")
+        let presentes = parties
+        let aGarder = complete ? voulues : presentes
+        if !presentes.isSubset(of: aGarder), !presentes.isDisjoint(with: aGarder) { try retirer(presentes.subtracting(aGarder)) }
+        let (globale, quotidiennes) = try listerArchives("LEGI")
 
         // Après une longue absence, des mises à jour manquent : il faut repartir de l'archive complète.
         var depuis = horodatage
-        // Les lois ne peuvent venir que d'une archive complète.
-        if complete, !contientLois { depuis = nil }
+        // Une partie ajoutée ne peut venir que d'une archive complète.
+        if !aGarder.isSubset(of: presentes) { depuis = nil }
         if let d = depuis, let premiere = quotidiennes.first(where: { $0 > d }), ecartEnJours(d, premiere) > 4 { depuis = nil }
         if depuis == nil {
             guard complete else { throw Erreur("la base est trop ancienne pour être mise à jour : retélécharge-la dans les réglages") }
-            try installer(globale, progres)
+            try installer(globale, aGarder, progres)
             depuis = globale
         }
         let restantes = quotidiennes.filter { $0 > depuis! }
@@ -166,14 +131,17 @@ struct BaseLegi {
         }
     }
 
-    func supprimer() throws { if FileManager.default.fileExists(atPath: dossier.path) { try FileManager.default.removeItem(at: dossier) } }
+    private func retirer(_ p: Set<PartieLocale>) throws {
+        let db = try Sqlite(fichier, creer: false, ecriture: true)
+        // L'identifiant d'une loi contient TEXT, celui d'un code non.
+        if p.contains(.lois) { try db.executer("DELETE FROM articles WHERE code LIKE '%TEXT%'; DROP TABLE IF EXISTS textes;") }
+        if p.contains(.codes) { try db.executer("DELETE FROM articles WHERE code NOT LIKE '%TEXT%';") }
+        try db.noter(parties.subtracting(p))
+        try db.executer("VACUUM")
+    }
 
-    private func installer(_ archive: String, _ progres: @escaping (EtapeBase) -> Void) throws {
-        #if canImport(Darwin)
-        if let libre = try? dossier.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, libre < 5_000_000_000 {
-            throw Erreur("il faut au moins 5 Go libres sur le disque pendant l'installation")
-        }
-        #endif
+    private func installer(_ archive: String, _ voulues: Set<PartieLocale>, _ progres: @escaping (EtapeBase) -> Void) throws {
+        try verifierPlace(5)
         let f = try telecharger("Freemium_legi_global_\(archive).tar.gz") { progres(.telechargement(recus: $0, total: $1)) }
         // La base en service n'est remplacée qu'une fois la nouvelle complète.
         let neuve = dossier.appendingPathComponent("legi.nouvelle.sqlite")
@@ -184,6 +152,7 @@ struct BaseLegi {
                 + "CREATE TABLE articles(id TEXT PRIMARY KEY, code TEXT, num TEXT, etat TEXT, debut TEXT, fin TEXT, groupe TEXT, compresse INTEGER, texte BLOB) WITHOUT ROWID;"
                 + "CREATE TABLE textes(id TEXT PRIMARY KEY, nature TEXT, num TEXT, date TEXT, titre TEXT) WITHOUT ROWID;"
                 + "CREATE TABLE infos(cle TEXT PRIMARY KEY, valeur TEXT);")
+            try db.noter(voulues)
             let n = try integrer(f, dans: db) { progres(.lecture(articles: $0)) }
             guard n > 0 else {
                 try? FileManager.default.removeItem(at: f)
@@ -220,66 +189,26 @@ struct BaseLegi {
         }
     }
 
-    /// Lit les articles de l'archive au fil de l'eau, sans rien décompresser sur le disque.
     private func integrer(_ archive: URL, dans db: Sqlite, _ progres: (Int) -> Void) throws -> Int {
-        let fin = Array("</ARTICLE>".utf8)
-        var tampon = Data()
         var total = 0
         var connus = Set<String>()
-        let avecLois = db.aLaTable("textes")
-        try extraire(archive, ["*/code_en_vigueur/*/LEGIARTI*.xml"] + (avecLois ? ["*/TNC_en_vigueur/*/LEGIARTI*.xml"] : [])) { bloc in
-            tampon.append(bloc)
-            try enLiberant {
-                let consommes = try tampon.withUnsafeBytes { p -> Int in
-                    var debut = 0
-                    while let f = position(fin, dans: p, de: debut, a: p.count) {
-                        if let (code, a, loi) = Self.analyser(UnsafeRawBufferPointer(rebasing: p[debut..<f])), avecLois || loi == nil {
-                            if let l = loi, connus.insert(l.id).inserted {
-                                try db.modifier("REPLACE INTO textes VALUES(?,?,?,?,?)", [.texte(l.id), .texte(l.nature), .texte(l.num), .texte(l.date), .texte(l.titre)])
-                            }
-                            let (texte, compresse) = compresser(a.texte)
-                            try db.modifier("REPLACE INTO articles VALUES(?,?,?,?,?,?,?,?,?)",
-                                            [.texte(a.id), .texte(code), .texte(a.num), .texte(a.etat), .texte(a.debut), .texte(a.fin), .texte(a.groupe),
-                                             .entier(compresse ? 1 : 0), .donnees(texte)])
-                            total += 1
-                            if total % 5000 == 0 { progres(total) }
-                        }
-                        debut = f + fin.count
-                    }
-                    return debut
-                }
-                tampon = Data(tampon.dropFirst(consommes))
+        let voulues = db.parties ?? (db.aLaTable("textes") ? [.codes, .lois] : [.codes])
+        var motifs: [String] = []
+        if voulues.contains(.codes) { motifs.append("*/code_en_vigueur/*/LEGIARTI*.xml") }
+        if voulues.contains(.lois) { motifs.append("*/TNC_en_vigueur/*/LEGIARTI*.xml") }
+        try parcourir(archive, motifs, fin: "</ARTICLE>") { p in
+            guard let (code, a, loi) = Self.analyser(p) else { return }
+            if let l = loi, connus.insert(l.id).inserted {
+                try db.modifier("REPLACE INTO textes VALUES(?,?,?,?,?)", [.texte(l.id), .texte(l.nature), .texte(l.num), .texte(l.date), .texte(l.titre)])
             }
+            let (texte, compresse) = compresser(a.texte)
+            try db.modifier("REPLACE INTO articles VALUES(?,?,?,?,?,?,?,?,?)",
+                            [.texte(a.id), .texte(code), .texte(a.num), .texte(a.etat), .texte(a.debut), .texte(a.fin), .texte(a.groupe),
+                             .entier(compresse ? 1 : 0), .donnees(texte)])
+            total += 1
+            if total % 5000 == 0 { progres(total) }
         }
         return total
-    }
-
-    /// Envoie bout à bout le contenu des fichiers de l'archive qui correspondent à l'un des motifs ; aucun est un résultat normal.
-    private func extraire(_ archive: URL, _ motifs: [String], _ f: (Data) throws -> Void) throws {
-        let tar = Process(), sortie = Pipe()
-        let journal = dossier.appendingPathComponent("tar.log")
-        _ = FileManager.default.createFile(atPath: journal.path, contents: nil)
-        defer { try? FileManager.default.removeItem(at: journal) }
-        tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xOzf", archive.path] + motifs.flatMap { ["--include", $0] }
-        tar.environment = ["LC_ALL": "C"]
-        tar.standardOutput = sortie
-        tar.standardError = try FileHandle(forWritingTo: journal)
-        try tar.run()
-        defer { if tar.isRunning { tar.terminate() } }
-        while let bloc = try sortie.fileHandleForReading.read(upToCount: 1 << 20), !bloc.isEmpty {
-            try verifierAnnulation()
-            try f(bloc)
-        }
-        tar.waitUntilExit()
-        guard tar.terminationStatus != 0 else { return }
-        // tar traite « aucun fichier trouvé » comme une erreur : seules les autres comptent.
-        let plaintes = ((try? String(contentsOf: journal, encoding: .utf8)) ?? "").split(whereSeparator: \.isNewline)
-            .filter { !$0.contains("Not found in archive") && !$0.contains("Error exit delayed") }
-        guard !plaintes.isEmpty else { return }
-        // Archive abîmée : on la retéléchargera la prochaine fois.
-        try? FileManager.default.removeItem(at: archive)
-        throw Erreur("une archive officielle est incomplète, réessaie")
     }
 
     /// Extrait un article de son XML. Renvoie nil pour un code que le détecteur ne connaît pas, et pour les arrêtés, trop nombreux.
@@ -347,151 +276,4 @@ struct BaseLegi {
             .replacingOccurrences(of: "&apos;", with: "'").replacingOccurrences(of: "’", with: "'").filter { $0.isLetter || $0 == "'" })
     }
 
-    // MARK: Outils
-
-    /// Télécharge un fichier en reprenant là où une tentative précédente s'est arrêtée.
-    private func telecharger(_ nom: String, _ progres: (Int64, Int64?) -> Void) throws -> URL {
-        let fini = dossier.appendingPathComponent(nom), partiel = dossier.appendingPathComponent(nom + ".partiel")
-        if FileManager.default.fileExists(atPath: fini.path) { return fini }
-        for f in (try? FileManager.default.contentsOfDirectory(at: dossier, includingPropertiesForKeys: nil)) ?? []
-        where f.pathExtension == "partiel" && f.lastPathComponent != partiel.lastPathComponent { try? FileManager.default.removeItem(at: f) }
-        let entetes = String(decoding: (try? executer("/usr/bin/curl", ["-sSIL", "--max-time", "30", source + nom])) ?? Data(), as: UTF8.self)
-        let total = entetes.split(whereSeparator: \.isNewline).last { $0.lowercased().hasPrefix("content-length:") }
-            .flatMap { Int64($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) }
-        if total == nil || taille(partiel) != total {
-            let curl = Process()
-            curl.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
-            curl.arguments = ["-sSL", "--fail", "--retry", "5", "--retry-delay", "5", "--speed-limit", "1000", "--speed-time", "60",
-                              "-C", "-", "-o", partiel.path, source + nom]
-            curl.standardOutput = FileHandle.nullDevice
-            curl.standardError = FileHandle.nullDevice
-            try curl.run()
-            defer { if curl.isRunning { curl.terminate() } }
-            while curl.isRunning {
-                try verifierAnnulation()
-                progres(taille(partiel), total)
-                Thread.sleep(forTimeInterval: 0.3)
-            }
-            // 33 et 36 : le serveur refuse la reprise, il faudra repartir de zéro.
-            if [33, 36].contains(curl.terminationStatus) { try? FileManager.default.removeItem(at: partiel) }
-            guard curl.terminationStatus == 0 else { throw Erreur("le téléchargement s'est interrompu ; il reprendra où il s'est arrêté") }
-        }
-        if let t = total, taille(partiel) != t {
-            try? FileManager.default.removeItem(at: partiel)
-            throw Erreur("le fichier téléchargé est incomplet, réessaie")
-        }
-        try FileManager.default.moveItem(at: partiel, to: fini)
-        return fini
-    }
-
-    private func taille(_ u: URL) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: u.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
-
-    private func verifierAnnulation() throws { if Task.isCancelled { throw CancellationError() } }
-
-    private func executer(_ programme: String, _ arguments: [String]) throws -> Data {
-        let p = Process(), sortie = Pipe()
-        p.executableURL = URL(fileURLWithPath: programme)
-        p.arguments = arguments
-        p.standardOutput = sortie
-        p.standardError = FileHandle.nullDevice
-        try p.run()
-        let d = try sortie.fileHandleForReading.readToEnd() ?? Data()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { throw Erreur(programme.hasSuffix("curl") ? "le site officiel ne répond pas" : "une archive officielle est illisible") }
-        return d
-    }
-}
-
-private func position(_ motif: [UInt8], dans p: UnsafeRawBufferPointer, de: Int, a fin: Int) -> Int? {
-    guard de < fin, let base = p.baseAddress, let r = memmem(base + de, fin - de, motif, motif.count) else { return nil }
-    return UnsafeRawPointer(r) - base
-}
-
-private func enLiberant(_ f: () throws -> Void) rethrows {
-    #if canImport(Darwin)
-    try autoreleasepool(invoking: f)
-    #else
-    try f()
-    #endif
-}
-
-private func compresser(_ s: String) -> (Data, Bool) {
-    let d = Data(s.utf8)
-    #if canImport(Darwin)
-    if d.count > 200, let c = try? (d as NSData).compressed(using: .zlib) as Data, c.count < d.count { return (c, true) }
-    #endif
-    return (d, false)
-}
-
-private func decompresser(_ d: Data, _ compresse: Bool) -> Data {
-    #if canImport(Darwin)
-    if compresse { return (try? (d as NSData).decompressed(using: .zlib) as Data) ?? Data() }
-    #endif
-    return d
-}
-
-/// Le strict nécessaire pour parler à SQLite.
-final class Sqlite {
-    enum Valeur { case texte(String), entier(Int64), donnees(Data) }
-    struct Ligne {
-        fileprivate let s: OpaquePointer
-        func texte(_ i: Int32) -> String { sqlite3_column_text(s, i).map { String(cString: $0) } ?? "" }
-        func entier(_ i: Int32) -> Int64 { sqlite3_column_int64(s, i) }
-        func donnees(_ i: Int32) -> Data { sqlite3_column_blob(s, i).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(s, i))) } ?? Data() }
-    }
-    private var db: OpaquePointer?
-    private var prets: [String: OpaquePointer] = [:]
-    private static let copie = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-
-    init(_ u: URL, creer: Bool, ecriture: Bool = false) throws {
-        let mode = creer ? SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE : ecriture ? SQLITE_OPEN_READWRITE : SQLITE_OPEN_READONLY
-        guard sqlite3_open_v2(u.path, &db, mode, nil) == SQLITE_OK else { throw erreur() }
-        sqlite3_busy_timeout(db, 5000)
-    }
-    deinit {
-        for s in prets.values { sqlite3_finalize(s) }
-        sqlite3_close(db)
-    }
-    private func erreur() -> Erreur { Erreur("base locale : " + (sqlite3_errmsg(db).map { String(cString: $0) } ?? "erreur inconnue")) }
-
-    func executer(_ sql: String) throws { guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else { throw erreur() } }
-
-    func aLaTable(_ nom: String) -> Bool { (try? lignes("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", [nom]) { _ in true })?.isEmpty == false }
-
-    private func preparer(_ sql: String, _ valeurs: [Valeur]) throws -> OpaquePointer {
-        var s = prets[sql]
-        if s == nil {
-            guard sqlite3_prepare_v2(db, sql, -1, &s, nil) == SQLITE_OK, let s else { throw erreur() }
-            prets[sql] = s
-        }
-        sqlite3_reset(s)
-        for (i, v) in valeurs.enumerated() {
-            let n = Int32(i + 1)
-            switch v {
-            case .texte(let t): sqlite3_bind_text(s, n, t, -1, Self.copie)
-            case .entier(let e): sqlite3_bind_int64(s, n, e)
-            case .donnees(let d): _ = d.withUnsafeBytes { sqlite3_bind_blob(s, n, $0.baseAddress, Int32($0.count), Self.copie) }
-            }
-        }
-        return s!
-    }
-
-    func modifier(_ sql: String, _ valeurs: [Valeur]) throws {
-        let s = try preparer(sql, valeurs)
-        guard sqlite3_step(s) == SQLITE_DONE else { throw erreur() }
-        sqlite3_reset(s)
-    }
-
-    func lignes<T>(_ sql: String, _ valeurs: [String], _ f: (Ligne) -> T) throws -> [T] {
-        let s = try preparer(sql, valeurs.map { .texte($0) })
-        var r: [T] = []
-        var etat = sqlite3_step(s)
-        while etat == SQLITE_ROW {
-            r.append(f(Ligne(s: s)))
-            etat = sqlite3_step(s)
-        }
-        sqlite3_reset(s)
-        guard etat == SQLITE_DONE else { throw erreur() }
-        return r
-    }
 }

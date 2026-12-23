@@ -1,6 +1,6 @@
 const { detecter } = require("../detecteur.js");
 const f = (r) => r.type === "arret"
-  ? "ARRET " + [r.formation, r.date, r.pourvoi].filter(Boolean).join("|")
+  ? (r.juridiction || "ARRET") + " " + [r.formation, r.ville, r.date, r.pourvoi].filter(Boolean).join("|")
   : (r.code || "?") + " " + r.numero + (r.alinea ? " al" + r.alinea : "") + (r.ancien ? " anc" : "") + (r.etSuivants ? " s" : "") + (r.codeSuppose ? " ?" : "");
 const cas = [
   ["(article 637 code civil)", "civ 637"], ["art. 637 cciv", "civ 637"], ["645 cciv.", "civ 645"], ["645 civ.", "civ 645"],
@@ -50,12 +50,19 @@ const cas = [
   ["3ème cass. ERDF 28 janvier 2015 → En l’absence de durée", "ARRET 3e chambre civile|28 janvier 2015|14-10.013"], ["3e cass., 28 janvier 2015", "ARRET 3e chambre civile|28 janvier 2015"],
   ["2ème cass. Dupont 3 mai 2018", "ARRET 2e chambre civile|3 mai 2018"], ["Cass. civ. 3e, SCI Les Lilas, 3 mai 2018, n° 17-12.345", "ARRET 3e chambre civile|3 mai 2018|17-12.345"], ["Com., Société Dupont, 8 mars 2017", "ARRET Chambre commerciale|8 mars 2017"],
   ["1ère Cass. civ. 3 mai 2018", "ARRET 1re chambre civile|3 mai 2018"], ["Ass. plén. Perruche 17 novembre 2000", "ARRET Assemblée plénière|17 novembre 2000|99-13.701"], ["Cass. a jugé le 3 mai 2018", ""], ["Cass. com. (Dupont c. Martin) 3 mai 2018", "ARRET Chambre commerciale|3 mai 2018"], ["en droit soc. Marie, 12 mars 2019", ""], ["CA Paris, 3e ch. civ., SCI X, 3 mai 2018", ""], ["la Cour de cassation juge depuis le 3 mai 2018", ""],
-  ["Cass. Le juge statue le 3 mai 2018", ""], ["La Cour de cassation. Le Conseil d'État, 3 mai 2018", ""],
+  ["Cass. Le juge statue le 3 mai 2018", ""], ["La Cour de cassation. Le Conseil d'État, 3 mai 2018", "CE 3 mai 2018"],
+  // juges administratif et constitutionnel
+  ["CE, ass., 30 oct. 2009, Perreux, n° 298348", "CE Assemblée|30 oct. 2009|298348"], ["CE Ass. 20 octobre 1989 Nicolo", "CE Assemblée|20 octobre 1989|108243"], ["CE, sect., 3 févr. 1989, Alitalia", "CE Section|3 févr. 1989|74052"],
+  ["Conseil d'État, 5ème et 6ème chambres réunies, 27/11/2026, 519471", "CE 27/11/2026|519471"], ["CE, ord., 26 août 2016, Ligue des droits de l'homme et autres, n° 402742", "CE 26 août 2016|402742"],
+  ["Le Conseil d'État a jugé le 3 mai 2018", ""], ["ce 3 mai 2018 il pleut", ""], ["Règlement CE n° 1346/2000 du 29 mai 2000", ""], ["le Conseil d'État. La loi du 5 juillet 1985", ""],
+  ["TC, 8 févr. 1873, Blanco", "TC 8 févr. 1873|12"], ["l'arrêt Blanco", "TC 8 févr. 1873|12"], ["CAA Paris, 7 juillet 2003, n° 01PA03752", "CAA Paris|7 juillet 2003|01PA03752"],
+  ["Cons. const., 16 juill. 1971, n° 71-44 DC", "CC 16 juill. 1971|71-44 DC"], ["décision n° 71-44 DC du 16 juillet 1971", "CC 16 juillet 1971|71-44 DC"], ["2010-14/22 QPC", "CC 2010-14 QPC"], ["art. 1240 CC", "civ 1240"],
+  ["CE, 3 mai 2018 ; Cass. com., 8 mars 2017, n° 15-22.987", "CE 3 mai 2018, ARRET Chambre commerciale|8 mars 2017|15-22.987"],
   // lois, ordonnances et décrets
   ["Modifié par LOI n°2026-103 du 19 février 2026 - art. 188", "loi:2026-103 188"], ["article 37 de la loi n° 91-647 du 10 juillet 1991", "loi:91-647 37"], ["L. n° 89-462 du 6 juill. 1989, art. 15", "loi:89-462 15"],
   ["loi du 10 juillet 1965, art. 42", "loi:65-557 42"], ["art. 1er de la loi de 1901", "loi:1er juillet 1901 1"], ["art. 2 (loi n° 85-677)", "loi:85-677 2"], ["art. 9 ord. n° 2016-131", "ordonnance:2016-131 9"], ["art. 12 du décret du 17 mars 1967", "decret:67-223 12"],
   ["La loi du 5 juillet 1985, article 1240 du code civil", "civ 1240"], ["art. 3 de la loi précitée", ""], ["art. 4 de la loi sur la presse", ""], ["article 49 de la Constitution de 1946", ""], ["art. 5 de la constitution de partie civile", ""],
-  ["arrêt du Conseil d'État du 3 mai 2018", ""], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", ""], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
+  ["arrêt du Conseil d'État du 3 mai 2018", "CE 3 mai 2018"], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", "CE 3 mai 2018"], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
   // ne doit rien trouver
   ["la société commerciale du 3 mai 2018", ""], ["la réunion sociale, 3 mai 2018", ""], ["la responsabilité civile, 3 mai 2018", ""],
   ["arrêt de la chambre sociale du 3 mai 2018", "ARRET Chambre sociale|3 mai 2018"],

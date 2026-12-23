@@ -17,6 +17,10 @@ struct Reference: Codable, Hashable {
     var formation: String?
     var date: String?
     var pourvoi: String?
+    /// « CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation. `pourvoi` porte alors le numéro de la décision.
+    var juridiction: String?
+    /// « Paris », pour une cour administrative d'appel.
+    var ville: String?
     /// « loi », « ordonnance », « decret » ou « constitution » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
     var nature: String?
     var numTexte: String?
@@ -38,10 +42,13 @@ struct Reference: Codable, Hashable {
 
     var titre: String {
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
-        return (["Cour de cassation", formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
+        let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
+        return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
     }
 
-    var cle: String { [type, code, numero, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
+    static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel"]
+
+    var cle: String { [type, juridiction, ville, code, numero, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
 }
 
 struct CodeConnu: Codable {
@@ -139,7 +146,7 @@ func departager(_ origine: Reference, _ relectures: [[Reference]]) -> Reference 
     func numero(_ r: Reference) -> String { r.numero.map { "\($0) \(r.numTexte ?? r.date ?? "")" } ?? r.pourvoi ?? r.date ?? "" }
     func ressemblance(_ a: Reference, _ b: Reference) -> Double {
         let x = Array(numero(a).filter(\.isNumber)), y = Array(numero(b).filter(\.isNumber))
-        guard a.type == b.type, !x.isEmpty, x.count == y.count else { return 0 }
+        guard a.type == b.type, a.juridiction == b.juridiction, !x.isEmpty, x.count == y.count else { return 0 }
         return Double(zip(x, y).filter { $0 == $1 }.count) / Double(x.count)
     }
     func richesse(_ r: Reference) -> Int {
