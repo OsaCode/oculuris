@@ -623,12 +623,12 @@ actor Bibliotheque {
         guard let d = trouves.first, trouves.count == 1 || r.pourvoi != nil else {
             if trouves.isEmpty, let jour, jour < "1960" {
                 return Contenu(titre: r.titre, corps: "Cet arrêt est trop ancien : les bases officielles ne contiennent presque rien d'avant 1960. Son texte se trouve surtout dans les recueils et sur des sites de cours.",
-                               lien: Self.rechercheWeb(r), nomLien: "Chercher sur le web")
+                               lien: Self.rechercheWeb(r), nomLien: "Chercher sur Google")
             }
             return Contenu(titre: r.titre,
-                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources, ou cherche-le sur Judilibre."
+                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. La planète, en haut à droite, le cherche sur Google."
                                : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
-                           lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre")
+                           lien: trouves.isEmpty ? Self.rechercheWeb(r) : Self.rechercheJudilibre(r), nomLien: trouves.isEmpty ? "Chercher sur Google" : "Chercher sur Judilibre")
         }
         return contenu(d, r)
     }
@@ -877,8 +877,8 @@ actor Bibliotheque {
         return u.url
     }
     static func rechercheWeb(_ r: Reference) -> URL? {
-        var u = URLComponents(string: "https://duckduckgo.com/")!
-        u.queryItems = [.init(name: "q", value: "arrêt " + r.titre.replacingOccurrences(of: ",", with: ""))]
+        var u = URLComponents(string: "https://www.google.com/search")!
+        u.queryItems = [.init(name: "q", value: "arrêt " + (r.nom.map { $0 + " " } ?? "") + r.titre.replacingOccurrences(of: ",", with: ""))]
         return u.url
     }
     static func rechercheJudilibre(_ r: Reference) -> URL? {

@@ -112,7 +112,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Suivre un renvoi.** Les articles et arrêts cités dans le texte d'un encart sont soulignés. Un clic ouvre le leur à côté, et l'encart de départ reste épinglé. Un « article 1231-1 » cité dans le Code civil est bien celui du Code civil, et l'article 1147 cité par un arrêt de 2012 s'ouvre dans sa rédaction d'avant la réforme de 2016.
 
-**Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète) et copient le texte (les deux carrés).
+**Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète ; une recherche Google si l'arrêt est introuvable) et copient le texte (les deux carrés).
 
 Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 

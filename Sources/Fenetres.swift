@@ -921,6 +921,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                             lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r),
                             nomLien: r.estArticle || r.juridiction != nil ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
             }
+            // Un arrêt introuvable dans les bases l'est souvent aussi sur les sites officiels : le web a plus de chances.
+            if !r.estArticle, !c.trouve, (c.candidats ?? []).isEmpty { (c.lien, c.nomLien) = (Bibliotheque.rechercheWeb(r), "Chercher sur Google") }
             if numero == demande && fenetre.isVisible { remplir(c, r) }
         }
     }
