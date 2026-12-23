@@ -75,7 +75,6 @@ for (const [t, att] of cas) { const o = detecter(t).map(f).join(", "); if (o !==
 for (const [t] of cas) for (const r of detecter(t)) if (t.slice(r.debut, r.fin) !== r.extrait) { ko++; console.log("Position fausse", t); }
 const gros = "Selon l'art. 1240 C. civ., 12 personnes et 3 com. ont, en 2022, 1 234 € ; 645 cciv ".repeat(1500);
 const d = Date.now(); detecter(gros); console.log(cas.length - ko + "/" + cas.length, gros.length + " car. en " + (Date.now() - d) + " ms");
-process.exit(ko ? 1 : 0);
 
 // Abréviations de l'utilisateur
 const assert = require("assert"), D = require("../detecteur.js");
@@ -88,3 +87,4 @@ for (const [t, a] of [["art. 55 C°", "constitution 55"], ["art. 55 Co", "consti
 D.configurer([]);
 assert.strictEqual(lu("art. 1240 CC"), "civ 1240");
 console.log("abréviations : tout est bon");
+process.exit(ko ? 1 : 0);
