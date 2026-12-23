@@ -103,6 +103,8 @@ La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de ma
 
 Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts rendus ce jour-là par cette chambre avec le texte qui entoure la mention. Si l'un d'eux se détache nettement, il s'ouvre avec les mots qui l'ont désigné ; sinon, une liste s'affiche, les plus proches en premier. Vérifiez toujours le résumé : c'est une déduction.
 
+Le nom de l'affaire peut être écrit avant la date, et le rang de la chambre avant « cass. » : « 3ème cass. ERDF 28 janvier 2015 ».
+
 Sans chambre, il faut écrire « arrêt » devant la date : « l'arrêt du 6 octobre 2006 ». Une trentaine de grands arrêts sont aussi reconnus par leur nom, à la même condition : « l'arrêt Perruche ». Pour en ajouter, complétez la liste `NOMS` de `detecteur.js`.
 
 Les bases officielles ne contiennent presque rien d'avant 1960. Pour quelques grands arrêts plus anciens (Caquelard, Canal de Craponne, Jand'heur, Mercier), Oculuris affiche l'attendu de principe, avec un lien vers la source. La liste est dans `Sources/Anciens.swift`.

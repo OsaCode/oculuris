@@ -92,6 +92,9 @@
   // « FS-P+B », « F-D », « P+B+R+I » : mentions de diffusion entre la date et le numéro.
   const DIFFUSION = "(?:[\\s.,;(]*(?:f[sp]?|p|b|d|i|r)(?:\\s*[-+]\\s*[a-z])*(?![a-z])\\)?)?";
   const RE_ARRET = new RegExp("(?:" + COUR + "(" + FORMATION + ")?[\\s.,;(]*(?:du\\s+)?|(" + ENTIERE + "[\\s.,;(]*(?:du\\s+)?|" + ABREGEE + "[\\s.,;(]*))(" + DATE + ")(?:" + DIFFUSION + "[\\s.,;(]*(?:pourvoi\\s*)?(?:n[°o.]?s?\\s*)?(" + POURVOI + "))?", "g");
+  // Rang placé devant « cass. », ou nom de l'affaire avant la date : « 3ème cass. ERDF 28 janvier 2015 », « Civ. 3e, ERDF, 28 janvier 2015 ».
+  const RE_ARRET_NOMME = new RegExp("((" + RANG + ")\\s*(?:ch(?:ambre)?[\\s.]*)?" + COUR + "(?:civ(?:ile)?(?![a-z])\\.?)?|" + COUR + "(" + FORMATION + ")?|(" + FORMATION + "))([\\s.,;:(]*(?:c\\.\\s+|[«\"'“”]*[^\\s.,;:()«»\"“”]+[»\"“”]*[\\s,()]+){0,7}?)(?:du\\s+)?(" + DATE + ")(?:" + DIFFUSION + "[\\s.,;(]*(?:pourvoi\\s*)?(?:n[°o.]?s?\\s*)?(" + POURVOI + "))?", "g");
+  const RE_RANG_AVANT = new RegExp("(?:^|[^a-z0-9])(" + RANG + ")\\s*(?:ch(?:ambre)?[\\s.]*)?$");
   const RE_POURVOI = new RegExp("(?:pourvoi\\s*)?n[°o]s?\\s*(" + POURVOI + ")", "g");
 
   // Grands arrêts connus par leur nom. Pour en ajouter : motif sans accents, nom, formation, date, pourvoi.
@@ -139,12 +142,14 @@
     ["mercier", "Mercier", "Chambre civile", "20 mai 1936"],
     ["clement[\\s-]*bayard", "Clément-Bayard", "Chambre des requêtes", "3 août 1915"],
     ["franck", "Franck", "Chambres réunies", "2 déc. 1941"],
+    ["erdf", "ERDF", "3e chambre civile", "28 janv. 2015", "14-10.013"],
     ["vilgrain", "Vilgrain", "Chambre commerciale", "27 févr. 1996", "94-11.241"],
   ];
   const UN_NOM = "(?:" + NOMS.map((n) => n[0]).join("|") + ")(?![a-z])";
   // « arrêt Perruche », « jurisprudences Blieck et Bertrand » : le nom seul serait trop ambigu (Bertrand, Uber…).
   const RE_NOMS = new RegExp("(?:arrets?|jurisprudences?|affaires?|aff\\.|solutions?)\\s+(?:dits?\\s+)?(?:l[ae]s?\\s+|du\\s+|de\\s+(?:la\\s+)?)?[«\"'\\s]*(" + UN_NOM + "(?:\\s*(?:,|et|puis|/)\\s*" + UN_NOM + ")*)", "g");
   // « arrêt du 6 octobre 2006 », « arrêt Dupont, rendu le 6 octobre 2006 ».
+  const RE_VERBE = /(?:^|\s)(?:a|ont|est|sont|juge|casse|rejette|decide|depuis|avant|apres|le)(?:\s|$)/;
   const AUTRE_JUGE = /appel|conseil|\betat\b|\bca\b|\bce\b|\bcaa\b|\bcjue\b|\bcjce\b|\bcedh\b|tribunal|constitutionnel|\btc\b|\btj\b|\bcc\b|europeenne|justice|ministeriel|prefectoral/;
   const RE_ARRET_DATE = new RegExp("arrets?((?:\\s+[^\\s.,;()]+){0,5}?)\\s*,?\\s*(?:rendus?\\s+|en\\s+date\\s+)?(?:du|le)\\s+(" + DATE + ")", "g");
 
@@ -221,14 +226,39 @@
     parcourir(RE_ARRET, (m) => {
       const fin = m.index + m[0].length;
       const r = { type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), formation: nomFormation(m[1] || m[2]), date: texte.substr(m.index + m[0].indexOf(m[3]), m[3].length).replace(/\s+/g, " ") };
+      // « 3e cass. », « 1re Cass. civ. » : le rang est écrit avant.
+      const rang = !m[2] && (!r.formation || r.formation === "Chambre civile") && RE_RANG_AVANT.exec(t.slice(Math.max(0, m.index - 20), m.index));
+      if (rang) { r.formation = nomFormation(rang[1] + " civ"); r.debut -= rang[0].length - rang[0].indexOf(rang[1]); r.extrait = texte.slice(r.debut, fin); }
       if (m[4]) r.pourvoi = normaliserPourvoi(m[4]);
       refs.push(r); occuper(m.index, fin);
+    });
+    parcourir(RE_ARRET_NOMME, (m) => {
+      const fin = m.index + m[0].length, rang = m[2], milieu = m[5];
+      const nom = texte.substr(m.index + m[1].length, milieu.length).replace(/^[\s.,;:(«"'“”]+/, "");
+      // Un nom commence par une majuscule ; « Cass. a jugé le 3 mai 2018 » n'est pas une référence.
+      if (nom ? !/^\p{Lu}/u.test(nom) || AUTRE_JUGE.test(milieu) || RE_VERBE.test(milieu) : !rang) return false;
+      // Chambre seule, sans « Cass. » : une majuscule est exigée, et pas de cour d'appel juste avant.
+      if (m[4] && (!/[\p{Lu}\d]/u.test(texte[m.index]) || AUTRE_JUGE.test(t.slice(Math.max(0, m.index - 45), m.index)))) return false;
+      const r = { type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), formation: rang ? nomFormation(rang + " civ") : nomFormation(m[3] || m[4]),
+        date: texte.substr(m.index + m[0].lastIndexOf(m[6]), m[6].length).replace(/\s+/g, " ") };
+      if (m[7]) r.pourvoi = normaliserPourvoi(m[7]);
+      if (!r.formation) delete r.formation;
+      refs.push(r);
+      occuper(m.index, fin);
     });
     parcourir(RE_POURVOI, (m) => {
       const fin = m.index + m[0].length;
       refs.push({ type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), pourvoi: normaliserPourvoi(m[1]) });
       occuper(m.index, fin);
     });
+
+    // Le nom d'un grand arrêt écrit à côté de sa date suffit à donner son numéro.
+    for (const r of refs) {
+      if (r.type !== "arret" || r.pourvoi || !r.date) continue;
+      const autour = t.slice(Math.max(0, r.debut - 40), r.fin + 40);
+      const connu = NOMS.find((x) => jourDe(x[3]) === jourDe(r.date) && new RegExp("(?:^|[^a-z])(?:" + x[0] + ")(?![a-z])").test(autour));
+      if (connu) { r.nom = connu[1]; if (connu[4]) r.pourvoi = connu[4]; }
+    }
 
     // Grands arrêts cités par leur nom ; si la référence est écrite à côté, elle suffit.
     parcourir(RE_NOMS, (m) => {
