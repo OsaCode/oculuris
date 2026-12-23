@@ -12,7 +12,7 @@ final class GardienBase {
         ("Règlements et directives de l'Union", "30 Mo", [.ue], BaseActes.habituelle),
         ("Cour de cassation, arrêts publiés", "250 Mo", [.cass], BaseDecisions.cassation),
         ("Cour de cassation, arrêts inédits", "660 Mo", [.inca], BaseDecisions.inedits),
-        ("Codes et lois", "1,2 Go", [.codes, .lois], BaseLegi.habituelle),
+        ("Codes et lois", "1,2 Go", [.codes, .lois, .concorde], BaseLegi.habituelle),
         ("Jurisprudence administrative", "1,2 Go", [.ce, .caa], BaseDecisions.administratives),
     ]
     private var tache: Task<Void, Never>?

@@ -8,6 +8,15 @@ struct Comparaison: Sendable {
     var lignes: [Ligne]
     var identique: Bool { !lignes.contains { l in (l.gauche ?? []).contains(where: \.change) || (l.droite ?? []).contains(where: \.change) } }
 
+    /// Les titres ajoutés entre plusieurs articles réunis ne sont ni des ajouts ni des suppressions.
+    mutating func neutraliser(_ titres: Set<String>) {
+        func blanchir(_ l: [Morceau]?) -> [Morceau]? {
+            guard let l, titres.contains(l.map(\.texte).joined()) else { return l }
+            return l.map { Morceau(texte: $0.texte, change: false) }
+        }
+        for i in lignes.indices { (lignes[i].gauche, lignes[i].droite) = (blanchir(lignes[i].gauche), blanchir(lignes[i].droite)) }
+    }
+
     private struct Mot {
         var texte: String
         var cle: String

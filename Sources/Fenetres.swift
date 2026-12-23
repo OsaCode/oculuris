@@ -626,8 +626,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let epingle = BoutonEncart(title: "", target: nil, action: nil)
     private let comparer = BoutonEncart(title: "", target: nil, action: nil)
     private let outils = NSStackView()
-    /// Version ancienne, affichée à gauche quand on compare ; `contenu` est alors la nouvelle, à droite.
-    private var ancienne: (contenu: Contenu, ecarts: Comparaison)?
+    /// Les deux textes comparés. `contenu` reste l'article ouvert, qu'il soit à droite ou à gauche.
+    private struct Confrontation {
+        var ecarts: Comparaison
+        var titres: (String, String)
+        /// Articles d'un autre numéro choisis dans le menu ; vide pour les versions du même article.
+        var choisis: [Correspondance] = []
+        /// Version montrée à gauche et dernière qu'on puisse y mettre ; rien si les flèches n'ont pas de sens.
+        var rang: (indice: Int, dernier: Int, versions: [VersionArticle])?
+    }
+    private var ancienne: Confrontation?
+    private let choixComparaison = NSPopUpButton(frame: .zero, pullsDown: true)
     /// Largeur de l'encart avant la comparaison, pour la lui rendre ensuite.
     private var largeurSimple: CGFloat?
     /// Place laissée à droite du titre, selon le nombre d'icônes visibles.
@@ -751,7 +760,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             b.target = self
             b.action = action
         }
-        for v in [periode, avant, rang, apres] as [NSView] { lignePeriode.addArrangedSubview(v) }
+        choixComparaison.controlSize = .small
+        choixComparaison.font = .systemFont(ofSize: 11)
+        choixComparaison.target = self
+        choixComparaison.action = #selector(choisirComparaison)
+        choixComparaison.isHidden = true
+        for v in [periode, choixComparaison, avant, rang, apres] as [NSView] { lignePeriode.addArrangedSubview(v) }
         lignePeriode.spacing = 6
         lignePeriode.setHuggingPriority(.required, for: .vertical)
         texte.isEditable = false
@@ -1144,6 +1158,33 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
+    /// « Ancien article : 1382 » : chaque numéro ouvre l'article dans un encart voisin.
+    private func remplirLiens(_ l: [Correspondance]) {
+        for (ancien, un, plusieurs) in [(true, "Ancien article :", "Anciens articles :"), (false, "Devenu l'article :", "Devenu les articles :")] {
+            let groupe = l.enumerated().filter { $0.element.ancien == ancien }
+            guard !groupe.isEmpty else { continue }
+            let nom = NSTextField(labelWithString: groupe.count == 1 ? un : plusieurs)
+            nom.font = .systemFont(ofSize: 11)
+            nom.textColor = .secondaryLabelColor
+            numeros.addArrangedSubview(nom)
+            for (i, x) in groupe {
+                let b = BoutonEncart(title: x.nom, target: self, action: #selector(ouvrirCorrespondance))
+                b.bezelStyle = .rounded
+                b.controlSize = .small
+                b.tag = i
+                b.toolTip = "Ouvrir à côté"
+                numeros.addArrangedSubview(b)
+            }
+        }
+    }
+
+    @objc private func ouvrirCorrespondance(_ b: NSButton) {
+        guard let l = contenu?.correspondances, l.indices.contains(b.tag), let r = reference else { return }
+        let zone = fenetre.convertToScreen(b.convert(b.bounds, to: nil))
+        epingler()
+        quandRenvoi?(l[b.tag].reference(depuis: r, .habituelle), zone, cadre)
+    }
+
     /// Amène l'article en haut de la zone de texte.
     @objc private func allerArticle(_ b: NSButton) {
         guard titresGroupe.indices.contains(b.tag), let g = texte.layoutManager, let c = texte.textContainer else { return }
@@ -1224,9 +1265,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: Comparaison
 
-    /// Compare la version affichée à la précédente. Les flèches font ensuite défiler les versions de gauche.
+    /// Compare d'abord avec le même numéro, à la version précédente ; le menu propose ensuite les anciens et nouveaux numéros.
     @objc private func basculerComparaison() {
-        guard let c = contenu, let r = reference, let i = c.indice, (c.versions?.count ?? 0) > 1 else { return }
+        guard let c = contenu, let r = reference else { return }
         if ancienne != nil {
             demande += 1
             ancienne = nil
@@ -1235,39 +1276,117 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         largeurSimple = cadre.width
-        i > 0 ? comparerA(i - 1) : comparerA(0, nouvelle: 1)
+        comparer(avec: (c.versions?.count ?? 0) > 1 ? [] : premieres(c))
     }
 
-    /// `nouvelle` : à charger aussi, quand on part de la toute première version.
-    private func comparerA(_ i: Int, nouvelle j: Int? = nil) {
-        guard let c = contenu, let versions = c.versions, let r = reference, versions.indices.contains(i) else { return }
+    /// Sans version précédente du même numéro, les anciens articles, sinon les nouveaux.
+    private func premieres(_ c: Contenu) -> [Correspondance] {
+        let l = c.correspondances ?? [], anciens = l.filter(\.ancien)
+        return anciens.isEmpty ? l : anciens
+    }
+
+    /// `avec` vide : les versions du même article. `indice` : version à mettre à gauche.
+    private func comparer(avec choisis: [Correspondance], indice: Int? = nil) {
+        guard let c = contenu, let r = reference else { return }
         demande += 1
         let numero = demande
-        for b in [avant, apres, comparer] { b.isEnabled = false }
+        for b in [avant, apres, comparer, choixComparaison] as [NSControl] { b.isEnabled = false }
         Task {
-            var recente = c, erreur: String?
+            var actuel = c
             do {
-                if let j { recente = try await bibliotheque.version(versions[j], parmi: versions, r) }
-                let vieille = try await bibliotheque.version(versions[i], parmi: versions, r)
-                let (x, y) = (vieille.trouve ? vieille.corps : "", recente.trouve ? recente.corps : "")
-                let ecarts = await Task.detached(priority: .userInitiated) { Comparaison.calculer(ancien: x, nouveau: y) }.value
+                let nouvelle = try await confronter(c, r, choisis, indice)
                 guard numero == demande, fenetre.isVisible else { return }
-                ancienne = (vieille, ecarts)
+                ancienne = nouvelle
             } catch {
-                recente = c
                 if ancienne == nil { largeurSimple = nil }
-                erreur = "Version inaccessible : \(error.localizedDescription)"
+                let erreur = "Comparaison impossible : \(error.localizedDescription)"
+                if !actuel.details.contains(erreur) { actuel.details.append(erreur) }
             }
             guard numero == demande, fenetre.isVisible else { return }
-            if let erreur, !recente.details.contains(erreur) { recente.details.append(erreur) }
-            remplir(recente, r)
+            remplir(actuel, r)
+        }
+    }
+
+    private static func entete(_ c: Contenu, _ numero: String? = nil) -> String {
+        let p = (c.periode ?? "").replacingOccurrences(of: "Version en vigueur ", with: "")
+        guard let numero else { return c.periode ?? "" }
+        return "Article \(numero)" + (p.isEmpty ? "" : ", \(p)")
+    }
+
+    private func confronter(_ c: Contenu, _ r: Reference, _ choisis: [Correspondance], _ indice: Int?) async throws -> Confrontation {
+        func corps(_ x: Contenu) -> String { x.trouve ? x.corps : "" }
+        func calculer(_ a: String, _ b: String, _ titres: Set<String> = []) async -> Comparaison {
+            await Task.detached(priority: .userInitiated) {
+                var e = Comparaison.calculer(ancien: a, nouveau: b)
+                e.neutraliser(titres)
+                return e
+            }.value
+        }
+        let bibliotheque = bibliotheque
+        guard let premier = choisis.first else {
+            guard let versions = c.versions, let i = c.indice, versions.count > 1 else { throw Erreur("cet article n'a qu'une version") }
+            // La toute première version ne peut être comparée qu'à la suivante, qui passe alors à droite.
+            if i == 0 {
+                let suivante = try await bibliotheque.version(versions[1], parmi: versions, r)
+                return Confrontation(ecarts: await calculer(corps(c), corps(suivante)), titres: (Self.entete(c), Self.entete(suivante)))
+            }
+            let k = min(max(indice ?? i - 1, 0), i - 1), vieille = try await bibliotheque.version(versions[k], parmi: versions, r)
+            return Confrontation(ecarts: await calculer(corps(vieille), corps(c)), titres: (Self.entete(vieille), Self.entete(c)), rang: (k, i - 1, versions))
+        }
+        var autres: [(lien: Correspondance, contenu: Contenu)] = []
+        for x in choisis { autres.append((x, try await bibliotheque.chercher(x.reference(depuis: r, .habituelle)))) }
+        var rang: (Int, Int, [VersionArticle])?
+        // Un seul ancien article : les flèches remontent dans ses propres versions.
+        if autres.count == 1, premier.ancien, let versions = autres[0].contenu.versions, let dernier = autres[0].contenu.indice {
+            let k = min(max(indice ?? dernier, 0), dernier)
+            if k != dernier { autres[0].contenu = try await bibliotheque.version(versions[k], parmi: versions, premier.reference(depuis: r, .habituelle)) }
+            rang = (k, dernier, versions)
+        }
+        let titres = autres.count > 1 ? autres.map { "Article \($0.lien.nom)" } : []
+        let texte = autres.count == 1 ? corps(autres[0].contenu) : zip(titres, autres).map { $0 + "\n" + corps($1.contenu) }.joined(separator: "\n")
+        let nom = autres.count == 1 ? Self.entete(autres[0].contenu, premier.nom) : "\(premier.ancien ? "Anciens" : "Nouveaux") articles " + choisis.map(\.nom).joined(separator: " ; ")
+        let sien = Self.entete(c, r.numeroLisible)
+        return premier.ancien ? Confrontation(ecarts: await calculer(texte, corps(c), Set(titres)), titres: (nom, sien), choisis: choisis, rang: rang)
+            : Confrontation(ecarts: await calculer(corps(c), texte, Set(titres)), titres: (sien, nom), choisis: choisis)
+    }
+
+    /// Le menu : le même numéro, puis chaque article lié. Plusieurs peuvent être cochés, tant qu'ils sont tous anciens ou tous nouveaux.
+    private func remplirChoix(_ c: Contenu, _ r: Reference, _ a: Confrontation) {
+        choixComparaison.removeAllItems()
+        func ajouter(_ titre: String, _ coche: Bool, _ tag: Int) {
+            choixComparaison.addItem(withTitle: titre)
+            choixComparaison.lastItem?.state = coche ? .on : .off
+            choixComparaison.lastItem?.tag = tag
+        }
+        let l = c.correspondances ?? [], anciens = l.filter(\.ancien)
+        // Dans un menu déroulant, le premier élément sert de titre au bouton.
+        ajouter(a.choisis.isEmpty ? "Comparé à l'article \(r.numeroLisible)" : "Comparé à " + (a.choisis.count == 1 ? "l'article " : "\(a.choisis.count) articles : ") + a.choisis.map(\.numero).joined(separator: ", "), false, -9)
+        if (c.versions?.count ?? 0) > 1 { ajouter("Article \(r.numeroLisible), même numéro", a.choisis.isEmpty, -1) }
+        for (i, x) in l.enumerated() { ajouter(x.phrase, a.choisis.contains(x), i) }
+        for (tous, nom, tag) in [(anciens, "Tous les anciens articles", -2), (l.filter { !$0.ancien }, "Tous les nouveaux articles", -3)] where tous.count > 1 { ajouter(nom, a.choisis == tous, tag) }
+        choixComparaison.isEnabled = true
+    }
+
+    @objc private func choisirComparaison() {
+        guard let l = contenu?.correspondances, let a = ancienne, let tag = choixComparaison.selectedItem?.tag else { return }
+        switch tag {
+        case -1: comparer(avec: [])
+        case -2: comparer(avec: l.filter(\.ancien))
+        case -3: comparer(avec: l.filter { !$0.ancien })
+        case 0...:
+            guard l.indices.contains(tag) else { return }
+            var garde = a.choisis.filter { $0.ancien == l[tag].ancien }
+            if garde.contains(l[tag]) { garde.removeAll { $0 == l[tag] } } else { garde.append(l[tag]) }
+            // Tout décocher ramène au point de départ.
+            comparer(avec: garde.isEmpty ? ((contenu?.versions?.count ?? 0) > 1 ? [] : [l[tag]]) : l.filter(garde.contains))
+        default: break
         }
     }
 
     private func changerVersion(_ pas: Int) {
-        if let a = ancienne?.contenu.indice {
-            if a + pas < contenu?.indice ?? 0 { comparerA(a + pas) }
-            return
+        if let a = ancienne {
+            guard let g = a.rang, (0...g.dernier).contains(g.indice + pas) else { return }
+            return comparer(avec: a.choisis, indice: g.indice + pas)
         }
         guard let versions = contenu?.versions, let i = contenu?.indice, let r = reference, versions.indices.contains(i + pas) else { return }
         demande += 1
@@ -1288,24 +1407,31 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private func remplir(_ c: Contenu, _ r: Reference) {
         reference = r
         periode.stringValue = c.periode ?? ""
-        lignePeriode.isHidden = c.periode == nil
+        lignePeriode.isHidden = c.periode == nil && ancienne == nil
+        let liens = c.correspondances ?? []
+        choixComparaison.isHidden = ancienne == nil || liens.isEmpty
+        periode.isHidden = !choixComparaison.isHidden
         let nombre = c.versions?.count ?? 0, i = c.indice ?? 0
         for v in [avant, rang, apres] as [NSView] { v.isHidden = nombre < 2 }
         avant.isEnabled = i > 0
         apres.isEnabled = i < nombre - 1
         rang.stringValue = "\(i + 1) sur \(nombre)"
-        comparer.isHidden = nombre < 2 || enQuestion
+        comparer.isHidden = (nombre < 2 && liens.isEmpty) || enQuestion
         comparer.isEnabled = true
         comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
         comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
-        comparer.toolTip = ancienne == nil ? "Comparer avec la version précédente" : "Quitter la comparaison"
+        comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison"
         var d = c.details
-        if let a = ancienne, let k = a.contenu.indice {
+        if let a = ancienne {
             periode.stringValue = "Version comparée"
-            avant.isEnabled = k > 0
-            apres.isEnabled = k + 1 < i
-            rang.stringValue = "\(k + 1) sur \(nombre)"
-            d = [a.ecarts.identique ? "Le texte n'a pas changé entre ces deux versions." : "En rouge, ce qui a été supprimé. En vert, ce qui a été ajouté."]
+            remplirChoix(c, r, a)
+            for v in [avant, rang, apres] as [NSView] { v.isHidden = (a.rang?.versions.count ?? 0) < 2 || a.rang?.dernier == 0 }
+            if let g = a.rang {
+                avant.isEnabled = g.indice > 0
+                apres.isEnabled = g.indice < g.dernier
+                rang.stringValue = "\(g.indice + 1) sur \(g.dernier + 1)"
+            }
+            d = [a.ecarts.identique ? (a.choisis.isEmpty ? "Le texte n'a pas changé entre ces deux versions." : "Le texte est le même : seul le numéro a changé.") : "En rouge, ce qui a été supprimé. En vert, ce qui a été ajouté."]
         }
         ligneSource.isHidden = !enQuestion
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
@@ -1325,13 +1451,14 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
         if let a = ancienne {
-            colonnes.montrer(a.ecarts, police: Self.police, titres: (a.contenu.periode ?? "Ancienne version", c.periode ?? "Nouvelle version"))
+            colonnes.montrer(a.ecarts, police: Self.police, titres: a.titres)
         } else if let g = c.groupe { texte.textStorage?.setAttributedString(avecGroupe(g, c.suite, r)) } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
             texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
         }
         renvois = (c.groupe ?? []).map { r.seul($0.numero) }
         remplirSommaire(c.groupe ?? [], r)
-        sommaire.isHidden = (c.groupe?.count ?? 0) < 2
+        if ancienne == nil, !liens.isEmpty { remplirLiens(liens) }
+        sommaire.isHidden = enQuestion || ((c.groupe?.count ?? 0) < 2 && (ancienne != nil || liens.isEmpty))
         for v in ancienne == nil ? [texte] : [colonnes.gauche, colonnes.droite] { lierRenvois(v, c, r) }
         let page: NSView = ancienne == nil ? texte : colonnes
         if defilement.documentView !== page { defilement.documentView = page }

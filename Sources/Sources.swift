@@ -29,6 +29,8 @@ struct Contenu: Codable {
     var groupe: [ArticleGroupe]?
     /// « Voir la suite (24 articles) », quand la plage n'est pas montrée en entier.
     var suite: String?
+    /// Articles qui portaient, ou portent maintenant, ce texte sous un autre numéro.
+    var correspondances: [Correspondance]?
 
     /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
     func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
@@ -121,6 +123,7 @@ actor Bibliotheque {
     func chercher(_ r: Reference) async throws -> Contenu {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
         if r.estGroupe { return try await groupe(r) }
+        if let v = r.version, let a = base.article(id: v) { return contenuBase(a, r) }
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature == "traite" { return await articleDeTraite(r) }
         if r.nature != nil { return await articleDeLoi(r) }
@@ -184,6 +187,9 @@ actor Bibliotheque {
         }
         dater(&c, VersionArticle(id: a.id, debut: a.debut, fin: a.fin), base.versions(groupe: a.groupe), r)
         if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
+        let (liens, absents) = base.correspondances(a)
+        if !liens.isEmpty { c.correspondances = liens }
+        if !absents.isEmpty { c.details.append("Correspondance, absente de ta base : " + absents.joined(separator: " ; ")) }
         return c
     }
 

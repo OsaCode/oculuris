@@ -76,7 +76,7 @@ extension Reference {
     /// Le même texte, pour un seul article.
     func seul(_ n: String) -> Reference {
         var r = self
-        (r.numero, r.jusqua, r.etSuivants, r.alinea) = (n, nil, nil, nil)
+        (r.numero, r.jusqua, r.etSuivants, r.alinea, r.version) = (n, nil, nil, nil, nil)
         return r
     }
 }
@@ -132,7 +132,7 @@ extension Bibliotheque {
         }
         guard var c = premier else { return try await chercher(r.seul(n)) }
         if r.jusqua == nil, liste.count == 1 { return try await chercher(r.seul(n)) }
-        (c.titre, c.periode, c.versions, c.indice, c.candidats) = (r.titre, nil, nil, nil, nil)
+        (c.titre, c.periode, c.versions, c.indice, c.candidats, c.correspondances) = (r.titre, nil, nil, nil, nil, nil)
         c.groupe = liste
         let reste = tous.count - min(combien, tous.count)
         c.suite = reste == 0 ? nil : r.jusqua == nil ? "Voir les articles suivants" : "Voir la suite (\(reste) article\(reste > 1 ? "s" : ""))"

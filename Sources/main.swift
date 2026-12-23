@@ -46,6 +46,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         detecteur = d
         _ = d.configurer(Abreviation.toutes)
         BaseLegi.codes = Dictionary(d.codes.map { (BaseLegi.cle($0.nom), $0.id) }, uniquingKeysWith: { a, _ in a })
+        BaseLegi.noms = Dictionary(d.codes.map { ($0.id, $0.nom) }, uniquingKeysWith: { a, _ in a })
         gardien.surveiller()
         miseAJour.surveiller()
         encart = Encarts(bibliotheque: bibliotheque, codes: d.codes)

@@ -69,7 +69,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         (.traites, "Traités et Charte", "TUE, TFUE et Charte des droits fondamentaux de l'Union européenne"),
         (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
-        (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
+        (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.concorde, "Anciens numéros", "Correspondances entre anciens et nouveaux articles : le 1240 du Code civil est l'ancien 1382"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
         (.caa, "CAA", "Cours administratives d'appel"), (.cass, "Arrêts publiés", "Arrêts de la Cour de cassation publiés au Bulletin"), (.inca, "Inédits", "Arrêts de la Cour de cassation non publiés"),
     ].map { p, titre, aide in
         let b = NSButton(checkboxWithTitle: titre, target: nil, action: nil)
@@ -259,7 +259,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             source("Conseil constitutionnel", [.constit]),
             source("Normes de la CEDH", [.cedh]),
             source("Textes de l'Union européenne", [.traites, .ue]),
-            source("Dispositions légales", [.codes, .lois]),
+            source("Dispositions légales", [.codes, .lois, .concorde]),
             source("Jurisprudence administrative", [.ce, .caa]),
             source("Jurisprudence judiciaire", [.cass, .inca]),
             boutonBase, barre, etatBase,

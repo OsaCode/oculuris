@@ -26,6 +26,8 @@ struct Reference: Codable, Hashable {
     /// « loi », « ordonnance », « decret », « constitution » ou « traite » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
     var nature: String?
     var numTexte: String?
+    /// Version précise d'un article (« LEGIARTI000006438819 »), quand on arrive d'une correspondance.
+    var version: String?
     /// « Perruche », pour un grand arrêt cité par son nom.
     var nom: String?
     /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
@@ -54,7 +56,7 @@ struct Reference: Codable, Hashable {
 
     static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel"]
 
-    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil].compactMap { $0 }.joined(separator: "|") }
+    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil, version].compactMap { $0 }.joined(separator: "|") }
 }
 
 struct CodeConnu: Codable {

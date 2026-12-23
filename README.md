@@ -123,6 +123,8 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète ; une recherche Google si l'arrêt est introuvable) et copient le texte (les deux carrés).
 
+**Anciens numéros.** Quand un article a changé de numéro, l'encart l'indique : le 1240 du Code civil est l'ancien 1382. Un clic sur l'ancien numéro l'ouvre à côté. En comparaison, un menu permet de remplacer les versions du même numéro par l'ancien article, ou par plusieurs à la fois. Il faut la source « Anciens numéros », dans les réglages, onglet Textes et sources ; si les codes sont déjà installés, l'ajouter les retélécharge une fois (1,2 Go).
+
 Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 
 ### Vos propres abréviations
