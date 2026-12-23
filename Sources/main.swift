@@ -49,6 +49,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         miseAJour.surveiller()
         encart = Encarts(bibliotheque: bibliotheque, codes: d.codes)
         encart.completer = { d.completer($0, source: $1) }
+        encart.citer = { t, r in t.utf16.count > 200_000 ? [] : Renvois.resoudre(d.detecter(t, codeParDefaut: ""), dans: t, depuis: r) }
         encart.quandEchappe = { [weak self] in self?.recherche.fermer() }
         recherche = Recherche()
         recherche.chercher = { [weak self] s, barre in self?.ouvrirSaisie(s, barre) ?? false }

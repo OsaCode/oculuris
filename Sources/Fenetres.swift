@@ -75,6 +75,21 @@ final class BoutonEncart: NSButton {
 /// Réagit au premier clic, même si l'encart n'a pas encore le clavier.
 final class TexteEncart: NSTextView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Les renvois n'ouvrent un encart qu'ici : collés ailleurs, ce seraient des liens morts.
+    override func copy(_ sender: Any?) {
+        guard let t = textStorage, selectedRange().length > 0 else { return }
+        let s = NSMutableAttributedString(attributedString: t.attributedSubstring(from: selectedRange()))
+        let tout = NSRange(location: 0, length: s.length)
+        s.enumerateAttribute(.link, in: tout) { v, zone, _ in
+            guard v != nil else { return }
+            for a in [.link, .toolTip, .underlineStyle, .foregroundColor] as [NSAttributedString.Key] { s.removeAttribute(a, range: zone) }
+        }
+        let p = NSPasteboard.general
+        p.clearContents()
+        if let d = s.rtf(from: tout, documentAttributes: [:]) { p.setData(d, forType: .rtf) }
+        p.setString(s.string, forType: .string)
+    }
 }
 
 final class VueLoupe: NSView {
@@ -447,6 +462,7 @@ final class Encarts {
     private var courant: Encart?
     private var epingles: [Encart] = []
     var completer: ((Reference, String) -> Reference?)?
+    var citer: ((String, Reference) -> [Reference])?
     var quandEchappe: (() -> Void)?
 
     init(bibliotheque: Bibliotheque, codes: [CodeConnu]) { creer = { Encart(bibliotheque: bibliotheque, codes: codes) } }
@@ -456,6 +472,8 @@ final class Encarts {
     private func nouveau() -> Encart {
         let e = creer()
         e.completer = { [weak self] in self?.completer?($0, $1) }
+        e.citer = { [weak self] in self?.citer?($0, $1) ?? [] }
+        e.quandRenvoi = { [weak self] r, zone, voisin in self?.montrer(r, pres: zone, voisin: voisin) }
         e.quandEchappe = { [weak self] in self?.quandEchappe?() }
         e.occupes = { [weak self] in self?.epingles.map(\.cadre) ?? [] }
         e.quandEpingle = { [weak self, weak e] in
@@ -467,10 +485,10 @@ final class Encarts {
         return e
     }
 
-    func montrer(_ lue: Reference, pres cadre: NSRect, verifier: (() async -> Reference)? = nil) {
+    func montrer(_ lue: Reference, pres cadre: NSRect, voisin: NSRect? = nil, verifier: (() async -> Reference)? = nil) {
         let e = courant ?? nouveau()
         courant = e
-        e.montrer(lue, pres: cadre, verifier: verifier)
+        e.montrer(lue, pres: cadre, voisin: voisin, verifier: verifier)
     }
 
     /// Les encarts épinglés restent.
@@ -533,6 +551,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private static let prise: CGFloat = 1.03
     /// Complète la référence avec ce que l'utilisateur a tapé, ou renvoie nil si ce n'est pas compris.
     var completer: ((Reference, String) -> Reference?)?
+    /// Articles et arrêts cités dans un texte, d'après l'article où ils se trouvent.
+    var citer: ((String, Reference) -> [Reference])?
+    /// Ouvre l'un d'eux dans un encart voisin.
+    var quandRenvoi: ((Reference, NSRect, NSRect) -> Void)?
+    private var renvois: [Reference] = []
+    /// Encart d'où l'on vient : celui-ci s'ouvre à côté.
+    private var voisin: NSRect?
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
     private let largeurFenetre: NSLayoutConstraint
@@ -633,6 +658,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         texte.minSize = .zero
         texte.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         texte.delegate = self
+        // Chaque lien garde sa couleur : en comparaison, le rouge et le vert doivent rester visibles.
+        texte.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         defilement.documentView = texte
         defilement.drawsBackground = false
         defilement.hasVerticalScroller = true
@@ -738,9 +765,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         details.preferredMaxLayoutWidth = l - 32
     }
 
-    func montrer(_ lue: Reference, pres cadre: NSRect, verifier: (() async -> Reference)? = nil) {
+    func montrer(_ lue: Reference, pres cadre: NSRect, voisin: NSRect? = nil, verifier: (() async -> Reference)? = nil) {
         retirerMarge()
         ancre = cadre
+        self.voisin = voisin
         deplacee = false
         surveillerClics()
         charger(lue, verifier: verifier)
@@ -927,18 +955,40 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let t = NSMutableAttributedString(string: "")
         func ajouter(_ s: String, _ a: [NSAttributedString.Key: Any]) { t.append(NSAttributedString(string: s, attributes: a)) }
         if c.trouve {
-            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres"])
+            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres", .foregroundColor: NSColor.linkColor])
             ajouter("\n\n" + c.corps, Self.normal)
             return t
         }
         for (i, x) in l.enumerated() {
             ajouter((i > 0 ? "\n\n" : ""), Self.normal)
-            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)"])
+            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)", .foregroundColor: NSColor.linkColor])
             ajouter("  \(x.publication)\n", Self.petit)
             if !x.themes.isEmpty { ajouter(x.themes.prefix(5).joined(separator: ", ") + "\n", Self.petit) }
             ajouter(x.resume.isEmpty ? "Pas de résumé." : x.resume, Self.normal)
         }
         return t
+    }
+
+    /// Rend cliquables les articles et arrêts cités dans le texte affiché.
+    private func lierRenvois(_ c: Contenu, _ r: Reference) {
+        renvois = []
+        guard c.trouve, !enQuestion, let t = texte.textStorage, let citer else { return }
+        let s = t.string as NSString
+        var depuis = r
+        // La date de l'arrêt dit de quelle rédaction il parle.
+        if let d = c.citation?.date ?? r.date {
+            depuis.date = d.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}", options: .regularExpression).map { String(d[$0]) } ?? dateISO(d)
+        }
+        renvois = citer(t.string, depuis)
+        t.beginEditing()
+        for (i, x) in renvois.enumerated() {
+            let zone = Renvois.etendue(x, dans: s)
+            guard t.attribute(.link, at: zone.location, effectiveRange: nil) == nil else { continue }
+            t.addAttributes([.link: "renvoi:\(i)", .toolTip: "Ouvrir : " + x.titre], range: zone)
+            if ancienne == nil { t.addAttribute(.foregroundColor, value: NSColor.linkColor, range: zone) }
+            else { t.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: zone) }
+        }
+        t.endEditing()
     }
 
     func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
@@ -948,6 +998,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                                 lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle || r.juridiction != nil ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
             liste.candidats = c.candidats
             remplir(liste, r)
+        } else if l.hasPrefix("renvoi:"), let i = Int(l.dropFirst(7)), renvois.indices.contains(i) {
+            // L'encart de départ reste ouvert, pour pouvoir y revenir.
+            let zone = texte.firstRect(forCharacterRange: NSRange(location: charIndex, length: 1), actualRange: nil)
+            epingler()
+            quandRenvoi?(renvois[i], zone, cadre)
         } else if l.hasPrefix("choix:") {
             ChoixArrets.garder(String(l.dropFirst(6)), r)
             charger(r)
@@ -1077,6 +1132,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
             texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
         }
+        lierRenvois(c, r)
         lien = c.lien
         contenu = c
         montrerCopie(false)
@@ -1112,6 +1168,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }
+        if let v = voisin {
+            // À droite de l'encart d'où l'on vient, sinon à gauche, sinon sous le renvoi.
+            let autres = (occupes?() ?? []).filter { $0 != v }
+            for bord in [v.maxX + 10, v.minX - 10 - taille.width] {
+                let place = NSRect(x: bord, y: v.maxY - taille.height, width: taille.width, height: taille.height)
+                if place.minX >= ecran.minX + 8, place.maxX <= ecran.maxX - 8, !autres.contains(where: { $0.intersects(place) }) {
+                    (x, y) = (place.minX, place.minY)
+                    break
+                }
+            }
+        }
         x = max(ecran.minX + 8, min(x, ecran.maxX - taille.width - 8))
         y = max(ecran.minY + 8, min(y, ecran.maxY - taille.height - 8))
         if fixe {
