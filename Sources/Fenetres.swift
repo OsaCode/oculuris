@@ -458,17 +458,10 @@ final class Encarts {
         e.completer = { [weak self] in self?.completer?($0, $1) }
         e.quandEchappe = { [weak self] in self?.quandEchappe?() }
         e.occupes = { [weak self] in self?.epingles.map(\.cadre) ?? [] }
-        e.quandEpingle = { [weak self, weak e] epinglee in
+        e.quandEpingle = { [weak self, weak e] in
             guard let self, let e else { return }
-            if epinglee {
-                self.epingles.append(e)
-                if self.courant === e { self.courant = nil }
-            } else {
-                // Désépinglé, il redevient l'encart en cours et remplace celui qui l'était.
-                self.epingles.removeAll { $0 === e }
-                self.courant?.cacher()
-                self.courant = e
-            }
+            self.epingles.append(e)
+            if self.courant === e { self.courant = nil }
         }
         e.quandFermee = { [weak self, weak e] in self?.epingles.removeAll { $0 === e } }
         return e
@@ -510,7 +503,6 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     var quandEchappe: (() -> Void)?
     private let poignee = Poignee()
     private let epingle = BoutonEncart(title: "", target: nil, action: nil)
-    private let croix = BoutonEncart(title: "", target: nil, action: nil)
     private let comparer = BoutonEncart(title: "", target: nil, action: nil)
     private let outils = NSStackView()
     /// Version ancienne, affichée à gauche quand on compare ; `contenu` est alors la nouvelle, à droite.
@@ -518,12 +510,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Largeur de l'encart avant la comparaison, pour la lui rendre ensuite.
     private var largeurSimple: CGFloat?
     /// Place laissée à droite du titre, selon le nombre d'icônes visibles.
-    private var reserve: CGFloat { CGFloat([croix, comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
+    private var reserve: CGFloat { CGFloat([comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
     private var limiteTitre: NSLayoutConstraint!
     private(set) var epinglee = false
     /// L'utilisateur a choisi la place : l'encart ne revient plus près de la mention.
     private var deplacee = false
-    var quandEpingle: ((Bool) -> Void)?
+    var quandEpingle: (() -> Void)?
     var quandFermee: (() -> Void)?
     /// Cadres des encarts épinglés, pour ne pas en couvrir un exactement.
     var occupes: (() -> [NSRect])?
@@ -587,6 +579,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         poignee.saisir = { [weak self] in self?.soulever() }
         poignee.glisser = { [weak self] d in
             guard let self else { return }
+            // Déplacer un encart, c'est vouloir le garder. Un simple clic qui tremble ne compte pas.
+            if !self.epinglee {
+                guard hypot(d.width, d.height) > 3 else { return }
+                self.epingler()
+            }
             self.fenetre.setFrameTopLeftPoint(NSPoint(x: self.origine.x + d.width, y: self.origine.y + d.height))
         }
         poignee.lacher = { [weak self] in self?.reposer() }
@@ -685,18 +682,15 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
-        for (b, action) in [(epingle, #selector(basculerEpingle)), (croix, #selector(fermerEpinglee)), (comparer, #selector(basculerComparaison)),
+        for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)),
                             (ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
             b.isBordered = false
             b.target = self
             b.action = action
         }
-        croix.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Fermer")
-        croix.contentTintColor = .secondaryLabelColor
-        croix.toolTip = "Fermer"
         ouvrir.image = NSImage(systemSymbolName: "globe", accessibilityDescription: "Ouvrir la source")
         ouvrir.contentTintColor = .secondaryLabelColor
-        for b in [croix, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
+        for b in [comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
         outils.spacing = 0
         for v in [poignee, outils] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -707,7 +701,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             poignee.topAnchor.constraint(equalTo: fond.topAnchor), poignee.bottomAnchor.constraint(equalTo: titre.bottomAnchor, constant: 4),
             outils.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), outils.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
         ])
-        for b in [epingle, croix, comparer, ouvrir, copier] {
+        for b in [epingle, comparer, ouvrir, copier] {
             b.widthAnchor.constraint(equalToConstant: 24).isActive = true
             b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -854,10 +848,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     private func montrerEpingle() {
-        epingle.image = NSImage(systemSymbolName: epinglee ? "pin.fill" : "pin", accessibilityDescription: epinglee ? "Désépingler" : "Épingler")
-        epingle.contentTintColor = epinglee ? .controlAccentColor : .secondaryLabelColor
-        epingle.toolTip = epinglee ? "Désépingler : l'encart se fermera au prochain clic ailleurs" : "Garder cet encart au premier plan"
-        croix.isHidden = !epinglee
+        epingle.image = NSImage(systemSymbolName: epinglee ? "xmark" : "pin", accessibilityDescription: epinglee ? "Fermer" : "Épingler")
+        epingle.contentTintColor = .secondaryLabelColor
+        epingle.toolTip = epinglee ? "Fermer" : "Garder cet encart au premier plan"
     }
 
     private func montrerCopie(_ faite: Bool) {
@@ -865,16 +858,16 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         copier.contentTintColor = faite ? .systemGreen : .secondaryLabelColor
     }
 
-    @objc private func basculerEpingle() {
-        epinglee.toggle()
-        epinglee ? arreterClics() : surveillerClics()
+    private func epingler() {
+        guard !epinglee else { return }
+        epinglee = true
+        arreterClics()
         montrerEpingle()
-        // La croix prend une place de plus à côté du titre.
-        adapterLargeur(cadre.width)
-        quandEpingle?(epinglee)
+        quandEpingle?()
     }
 
-    @objc private func fermerEpinglee() { cacher() }
+    /// Épingle, puis croix : un encart épinglé qu'on ne veut plus garder n'a plus qu'à disparaître.
+    @objc private func cliquerEpingle() { epinglee ? cacher() : epingler() }
 
     /// Déplacé à la main, ou par l'application quand `ajustement` est vrai.
     func windowDidMove(_ notification: Notification) { if !ajustement { deplacee = true } }

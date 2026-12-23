@@ -108,7 +108,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Un clic sur l'icône** de la barre des menus ouvre une barre de recherche : tapez « 1240 cciv » ou « art. 8 CEDH », puis Entrée. Un clic ailleurs, ou Échap, la referme. **Un clic droit** (ou Ctrl et clic) donne les options : mettre en pause, ouvrir les réglages, quitter.
 
-**Plusieurs encarts à la fois.** Saisissez un encart par le haut pour le déplacer. L'épingle, en haut à droite, le garde au premier plan : le prochain clic sur une loupe ouvre alors un nouvel encart, pour comparer deux articles ou un article et un arrêt. La croix le ferme ; un nouveau clic sur l'épingle lui rend son comportement habituel.
+**Plusieurs encarts à la fois.** Saisissez un encart par le haut pour le déplacer : il reste alors au premier plan, et le prochain clic sur une loupe en ouvre un nouveau. L'épingle, en haut à droite, le garde sans le déplacer. Elle devient ensuite une croix, pour le fermer.
 
 **Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète) et copient le texte (les deux carrés).
 
