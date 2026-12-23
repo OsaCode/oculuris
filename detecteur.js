@@ -84,7 +84,7 @@
 
   // Lois, ordonnances et décrets non codifiés : « loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462 », « décr. du 17 mars 1967 ».
   const NUM_TEXTE = "n?\\s*[°ºo]?s?\\s*(\\d{2,4}\\s?-\\s?\\d{1,5})(?!\\d)";
-  const NATURE = "(?:(loi)(?:\\s+(?:organique|constitutionnelle))?|(ordonnance|ord(?=[\\s.]+(?:n|du)[\\s°º]))|(decret(?:-loi)?|decr(?=[\\s.]))|(l(?=[\\s.]+n\\s*[°ºo]|\\.\\s*(?:du\\s+)?" + DATE + "))|(d(?=\\.\\s*n\\s*[°ºo])))(?![a-z])\\.?";
+  const NATURE = "(?:(loi)(?:\\s+(?:organique|constitutionnelle))?|(ordonnance|ord(?=[\\s.]+(?:n|du)[\\s°º]))|(decret(?:-loi)?|decr(?=[\\s.]))|(l(?=[\\s.]+n\\s*[°ºo]|[\\s.]+(?:du\\s+)?" + DATE + "))|(d(?=\\.\\s*n\\s*[°ºo])))(?![a-z])\\.?";
   const DU_TEXTE = "\\s*,?\\s*(?:(?:du|en\\s+date\\s+du)\\s+)?";
   // Surnoms sans ambiguïté, et dates qui désignent presque toujours le même texte. Motif, nature, numéro, date.
   // L'application compare la date avec celle de la base et prévient si elles diffèrent.
@@ -100,7 +100,7 @@
   ];
   const SURNOM = "(" + LOIS.filter((l) => l[0]).map((l) => l[0]).join("|") + ")(?![a-z])";
   // Sept groupes : cinq natures, numéro, date (ou date seule), puis le surnom après « loi ».
-  const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|(?:loi\\s+|l\\.\\s*)(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
+  const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|(?:loi\\s+|l[\\s.]+)(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
   const CONSTITUTION = "(const(?:it)?(?=\\.|[\\s,;)]|$)\\.?|constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
   const RE_TEXTE_ICI = new RegExp("^\\s*[»”\")]*(?:\\s*[(-])?" + LIEN + "(?:" + TEXTE + "|" + CONSTITUTION + ")");
   const RE_TEXTE_INV = new RegExp("(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");

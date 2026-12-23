@@ -10,6 +10,8 @@ struct Trouvaille {
     var cases: [Int]
     /// Petite image de la mention, gardée en mémoire tant que la loupe est affichée.
     var vignette: CGImage?
+    /// Nombre de lectures de suite qui ne l'ont pas retrouvée, alors que l'image n'a pas changé à cet endroit.
+    var absences = 0
 }
 
 /// Regarde les écrans, repère les références et signale où poser les loupes.
@@ -128,7 +130,8 @@ final class Guetteur {
 
             retirer(&e, grille)
             let stable = casesChangees(grille, e.precedente) < 200
-            let nouveau = casesChangees(grille, e.lue) >= 8 || e.trouvailles.count != avant
+            // Une mention gardée de mémoire est vite relue, pour être confirmée ou abandonnée.
+            let nouveau = casesChangees(grille, e.lue) >= 8 || e.trouvailles.count != avant || e.trouvailles.contains { $0.absences > 0 }
             e.precedente = grille
             let attente = Date().timeIntervalSince(e.derniereLecture)
             etats[ecran.displayID] = e
@@ -140,7 +143,7 @@ final class Guetteur {
                 guard !Task.isCancelled else { return }
                 // Un défilement pendant la lecture la rend fausse : on recommencera une fois l'écran calme.
                 if dernierMouvement > debut { continue }
-                e.trouvailles = lues
+                e.trouvailles = fusionner(e.trouvailles, lues, cases: \.cases, reference: \.reference, absences: \.absences)
                 e.lue = grille
                 e.derniereLecture = Date()
                 etats[ecran.displayID] = e

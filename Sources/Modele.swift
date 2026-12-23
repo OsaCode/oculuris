@@ -190,3 +190,24 @@ func casesChangees(_ a: [UInt8], _ b: [UInt8], seuil: Int = 14) -> Int {
     for i in a.indices where abs(Int(a[i]) - Int(b[i])) > seuil { n += 1 }
     return n
 }
+
+/// Réunit deux lectures successives. `anciens` ne contient que des mentions dont l'image n'a pas changé : si la nouvelle lecture en manque une,
+/// c'est le plus souvent un caractère mal reconnu. Elle est donc gardée, sauf si `patience` lectures de suite la manquent.
+func fusionner<T>(_ anciens: [T], _ nouveaux: [T], cases: (T) -> [Int], reference: (T) -> Reference, absences: WritableKeyPath<T, Int>, patience: Int = 4) -> [T] {
+    var resultat = nouveaux
+    for a in anciens {
+        let zone = Set(cases(a)), ra = reference(a)
+        let dessus = resultat.indices.filter { i in
+            let c = cases(resultat[i])
+            return zone.intersection(c).count * 2 > min(zone.count, c.count)
+        }
+        // La nouvelle lecture l'emporte, sauf si elle a seulement perdu le code ou la loi du même article.
+        let appauvrie = dessus.count == 1 && ra.code != nil && ra.codeSuppose != true && ra.numero == reference(resultat[dessus[0]]).numero
+            && (reference(resultat[dessus[0]]).code == nil || reference(resultat[dessus[0]]).codeSuppose == true)
+        guard dessus.isEmpty || appauvrie, a[keyPath: absences] + 1 < patience else { continue }
+        var gardee = a
+        gardee[keyPath: absences] += 1
+        if appauvrie { resultat[dessus[0]] = gardee } else { resultat.append(gardee) }
+    }
+    return resultat
+}
