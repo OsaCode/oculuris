@@ -26,9 +26,19 @@ final class Reglages: NSObject, NSWindowDelegate {
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
     private let miseAJour: MiseAJour
-    private let onglets = NSSegmentedControl(labels: ["Général", "Textes et sources"], trackingMode: .selectOne, target: nil, action: nil)
+    private let onglets = NSSegmentedControl(labels: ["Général", "Textes et sources", "Copiage"], trackingMode: .selectOne, target: nil, action: nil)
     private var general: [NSView] = []
     private var textes: [NSView] = []
+    private var copiage: [NSView] = []
+    private let choixFormat = NSPopUpButton()
+    private let choixPlace = NSPopUpButton()
+    private let choixNiveau = NSPopUpButton()
+    private let caseGuillemets = NSButton(checkboxWithTitle: "Mettre le texte entre guillemets", target: nil, action: nil)
+    private let caseGras = NSButton(checkboxWithTitle: "Mettre la référence en gras", target: nil, action: nil)
+    private let caseLien = NSButton(checkboxWithTitle: "Faire de la référence un lien vers Légifrance ou Judilibre", target: nil, action: nil)
+    private let casePublication = NSButton(checkboxWithTitle: "Préciser si l'arrêt est publié", target: nil, action: nil)
+    private let apercuCopie = NSTextField(wrappingLabelWithString: "")
+    private let noteFormat = NSTextField(wrappingLabelWithString: "")
     private let verifAuto = NSButton(checkboxWithTitle: "Vérifier chaque jour s'il existe une nouvelle version", target: nil, action: nil)
     private let etatMaj = NSTextField(wrappingLabelWithString: "")
     private let boutonMaj = NSButton(title: "", target: nil, action: nil)
@@ -165,14 +175,32 @@ final class Reglages: NSObject, NSWindowDelegate {
             note("Il donne les arrêts récents. Sans lui, l'application utilise des copies libres. Les identifiants restent dans le trousseau de ce Mac."),
             ident, secret, boutons, etat,
         ]
+        for f in Copie.Format.allCases { choixFormat.addItem(withTitle: f.nom) }
+        for p in Copie.Place.allCases { choixPlace.addItem(withTitle: p.nom) }
+        for n in Copie.Niveau.allCases { choixNiveau.addItem(withTitle: n.nom) }
+        for c in [choixFormat, choixPlace, choixNiveau, caseGuillemets, caseGras, caseLien, casePublication] as [NSControl] {
+            c.target = self
+            c.action = #selector(changerCopie)
+        }
+        for l in [apercuCopie, noteFormat] {
+            l.preferredMaxLayoutWidth = 432
+            l.font = .systemFont(ofSize: 11)
+            l.textColor = .secondaryLabelColor
+        }
+        copiage = [
+            intitule("Bouton Copier"),
+            ligne("Format", [choixFormat]), ligne("Référence", [choixNiveau]), ligne("Emplacement", [choixPlace]),
+            caseGuillemets, caseGras, caseLien, casePublication, noteFormat,
+            intitule("Ce qui sera copié"), apercuCopie,
+        ]
         onglets.target = self
         onglets.action = #selector(changerOnglet)
         onglets.selectedSegment = 0
-        let pile = NSStackView(views: [onglets] + general + textes)
+        let pile = NSStackView(views: [onglets] + general + textes + copiage)
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [onglets, choixCode, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [onglets, noteFormat, choixCode, exemple, ouverture, systeme, actionsBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         let vue = NSView()
         vue.addSubview(pile)
@@ -233,13 +261,48 @@ final class Reglages: NSObject, NSWindowDelegate {
     }
 
     @objc private func changerOnglet() {
-        let premier = onglets.selectedSegment == 0
+        let onglet = onglets.selectedSegment, premier = onglet == 0
         for v in general { v.isHidden = !premier }
+        for v in copiage { v.isHidden = onglet != 2 }
         if !Verre.disponible { ligneChoixVerre?.isHidden = true }
         for v in lignesPerso { v.isHidden = !premier || !StyleLoupe.personnalise }
-        for v in textes { v.isHidden = premier }
-        if !premier { actualiserBase() } else { actualiserMaj() }
+        for v in textes { v.isHidden = onglet != 1 }
+        switch onglet {
+        case 0: actualiserMaj()
+        case 1: actualiserBase()
+        default: actualiserCopie()
+        }
         ajusterFenetre()
+    }
+
+    @objc private func changerCopie() {
+        var c = Copie()
+        c.format = Copie.Format.allCases[max(0, choixFormat.indexOfSelectedItem)]
+        c.place = Copie.Place.allCases[max(0, choixPlace.indexOfSelectedItem)]
+        c.niveau = Copie.Niveau.allCases[max(0, choixNiveau.indexOfSelectedItem)]
+        c.guillemets = caseGuillemets.state == .on
+        c.gras = caseGras.state == .on
+        c.lien = caseLien.state == .on
+        c.publication = casePublication.state == .on
+        Copie.reglages = c
+        actualiserCopie()
+        ajusterFenetre()
+    }
+
+    private func actualiserCopie() {
+        let c = Copie.reglages
+        choixFormat.selectItem(at: Copie.Format.allCases.firstIndex(of: c.format) ?? 0)
+        choixPlace.selectItem(at: Copie.Place.allCases.firstIndex(of: c.place) ?? 0)
+        choixNiveau.selectItem(at: Copie.Niveau.allCases.firstIndex(of: c.niveau) ?? 0)
+        for (b, v) in [(caseGuillemets, c.guillemets), (caseGras, c.gras), (caseLien, c.lien), (casePublication, c.publication)] { b.state = v ? .on : .off }
+        noteFormat.stringValue = ["simple": "", "citation": "Notion en fera un bloc citation au collage. Ailleurs, les signes de mise en forme resteront visibles.",
+                                  "encadre": "Notion n'a pas de méthode officielle pour coller un encadré. S'il affiche « <aside> » au lieu d'un encadré, choisis Citation."][c.format.rawValue] ?? ""
+        noteFormat.isHidden = noteFormat.stringValue.isEmpty || onglets.selectedSegment != 2
+        let article = Citation(texte: "Une servitude est une charge imposée sur un héritage pour l'usage et l'utilité d'un héritage appartenant à un autre propriétaire.",
+                               lien: "https://www.legifrance.gouv.fr/…", numero: "637", code: "civ", nomCode: "Code civil")
+        let arret = Citation(texte: "Le tiers à un contrat peut invoquer…", lien: "https://www.courdecassation.fr/…", formation: "Assemblée plénière", date: "2006-10-06",
+                             pourvoi: "05-13.255", publication: "Publié au Bulletin")
+        apercuCopie.stringValue = [article, arret].map { c.composer($0).texte }.joined(separator: "\n\n")
     }
 
     /// Donne à la fenêtre la hauteur de l'onglet affiché, sans bouger sa barre de titre.
@@ -268,7 +331,7 @@ final class Reglages: NSObject, NSWindowDelegate {
     private func actualiserBase() {
         // Un message d'échec reste affiché au-dessus du bilan jusqu'à la prochaine action.
         etatBase.stringValue = gardien.enCours ? gardien.message : [gardien.message, gardien.bilan].filter { !$0.isEmpty }.joined(separator: "\n")
-        barre.isHidden = !gardien.enCours || gardien.progression == nil || onglets.selectedSegment == 0
+        barre.isHidden = !gardien.enCours || gardien.progression == nil || onglets.selectedSegment != 1
         barre.doubleValue = gardien.progression ?? 0
         boutonBase.title = gardien.enCours ? "Interrompre" : gardien.installee ? "Mettre à jour" : "Télécharger"
         supprimerBase.isHidden = gardien.enCours || !gardien.installee

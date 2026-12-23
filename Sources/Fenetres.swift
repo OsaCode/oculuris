@@ -522,7 +522,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func copierSeule() {
-        guard let s = contenu?.reference else { return }
+        guard let s = contenu?.citation?.reference(Copie.reglages.niveau) else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(s, forType: .string)
         copierReference.title = "Référence copiée"
@@ -585,7 +585,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         copier.title = "Copier"
         copier.isEnabled = c.trouve
         copierReference.title = "Copier la référence"
-        copierReference.isHidden = c.reference == nil
+        copierReference.isHidden = c.citation?.estArret != true
         ouvrir.title = c.nomLien
         ouvrir.isHidden = c.lien == nil
 
@@ -636,8 +636,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     @objc private func copierTexte() {
         guard let c = contenu, c.trouve else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(c.aCopier ?? (c.titre + "\n\n" + c.corps), forType: .string)
-        copier.title = c.resumePresent == false ? "Référence copiée (pas de résumé)" : "Copié"
+        if let citation = c.citation {
+            let (brut, html) = Copie.reglages.composer(citation)
+            NSPasteboard.general.setString(brut, forType: .string)
+            if let html { NSPasteboard.general.setString(html, forType: .html) }
+        } else { NSPasteboard.general.setString(c.titre + "\n\n" + c.corps, forType: .string) }
+        copier.title = c.citation?.texte.isEmpty == true ? "Référence copiée (pas de résumé)" : "Copié"
         let numero = demande
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_800_000_000)

@@ -91,7 +91,7 @@ bash oculuris/installer.sh
 
 ## Utilisation
 
-Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
+Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fermer. Le bouton **Copier** copie l'article suivi de sa référence, ou le résumé de l'arrêt suivi de la sienne, par exemple « (Cass. com., 8 mars 2017, n° 15-22.987) ». L'onglet **Copiage** des réglages change cette présentation : référence abrégée ou en entier, au début ou à la fin, en gras, avec un lien, en citation Notion… Pour copier un autre passage, sélectionnez-le et faites Cmd + C.
 
 L'icône dans la barre des menus permet de mettre en pause, de chercher une référence à la main, d'ouvrir les réglages et de quitter. Les réglages portent sur le code supposé quand une mention n'en précise pas, l'apparence de la loupe et de l'encart, la durée de conservation des textes consultés, l'ouverture au démarrage et l'accès PISTE.
 
@@ -143,6 +143,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `detecteur.js` | repère les références dans un texte ; ajouter une abréviation se fait dans la liste `CODES` |
 | `Sources/Ecran.swift` | capture et lecture de l'écran |
 | `Sources/Modele.swift` | ordre des lignes, départage des lectures |
+| `Sources/Copie.swift` | mise en forme des textes copiés |
 | `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |
 | `Sources/Sources.swift` | recherche des textes en ligne |
 | `Sources/BaseLegi.swift`, `GardienBase.swift` | base officielle : téléchargement, mises à jour, versions |

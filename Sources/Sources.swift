@@ -11,10 +11,8 @@ struct Contenu: Codable {
     var trouve = false
     /// Vrai si PISTE a échoué et que le texte vient d'une copie libre à la place.
     var repli = false
-    /// Ce que met le bouton Copier : le texte de l'article ou le résumé de l'arrêt, suivi de la référence.
-    var aCopier: String?
-    /// Faux pour un arrêt sans résumé : seule la référence est alors copiée.
-    var resumePresent: Bool?
+    /// Matière du bouton Copier, mise en forme selon les réglages. Vide tant que le texte n'est pas trouvé.
+    var citation: Citation?
     /// Jour auquel la source garantit le texte d'un article.
     var applicableAu: Date?
     /// « Version en vigueur depuis le … », affiché sur sa propre ligne avec les flèches.
@@ -23,8 +21,6 @@ struct Contenu: Codable {
     var indice: Int?
     /// Vrai quand on consulte une version qui n'est pas celle d'aujourd'hui.
     var horsVigueur: Bool?
-    /// Référence seule d'un arrêt, pour le bouton « Copier la référence ».
-    var reference: String?
     /// Autres arrêts possibles quand la mention n'a pas de numéro.
     var candidats: [Candidat]?
 
@@ -126,7 +122,7 @@ actor Bibliotheque {
         if let f = cache[r.cle], Reserve.valable(f, max(jours, 1), Date()) { return f.contenu }
         let gardee = jours > 0 ? reserve.lire(r, jours: jours) : nil
         // Avec PISTE, une copie libre gardée plus tôt cède la place au texte à jour.
-        if let f = gardee, f.officielle || !pisteConfigure, f.contenu.aCopier != nil,
+        if let f = gardee, f.officielle || !pisteConfigure, f.contenu.citation != nil,
            !r.estArticle || r.ancien == true || f.contenu.applicableAu != nil {
             cache[r.cle] = f
             return f.contenu
@@ -173,8 +169,8 @@ actor Bibliotheque {
         c.horsVigueur = passee || future
         c.versions = versions
         c.indice = versions.firstIndex { $0.id == v.id }
-        let precision = passee ? ", version du \(debut) au \(fin)" : future ? ", version à venir le \(debut)" : ""
-        c.aCopier = "\(c.corps) (art. \(r.numeroLisible) \(r.nomCode ?? "")\(precision))"
+        c.citation = c.trouve ? Citation(texte: c.corps, lien: c.lien?.absoluteString, numero: r.numeroLisible, code: r.code, nomCode: r.nomCode,
+                                         precision: passee ? "version du \(debut) au \(fin)" : future ? "version à venir le \(debut)" : nil) : nil
     }
 
     func purger() {
@@ -262,7 +258,8 @@ actor Bibliotheque {
         return Contenu(titre: r.titre, details: details, corps: corps.isEmpty ? "Texte vide dans la base." : corps,
                        lien: a.id.flatMap { URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\($0)") } ?? Self.rechercheLegifrance(r),
                        trouve: !corps.isEmpty,
-                       aCopier: "\(corps) (art. \(r.numeroLisible)\(r.ancien == true ? " anc." : "") \(r.nomCode ?? ""))",
+                       citation: corps.isEmpty ? nil : Citation(texte: corps, lien: a.id.map { "https://www.legifrance.gouv.fr/codes/article_lc/\($0)" }, numero: r.numeroLisible,
+                                                                code: r.code, nomCode: r.nomCode, precision: r.ancien == true ? "ancienne version" : nil),
                        periode: (a.etat ?? "").hasPrefix("ABROGE") ? nil : periode)
     }
 
@@ -386,10 +383,8 @@ actor Bibliotheque {
         let sommaire = texteBrut(d.summary ?? "")
         c.corps = (sommaire.isEmpty ? "" : "SOMMAIRE\n\(sommaire)\n\nTEXTE INTÉGRAL\n") + texteBrut(d.text ?? "")
         c.trouve = !c.corps.isEmpty
-        let reference = referenceArret(formation: d.chamber ?? r.formation, date: d.decision_date, numero: d.number ?? r.pourvoi)
-        c.aCopier = sommaire.isEmpty ? reference : "\(sommaire) (\(reference))"
-        c.resumePresent = !sommaire.isEmpty
-        c.reference = reference
+        c.citation = Citation(texte: sommaire, lien: c.lien?.absoluteString, formation: d.chamber ?? r.formation, date: d.decision_date,
+                              pourvoi: d.number ?? r.pourvoi, publication: d.publication == nil ? nil : d.mentionPublication)
         return c
     }
 
@@ -580,26 +575,6 @@ func dateLisible(_ iso: String) -> String? {
     let mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
     guard p.count == 3, (1...12).contains(p[1]) else { return nil }
     return "\(p[2] == 1 ? "1er" : String(p[2])) \(mois[p[1] - 1]) \(p[0])"
-}
-
-/// « Cass. com., 8 mars 2017, n° 15-22.987 »
-func referenceArret(formation: String?, date: String?, numero: String?) -> String {
-    let f = (formation ?? "").lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "fr_FR"))
-    // Libellés de la base, écritures du détecteur et codes courts de l'API.
-    let formes: [([String], String)] = [
-        (["pleniere", "pl"], "ass. plén."), (["mixte", "mi"], "ch. mixte"), (["premiere chambre civile", "1re chambre civile", "civ1"], "civ. 1re"),
-        (["deuxieme chambre civile", "2e chambre civile", "civ2"], "civ. 2e"), (["troisieme chambre civile", "3e chambre civile", "civ3"], "civ. 3e"),
-        (["commerciale", "comm"], "com."), (["sociale", "soc"], "soc."), (["criminelle", "cr"], "crim."), (["requetes"], "req."), (["civile"], "civ."),
-    ]
-    // Les codes courts doivent correspondre exactement ; les libellés peuvent être plus longs.
-    let chambre = formes.first { $0.0.contains { $0 == f || ($0.count > 4 && f.contains($0)) } }?.1
-    var jour: String?
-    let p = (date ?? "").prefix(10).split(separator: "-").compactMap { Int($0) }
-    if p.count == 3, (1...12).contains(p[1]) {
-        let mois = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juill.", "août", "sept.", "oct.", "nov.", "déc."]
-        jour = "\(p[2] == 1 ? "1er" : String(p[2])) \(mois[p[1] - 1]) \(p[0])"
-    }
-    return ([chambre.map { "Cass. \($0)" } ?? "Cass."] + [jour, numero.map { "n° \($0)" }].compactMap { $0 }).joined(separator: ", ")
 }
 
 /// Retire les balises HTML en gardant les paragraphes.
