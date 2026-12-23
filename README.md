@@ -105,6 +105,8 @@ Pour une mention comme « Com., 8 mars 2017 », Oculuris compare les arrêts ren
 
 Sans chambre, il faut écrire « arrêt » devant la date : « l'arrêt du 6 octobre 2006 ». Une trentaine de grands arrêts sont aussi reconnus par leur nom, à la même condition : « l'arrêt Perruche ». Pour en ajouter, complétez la liste `NOMS` de `detecteur.js`.
 
+Les bases officielles ne contiennent presque rien d'avant 1960. Pour quelques grands arrêts plus anciens (Caquelard, Canal de Craponne, Jand'heur, Mercier), Oculuris affiche l'attendu de principe, avec un lien vers la source. La liste est dans `Sources/Anciens.swift`.
+
 L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
 
 ## Base officielle des codes (recommandée)

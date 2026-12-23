@@ -44,6 +44,9 @@ const cas = [
   ["arrêt Perruche, Ass. plén., 17 nov. 2000", "ARRET Assemblée plénière|17 nov. 2000|99-13.701"], ["arrêt Perruche (Ass. plén., 17/11/2000, n° 99-13.701)", "ARRET Assemblée plénière|17/11/2000|99-13.701"],
   ["Civ. 1re, 3 mai 2000, arrêt Baldus", "ARRET 1re chambre civile|3 mai 2000|98-11.381"], ["arrêt Perruche du 17 novembre 2000", "ARRET Assemblée plénière|17 nov. 2000|99-13.701"],
   ["un arrêt du 6 octobre 2006", "ARRET 6 octobre 2006"], ["l'arrêt Dupont, rendu le 6 octobre 2006", "ARRET 6 octobre 2006"], ["un arrêt de principe du 6 octobre 2006", "ARRET 6 octobre 2006"],
+  ["Cass. req., 13 février 1834, “Caquelard” : La cour a estimé", "ARRET Chambre des requêtes|13 février 1834"], ["l'arrêt Caquelard", "ARRET Chambre des requêtes|13 févr. 1834"],
+  ["Cass., ch. réunies, 13 févr. 1930, Jand'heur", "ARRET Chambres réunies|13 févr. 1930"], ["Ch. réun., 2 déc. 1941, Franck", "ARRET Chambres réunies|2 déc. 1941"], ["Cour de cassation, chambres réunies, 2 décembre 1941", "ARRET Chambres réunies|2 décembre 1941"],
+  ["arrêt Jand’heur", "ARRET Chambres réunies|13 févr. 1930"], ["arrêt Canal de Craponne", "ARRET Chambre civile|6 mars 1876"], ["Civ. 3e, 3 mai 2018, puis arrêt Mercier", "ARRET 3e chambre civile|3 mai 2018, ARRET Chambre civile|20 mai 1936"],
   ["arrêt du Conseil d'État du 3 mai 2018", ""], ["la cour d'appel, par arrêt du 3 mars 2015", ""], ["CE, arrêt du 3 mai 2018", ""], ["arrêt de la CJUE du 3 mai 2018", ""], ["M. Bertrand et Uber", ""], ["le cousin Perruche", ""], ["la réunion du 6 octobre 2006", ""], ["arrêté ministériel du 3 mai 2018", ""], ["arrêté du 3 mai 2018", ""],
   // ne doit rien trouver
   ["la société commerciale du 3 mai 2018", ""], ["la réunion sociale, 3 mai 2018", ""], ["la responsabilité civile, 3 mai 2018", ""],

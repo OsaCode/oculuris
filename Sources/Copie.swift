@@ -225,6 +225,7 @@ func nom(arret: Bool) -> String {
 
         static let toutes = [
             Chambre(signes: ["pleniere", "pl"], court: "Cass., ass. plén.,", abrege: "ass. plén.", entier: "assemblée plénière"),
+            Chambre(signes: ["reunies"], court: "Cass., ch. réun.,", abrege: "ch. réun.", entier: "chambres réunies"),
             Chambre(signes: ["mixte", "mi"], court: "Cass., ch. mixte,", abrege: "ch. mixte", entier: "chambre mixte"),
             Chambre(signes: ["premiere chambre civile", "1re chambre civile", "civ1"], court: "Civ. 1re,", abrege: "civ. 1re", entier: "première chambre civile"),
             Chambre(signes: ["deuxieme chambre civile", "2e chambre civile", "civ2"], court: "Civ. 2e,", abrege: "civ. 2e", entier: "deuxième chambre civile"),

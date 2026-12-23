@@ -83,9 +83,9 @@
   const RANG = "(?:premiere|deuxieme|troisieme|[123]\\s*(?:re|ere|e|eme|°))";
   const CH = "(?:ch(?:ambre)?[\\s.]*)";
   // En toutes lettres, « chambre » est exigé : « la société commerciale du 3 mai » n'est pas un arrêt.
-  const ENTIERE = "(?:assemblee\\s+pleniere|chambre\\s+mixte|" + RANG + "\\s*chambre\\s+civile|chambre\\s+(?:civile(?:\\s+[123](?!\\d))?|commerciale(?:[\\s,]*financiere\\s+et\\s+economique)?|sociale|criminelle|des\\s+requetes))(?![a-z])";
+  const ENTIERE = "(?:assemblee\\s+pleniere|chambre\\s+mixte|" + RANG + "\\s*chambre\\s+civile|chambre\\s+(?:civile(?:\\s+[123](?!\\d))?|commerciale(?:[\\s,]*financiere\\s+et\\s+economique)?|sociale|criminelle|des\\s+requetes)|chambres\\s+reunies)(?![a-z])";
   const ABREGEE =
-    "(?:ass[\\s.]*plen(?:iere)?|ch(?:ambre)?[\\s.]*mixte|" + RANG + "\\s*" + CH + "?civ(?:ile)?|" +
+    "(?:ass[\\s.]*plen(?:iere)?|ch(?:ambres)?[\\s.]*reun(?:ies)?|ch(?:ambre)?[\\s.]*mixte|" + RANG + "\\s*" + CH + "?civ(?:ile)?|" +
     CH + "?(?:civ[\\s.,]*[123](?!\\d)(?:\\s*(?:re|ere|e|eme|°))?|civ|com|soc|crim|req))(?![a-z])\\.?";
   const FORMATION = "(?:" + ENTIERE + "|" + ABREGEE + ")";
   const COUR = "(?:cass|c[\\s.]*cass|cour\\s+de\\s+cassation)(?![a-z])[\\s.,]*";
@@ -132,6 +132,13 @@
     ["take\\s+eat\\s+easy", "Take Eat Easy", "Chambre sociale", "28 nov. 2018", "17-20.079"],
     ["uber", "Uber", "Chambre sociale", "4 mars 2020", "19-13.316"],
     ["rozenblum", "Rozenblum", "Chambre criminelle", "4 févr. 1985", "84-91.581"],
+    // Sans pourvoi : trop anciens pour en avoir un.
+    ["caquelard", "Caquelard", "Chambre des requêtes", "13 févr. 1834"],
+    ["(?:canal\\s+de\\s+)?craponne", "Canal de Craponne", "Chambre civile", "6 mars 1876"],
+    ["jand\\s?'?\\s?heur", "Jand'heur", "Chambres réunies", "13 févr. 1930"],
+    ["mercier", "Mercier", "Chambre civile", "20 mai 1936"],
+    ["clement[\\s-]*bayard", "Clément-Bayard", "Chambre des requêtes", "3 août 1915"],
+    ["franck", "Franck", "Chambres réunies", "2 déc. 1941"],
     ["vilgrain", "Vilgrain", "Chambre commerciale", "27 févr. 1996", "94-11.241"],
   ];
   const UN_NOM = "(?:" + NOMS.map((n) => n[0]).join("|") + ")(?![a-z])";
@@ -230,7 +237,7 @@
       while ((n = re.exec(m[1]))) {
         const debut = depart + n.index, fin = debut + n[0].length;
         const [, nom, formation, date, pourvoi] = NOMS.find((x) => new RegExp("^(?:" + x[0] + ")$").test(n[0]));
-        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && (r.pourvoi === pourvoi || (r.date && jourDe(r.date) === jourDe(date))));
+        const voisine = refs.find((r) => r.type === "arret" && r.debut < fin + 60 && r.fin > debut - 60 && ((pourvoi && r.pourvoi === pourvoi) || (r.date && jourDe(r.date) === jourDe(date))));
         if (voisine) { voisine.nom = nom; voisine.pourvoi = voisine.pourvoi || pourvoi; continue; }
         refs.push({ type: "arret", debut, fin, extrait: texte.slice(debut, fin), nom, formation, date, pourvoi });
         occuper(debut, fin);
@@ -312,6 +319,7 @@
     if (!s) return undefined;
     const n = /[123]/.exec(s.replace("premiere", "1").replace("deuxieme", "2").replace("troisieme", "3"));
     if (/plen/.test(s)) return "Assemblée plénière";
+    if (/reun/.test(s)) return "Chambres réunies";
     if (/mixte/.test(s)) return "Chambre mixte";
     if (/civ/.test(s)) return n ? ["1re", "2e", "3e"][n[0] - 1] + " chambre civile" : "Chambre civile";
     if (/com/.test(s)) return "Chambre commerciale";

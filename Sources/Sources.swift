@@ -113,6 +113,7 @@ actor Bibliotheque {
     }
 
     func chercher(_ r: Reference) async throws -> Contenu {
+        if let a = ArretAncien.trouver(r) { return a.contenu }
         if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
         // La base officielle locale passe avant tout : complète, à jour et immédiate.
         if r.estArticle, base.installee, let code = r.code, let numero = r.numero,
@@ -310,6 +311,8 @@ actor Bibliotheque {
     // MARK: Arrêts
 
     private struct Decision: Decodable {
+        /// Quelques décisions anciennes ont « -. » pour numéro.
+        var numeroVrai: String? { number.flatMap { $0.contains(where: \.isNumber) ? $0 : nil } }
         var id: String
         var number: String?
         var chamber: String?
@@ -365,6 +368,10 @@ actor Bibliotheque {
         func rang(_ d: Decision) -> (Int, Int, String) { (d.decision_date.map { String($0.prefix(10)) } == jour ? 1 : 0, (d.summary ?? "").isEmpty ? 0 : 1, d.decision_date ?? "") }
         if r.pourvoi != nil { trouves.sort { rang($0) > rang($1) } }
         guard let d = trouves.first, trouves.count == 1 || r.pourvoi != nil else {
+            if trouves.isEmpty, let jour, jour < "1960" {
+                return Contenu(titre: r.titre, corps: "Cet arrêt est trop ancien : les bases officielles ne contiennent presque rien d'avant 1960. Son texte se trouve surtout dans les recueils et sur des sites de cours.",
+                               lien: Self.rechercheWeb(r), nomLien: "Chercher sur le web")
+            }
             return Contenu(titre: r.titre,
                            corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Cherche-le sur Judilibre."
                                : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
@@ -375,7 +382,7 @@ actor Bibliotheque {
 
     private func contenu(_ d: Decision, _ r: Reference) -> Contenu {
         // La base complète ce que la mention ne dit pas : formation, date ou numéro.
-        let morceaux = ["Cour de cassation", r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.number ?? r.pourvoi).map { "n° \($0)" }]
+        let morceaux = ["Cour de cassation", r.formation ?? d.chamber, r.date ?? d.decision_date.flatMap(dateLisible), (d.numeroVrai ?? r.pourvoi).map { "n° \($0)" }]
         var c = Contenu(titre: morceaux.compactMap { $0 }.joined(separator: ", "), corps: "",
                         lien: URL(string: "https://www.courdecassation.fr/decision/\(d.id)"), nomLien: "Ouvrir sur Judilibre")
         // Une date qui ne colle pas trahit une erreur de lecture ou de prise de notes.
@@ -394,7 +401,7 @@ actor Bibliotheque {
         c.corps = (sommaire.isEmpty ? "" : "SOMMAIRE\n\(sommaire)\n\nTEXTE INTÉGRAL\n") + texteBrut(d.text ?? "")
         c.trouve = !c.corps.isEmpty
         c.citation = Citation(texte: sommaire, lien: c.lien?.absoluteString, formation: d.chamber ?? r.formation, date: d.decision_date,
-                              pourvoi: d.number ?? r.pourvoi, publication: d.publication == nil ? nil : d.mentionPublication)
+                              pourvoi: d.numeroVrai ?? r.pourvoi, publication: d.publication == nil ? nil : d.mentionPublication)
         return c
     }
 
@@ -451,7 +458,7 @@ actor Bibliotheque {
         guard let jour = r.date.flatMap(dateISO) else { return nil }
         let mots = ["1re chambre civile": "Première%civile", "2e chambre civile": "Deuxi%civile", "3e chambre civile": "Troisi%civile",
                     "Chambre civile": "%civile", "Chambre commerciale": "%commerciale%", "Chambre sociale": "%sociale%",
-                    "Chambre criminelle": "%criminelle%", "Assemblée plénière": "Assemblée%", "Chambre mixte": "%mixte%"]
+                    "Chambre criminelle": "%criminelle%", "Assemblée plénière": "Assemblée%", "Chambre mixte": "%mixte%", "Chambres réunies": "%unies%"]
         return "\"decision_date\"='\(jour)' AND \"chamber\" LIKE '\(mots[r.formation ?? ""] ?? "%")'"
     }
 
@@ -549,6 +556,11 @@ actor Bibliotheque {
         var u = URLComponents(string: "https://www.legifrance.gouv.fr/search/all")!
         u.queryItems = [.init(name: "tab_selection", value: "all"), .init(name: "searchField", value: "ALL"),
                         .init(name: "query", value: "article \(r.numeroLisible) \(r.nomCode ?? "")"), .init(name: "page", value: "1"), .init(name: "init", value: "true")]
+        return u.url
+    }
+    static func rechercheWeb(_ r: Reference) -> URL? {
+        var u = URLComponents(string: "https://duckduckgo.com/")!
+        u.queryItems = [.init(name: "q", value: "arrêt " + r.titre.replacingOccurrences(of: ",", with: ""))]
         return u.url
     }
     static func rechercheJudilibre(_ r: Reference) -> URL? {
