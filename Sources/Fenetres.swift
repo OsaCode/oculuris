@@ -65,8 +65,9 @@ struct StyleLoupe {
         StyleLoupe(id: "bleu", nom: "Bleu", pastille: (0.55, 0.78, 1)),
         StyleLoupe(id: "vert", nom: "Vert", pastille: (0.56, 0.87, 0.56)),
         StyleLoupe(id: "gris", nom: "Gris", pastille: (0.83, 0.84, 0.86)),
-        StyleLoupe(id: "noire", nom: "Loupe seule, noire", pastille: nil),
-        StyleLoupe(id: "blanche", nom: "Loupe seule, blanche (fonds sombres)", pastille: nil, trait: 1),
+        StyleLoupe(id: "sombre", nom: "Sombre, loupe blanche", pastille: (0.13, 0.14, 0.16), trait: 1),
+        StyleLoupe(id: "noire", nom: "Sans fond, loupe noire", pastille: nil),
+        StyleLoupe(id: "blanche", nom: "Sans fond, loupe blanche (pour le mode sombre)", pastille: nil, trait: 1),
     ]
     static var actuel: StyleLoupe {
         let id = UserDefaults.standard.string(forKey: "styleLoupe")
