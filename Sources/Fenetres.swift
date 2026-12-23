@@ -159,6 +159,7 @@ final class Encart: NSObject, NSWindowDelegate {
     /// Vrai quand c'est l'application, et non l'utilisateur, qui change la taille.
     private var ajustement = false
     private var lien: URL?
+    private var contenu: Contenu?
     private var ancre = NSRect.zero
     private var moniteur: Any?
     private var demande = 0
@@ -207,16 +208,15 @@ final class Encart: NSObject, NSWindowDelegate {
         defilement.hasVerticalScroller = true
         defilement.autohidesScrollers = true
 
-        let fermer = NSButton(title: "Fermer", target: self, action: #selector(cacher))
         for (b, action) in [(ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
             b.target = self
             b.action = action
         }
-        for b in [ouvrir, copier, fermer] {
+        for b in [ouvrir, copier] {
             b.bezelStyle = .rounded
             b.controlSize = .small
         }
-        for b in [ouvrir, copier, fermer] { boutons.addArrangedSubview(b) }
+        for b in [ouvrir, copier] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
         let pile = NSStackView(views: [titre, details, defilement, boutons])
         pile.orientation = .vertical
@@ -296,6 +296,9 @@ final class Encart: NSObject, NSWindowDelegate {
         details.isHidden = d.isEmpty
         texte.string = c.corps
         lien = c.lien
+        contenu = c
+        copier.title = "Copier"
+        copier.isEnabled = c.trouve
         ouvrir.title = c.nomLien
         ouvrir.isHidden = c.lien == nil
 
@@ -337,12 +340,14 @@ final class Encart: NSObject, NSWindowDelegate {
     }
 
     @objc private func copierTexte() {
+        guard let c = contenu, c.trouve else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(titre.stringValue + "\n\n" + texte.string, forType: .string)
-        copier.title = "Copié"
+        NSPasteboard.general.setString(c.aCopier ?? (c.titre + "\n\n" + c.corps), forType: .string)
+        copier.title = c.resumePresent == false ? "Référence copiée (pas de résumé)" : "Copié"
+        let numero = demande
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            self?.copier.title = "Copier"
+            try? await Task.sleep(nanoseconds: 1_800_000_000)
+            if self?.demande == numero { self?.copier.title = "Copier" }
         }
     }
 }
