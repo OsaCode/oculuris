@@ -129,6 +129,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         creerMenus()
         Task { await bibliotheque.purger() }
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.guetteur.ecransChanges() }
+        }
         let centre = NSWorkspace.shared.notificationCenter
         for (nom, dort) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.sessionDidResignActiveNotification, true),
                             (NSWorkspace.screensDidWakeNotification, false), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {

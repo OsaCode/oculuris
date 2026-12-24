@@ -124,6 +124,8 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Titres du code.** Quand plusieurs articles sont affichés, les titres, chapitres et sections apparaissent là où ils commencent. Il faut avoir téléchargé « Codes et lois ».
 
+**Énergie.** Oculuris ne relit que la partie de l'écran qui a changé, et regarde moins souvent quand vous ne touchez à rien. La case **Économiser l'énergie**, dans l'onglet Général, espace encore les lectures ; elle s'active d'elle-même avec le mode économie d'énergie de macOS.
+
 **Remonter dans le code.** La pyramide, en haut de l'encart d'un article, ouvre la plus petite partie du code où il se trouve, avec tous ses articles ; un nouveau clic ouvre la partie au-dessus, et ainsi de suite jusqu'au livre, puis ramène à l'article. La souris posée dessus affiche le titre de la partie. Un clic droit montre tout le plan. Il faut avoir téléchargé « Codes et lois ».
 
 **Anciens numéros.** Quand un article a changé de numéro, une horloge apparaît en haut de l'encart : le 1240 du Code civil est l'ancien 1382. Un clic ouvre l'ancien article à côté ; s'il y en a plusieurs, un menu les propose. En comparaison, un menu permet de remplacer les versions du même numéro par l'ancien article, ou par plusieurs à la fois. Il faut la source « Anciens numéros », dans les réglages, onglet Textes et sources ; si les codes sont déjà installés, l'ajouter les retélécharge une fois (1,2 Go).

@@ -14,6 +14,24 @@ struct Trouvaille {
     var absences = 0
 }
 
+/// Une ligne de texte lue à l'écran. Elle est gardée tant que l'image n'y change pas.
+struct LigneLue {
+    var texte: VNRecognizedText
+    /// Partie de l'écran où elle a été lue, et son cadre : en fractions de l'écran, depuis le bas.
+    var zone: CGRect
+    var cadre: CGRect
+
+    init(_ t: VNRecognizedText, _ boite: CGRect, zone: CGRect) {
+        texte = t
+        self.zone = zone
+        cadre = Self.placer(boite, zone)
+    }
+    static func placer(_ b: CGRect, _ z: CGRect) -> CGRect {
+        CGRect(x: z.minX + b.minX * z.width, y: z.minY + b.minY * z.height, width: b.width * z.width, height: b.height * z.height)
+    }
+    func cadre(de plage: Range<String.Index>) -> CGRect? { (try? texte.boundingBox(for: plage)).flatMap { $0 }.map { Self.placer($0.boundingBox, zone) } }
+}
+
 /// Regarde les écrans, repère les références et signale où poser les loupes.
 @MainActor
 final class Guetteur {
@@ -22,6 +40,11 @@ final class Guetteur {
         var lue: [UInt8] = []
         var derniereLecture = Date.distantPast
         var trouvailles: [Trouvaille] = []
+        var lignes: [LigneLue] = []
+        var lectureMouvante = Date.distantPast
+        var lectureEntiere = Date.distantPast
+        /// Lectures de suite qui n'ont rien changé aux loupes.
+        var inutiles = 0
     }
 
     private let detecteur: Detecteur
@@ -44,17 +67,35 @@ final class Guetteur {
         etats = [:]
         filtresDu = .distantPast
         tache = Task { [weak self] in
+            var dernier = Date.distantPast
             while !Task.isCancelled {
                 guard let self else { return }
-                do { try await self.tour() } catch {
+                let geste = Self.depuisGeste(), rythme = Rythme.actuel
+                // Sans geste récent, l'écran est regardé moins souvent ; le premier geste rend aussitôt la cadence normale.
+                let attente = rythme.vignettes(geste)
+                guard geste < 0.5 || Date().timeIntervalSince(dernier) >= attente - 0.05 else {
+                    try? await Task.sleep(nanoseconds: 400_000_000)
+                    continue
+                }
+                dernier = Date()
+                do { try await self.tour(geste, rythme) } catch {
                     if !Task.isCancelled { self.quandErreur?(error) }
                     self.filtresDu = .distantPast
                     try? await Task.sleep(nanoseconds: 3_000_000_000)
                 }
-                try? await Task.sleep(nanoseconds: 400_000_000)
+                try? await Task.sleep(nanoseconds: rythme.econome ? 800_000_000 : 400_000_000)
             }
         }
     }
+
+    /// Secondes depuis la dernière touche, le dernier clic ou le dernier défilement.
+    private static func depuisGeste() -> Double {
+        ([.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel] as [CGEventType])
+            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
+    }
+
+    /// Un écran a été branché, retiré ou redimensionné.
+    func ecransChanges() { filtresDu = .distantPast }
 
     func arreter() {
         tache?.cancel()
@@ -118,9 +159,9 @@ final class Guetteur {
     /// Force une nouvelle lecture, par exemple après un changement de réglage.
     func relire() { etats = [:] }
 
-    private func tour() async throws {
+    private func tour(_ geste: Double, _ rythme: Rythme) async throws {
         let debutTour = Date()
-        if Date().timeIntervalSince(filtresDu) > 10 { try await actualiserFiltres() }
+        if Date().timeIntervalSince(filtresDu) > 60 { try await actualiserFiltres() }
         for (ecran, filtre) in filtres {
             let hauteur = max(1, largeur * ecran.height / max(1, ecran.width))
             let petite = try await capturer(filtre, largeur, hauteur)
@@ -129,23 +170,54 @@ final class Guetteur {
             let avant = e.trouvailles.count
 
             retirer(&e, grille)
-            let stable = casesChangees(grille, e.precedente) < 200
-            // Une mention gardée de mémoire est vite relue, pour être confirmée ou abandonnée.
-            let nouveau = casesChangees(grille, e.lue) >= 8 || e.trouvailles.count != avant || e.trouvailles.contains { $0.absences > 0 }
+            let carreaux = Carreaux(grille, lue: e.lue, precedente: e.precedente, largeur: largeur)
             e.precedente = grille
-            let attente = Date().timeIntervalSince(e.derniereLecture)
+            let maintenant = Date()
+            var choisis = Set<Int>(), cases = 0
+            if let c = carreaux {
+                // Ce qui bouge encore attend d'être immobile, sauf de temps en temps.
+                let mouvant = maintenant.timeIntervalSince(e.lectureMouvante) > rythme.mouvant(geste)
+                for k in c.changees.indices where c.changees[k] > 0 && (mouvant || !c.mobiles[k]) {
+                    choisis.insert(k)
+                    cases += c.changees[k]
+                }
+                // Une mention gardée de mémoire est vite relue, pour être confirmée ou abandonnée.
+                for t in e.trouvailles where t.absences > 0 {
+                    choisis.formUnion(t.cases.map(c.carreau))
+                    cases += 8
+                }
+            }
             etats[ecran.displayID] = e
             if e.trouvailles.count != avant { publier() }
 
-            if nouveau && ((stable && attente > 1) || attente > 4) {
+            // Un grand changement (autre page, autre bureau) est lu sans attendre.
+            let grand = carreaux.map { choisis.count * 5 > $0.changees.count } ?? true
+            let nouveau = carreaux == nil || cases >= 8 || (e.trouvailles.count != avant && !choisis.isEmpty)
+            if nouveau && maintenant.timeIntervalSince(e.derniereLecture) > (grand ? rythme.lectures(1, inutiles: 0) : rythme.lectures(geste, inutiles: e.inutiles)) {
+                // Une lecture entière de temps en temps, pour ne pas laisser durer une erreur.
+                let entiere = maintenant.timeIntervalSince(e.lectureEntiere) > 300
+                let zones = entiere ? nil : carreaux?.zones(choisis, lignes: e.lignes.map(\.cadre))
                 let debut = Date()
-                let lues = try await lire(ecran, filtre, hauteur)
+                let (lues, lignes) = try await lire(ecran, filtre, hauteur, zones: zones, connues: e.lignes)
                 guard !Task.isCancelled else { return }
                 // Un défilement pendant la lecture la rend fausse : on recommencera une fois l'écran calme.
                 if dernierMouvement > debut { continue }
+                func marques(_ l: [Trouvaille]) -> Set<String> { Set(l.map { "\($0.reference.cle) \($0.cases.first ?? 0)" }) }
+                let avantLecture = marques(e.trouvailles)
                 e.trouvailles = fusionner(e.trouvailles, lues, cases: \.cases, reference: \.reference, absences: \.absences)
-                e.lue = grille
+                e.inutiles = marques(e.trouvailles) == avantLecture ? e.inutiles + 1 : 0
+                e.lignes = lignes
+                if let zones, let c = carreaux {
+                    // Seul ce qui vient d'être relu est à jour ; le reste sera relu à son tour.
+                    for i in grille.indices where c.dansZone(i, zones) { e.lue[i] = grille[i] }
+                } else {
+                    e.lue = grille
+                    e.lectureEntiere = Date()
+                }
+                // Une ligne gardée de mémoire a pu changer sans être relue : pas de loupe dessus en attendant.
+                retirer(&e, grille)
                 e.derniereLecture = Date()
+                if choisis.contains(where: { carreaux?.mobiles[$0] == true }) { e.lectureMouvante = Date() }
                 etats[ecran.displayID] = e
                 publier()
             }
@@ -261,14 +333,32 @@ final class Guetteur {
         return ok ? pixels : nil
     }
 
-    private func lire(_ ecran: SCDisplay, _ filtre: SCContentFilter, _ hauteurGrille: Int) async throws -> [Trouvaille] {
+    private func lire(_ ecran: SCDisplay, _ filtre: SCContentFilter, _ hauteurGrille: Int, zones: [CGRect]?, connues: [LigneLue]) async throws -> ([Trouvaille], [LigneLue]) {
         let cle = NSDeviceDescriptionKey("NSScreenNumber")
-        guard let nsEcran = NSScreen.screens.first(where: { ($0.deviceDescription[cle] as? NSNumber)?.uint32Value == ecran.displayID }) else { return [] }
+        guard let nsEcran = NSScreen.screens.first(where: { ($0.deviceDescription[cle] as? NSNumber)?.uint32Value == ecran.displayID }) else { return ([], []) }
         let echelle = nsEcran.backingScaleFactor
         let image = try await capturer(filtre, Int(CGFloat(ecran.width) * echelle), Int(CGFloat(ecran.height) * echelle))
 
-        let lus = try await Self.reconnaitre(image)
-        let candidats = lus.compactMap { o in o.topCandidates(1).first.map { (texte: $0, cadre: o.boundingBox) } }
+        // La reconnaissance du texte est de loin ce qui coûte le plus : elle ne porte que sur les zones changées.
+        var candidats = zones.map { z in connues.filter { l in !z.contains { $0.contains(CGPoint(x: l.cadre.midX, y: l.cadre.midY)) } } } ?? []
+        let gardees = candidats
+        let l = CGFloat(image.width), h = CGFloat(image.height)
+        for z in zones ?? [CGRect(x: 0, y: 0, width: 1, height: 1)] {
+            let pixels = CGRect(x: z.minX * l, y: (1 - z.maxY) * h, width: z.width * l, height: z.height * h).integral.intersection(CGRect(x: 0, y: 0, width: l, height: h))
+            // Vision refuse les images minuscules.
+            guard pixels.width > 8, pixels.height > 8, let morceau = zones == nil ? image : image.cropping(to: pixels) else { continue }
+            let zone = CGRect(x: pixels.minX / l, y: 1 - pixels.maxY / h, width: pixels.width / l, height: pixels.height / h)
+            for o in try await Self.reconnaitre(morceau) {
+                guard let t = o.topCandidates(1).first else { continue }
+                let lue = LigneLue(t, o.boundingBox, zone: zone)
+                // Un bout de ligne voisine aperçu au bord : elle est déjà connue en entier.
+                let deja = gardees.contains { g in
+                    let i = g.cadre.intersection(lue.cadre)
+                    return !i.isNull && i.width * i.height > lue.cadre.width * lue.cadre.height * 0.3
+                }
+                if !deja { candidats.append(lue) }
+            }
+        }
         let lignes = candidats.map { Ligne(texte: $0.texte.string, cadre: $0.cadre) }
         var texte = ""
         var debuts: [(indice: Int, debut: Int, fin: Int)] = []
@@ -280,7 +370,7 @@ final class Guetteur {
         }
 
         let f = nsEcran.frame
-        return detecteur.detecter(texte, codeParDefaut: codeParDefaut).compactMap { trouvee in
+        let trouvees: [Trouvaille] = detecteur.detecter(texte, codeParDefaut: codeParDefaut).compactMap { trouvee in
             var r = trouvee
             if !r.estArticle && r.pourvoi == nil { r.voisinage = voisinage(texte, r.debut, r.fin) }
             if r.codeSuppose == true { r.contexte = extrait(texte, r.debut - 25, r.ancre + 30) }
@@ -293,7 +383,7 @@ final class Guetteur {
             let candidat = candidats[l.indice]
             var b = candidat.cadre
             if let plage = Range(NSRange(location: debut, length: fin - debut), in: candidat.texte.string),
-               let precis = try? candidat.texte.boundingBox(for: plage) { b = precis.boundingBox }
+               let precis = candidat.cadre(de: plage) { b = precis }
             let x0 = max(0, Int(b.minX * CGFloat(largeur))), x1 = min(largeur - 1, Int(b.maxX * CGFloat(largeur)))
             let y0 = max(0, Int((1 - b.maxY) * CGFloat(hauteurGrille))), y1 = min(hauteurGrille - 1, Int((1 - b.minY) * CGFloat(hauteurGrille)))
             guard x0 <= x1, y0 <= y1 else { return nil }
@@ -302,5 +392,6 @@ final class Guetteur {
             return Trouvaille(reference: r, point: CGPoint(x: f.minX + b.maxX * f.width, y: f.minY + b.maxY * f.height), cases: cases,
                               vignette: decouper(image, debuts.filter { $0.debut < r.ancre && $0.fin > r.debut }.map { candidats[$0.indice].cadre }))
         }
+        return (trouvees, candidats)
     }
 }

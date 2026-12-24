@@ -83,6 +83,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     var quandCodeChange: ((String) -> Void)?
     var quandStyleChange: (() -> Void)?
     var quandReactiviteChange: (() -> Void)?
+    private let caseEconomie = NSButton(checkboxWithTitle: "Économiser l'énergie", target: nil, action: nil)
     private let caseReactivite = NSButton(checkboxWithTitle: "Cacher les loupes dès que la page défile", target: nil, action: nil)
     var quandTransluciditeChange: (() -> Void)?
     var quandExemple: ((NSRect) -> Void)?
@@ -124,6 +125,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         }
         choixStyle.target = self
         choixStyle.action = #selector(changerStyle)
+        caseEconomie.target = self
+        caseEconomie.action = #selector(changerEconomie)
+        caseEconomie.toolTip = "Oculuris regarde l'écran moins souvent : les loupes apparaissent et disparaissent un peu plus tard. Ce mode s'active aussi tout seul quand le mode économie d'énergie de macOS est allumé."
         caseReactivite.target = self
         caseReactivite.action = #selector(changerReactivite)
         caseReactivite.toolTip = "Décoché, Oculuris attend sa prochaine comparaison de l'écran, environ une demi-seconde."
@@ -220,7 +224,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         actionsMaj.spacing = 8
         general = [
             intitule("Démarrage"), ouverture,
-            intitule("Lecture de l'écran"), autorisation, systeme,
+            intitule("Lecture de l'écran"), caseEconomie, autorisation, systeme,
             titreVersion(), verifAuto, etatMaj, actionsMaj, soutien,
         ]
         apparence = [intitule("Loupe"), ligneStyle] + lignesPerso + [
@@ -394,6 +398,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         etat.stringValue = ""
         autorisation.stringValue = CGPreflightScreenCaptureAccess() ? "Autorisée." : "Pas encore autorisée : coche Oculuris dans Enregistrement de l'écran, puis relance l'application."
         caseReactivite.state = Reactivite.actif ? .on : .off
+        caseEconomie.state = Rythme.econome ? .on : .off
         verifAuto.state = MiseAJour.automatique ? .on : .off
         actualiserMaj()
         changerOnglet()
@@ -597,6 +602,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for (p, c) in casesSources where c === b { p.choisie = c.state == .on }
         actualiserBase()
     }
+
+    @objc private func changerEconomie() { Rythme.econome = caseEconomie.state == .on }
 
     @objc private func changerReactivite() {
         Reactivite.actif = caseReactivite.state == .on
