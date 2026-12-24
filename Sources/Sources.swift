@@ -352,7 +352,7 @@ actor Bibliotheque {
             if !bonnes.isEmpty { l = bonnes }
         }
         guard !l.isEmpty else {
-            return echec("Décision absente de la base officielle." + (j == "CE" || j == "TC" ? " Elle ne contient pas toutes les décisions anciennes." : "") + " Vérifie la date et le numéro.")
+            return echec("Décision absente de la base officielle." + (j == "CE" || j == "TC" ? " Elle ne contient pas toutes les décisions anciennes." : "") + " Vérifie la date et le numéro." + (Self.dimanche(r).map { " \($0)." } ?? ""))
         }
         func num(_ d: DecisionLocale) -> String { d.num.isEmpty ? d.id : d.num }
         // Une décision peut porter plusieurs numéros : on garde celui qui est cité.
@@ -722,7 +722,13 @@ actor Bibliotheque {
         // Un arrêt d'une autre chambre que les notes ne confirment pas : PISTE a peut-être celui de la bonne, plus récent.
         if elargie, !p.confirme, pisteConfigure, let c = try? await arretJudilibre(r), c.trouve { return c }
         guard !arrets.isEmpty else {
+            // La base du Mac a déjà été consultée : un dimanche, inutile d'interroger internet.
+            if BaseDecisions.cassation.installee, let d = Self.dimanche(r) {
+                return Contenu(titre: r.titre, corps: "\(d), jour où la Cour de cassation ne rend en principe aucun arrêt. La date est sans doute mal notée ou mal lue.",
+                               lien: Self.rechercheWeb(r), nomLien: "Chercher sur Google")
+            }
             var c = try await arret(r)
+            if !c.trouve, let d = Self.dimanche(r) { c.details.append("\(d) : vérifie la date") }
             if !c.trouve, r.formation != nil { c.details.append("Cherché aussi dans les autres formations, à la même date") }
             return c
         }
@@ -739,6 +745,17 @@ actor Bibliotheque {
         return Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
                            : "Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
                        corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: arrets.prefix(40).map(candidat))
+    }
+
+    /// « Le 26 mars 1995 était un dimanche », ou nil. La base du Mac passe avant ce constat : la DILA date par erreur
+    /// quelques arrêts d'un dimanche, et le juge des référés du Conseil d'État statue parfois ce jour-là.
+    static func dimanche(_ r: Reference) -> String? {
+        guard let jour = r.date.flatMap(dateISO) else { return nil }
+        let n = jour.split(separator: "-").compactMap { Int($0) }
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(secondsFromGMT: 0)!
+        guard n.count == 3, let d = c.date(from: DateComponents(year: n[0], month: n[1], day: n[2])), c.component(.weekday, from: d) == 1 else { return nil }
+        return "Le \(dateLisible(jour) ?? r.date ?? jour) était un dimanche"
     }
 
     /// Arrêts possibles pour une mention sans numéro, déjà classés d'après les notes.
@@ -772,6 +789,7 @@ actor Bibliotheque {
         if autres.confirme { return autres }
         if !exacts.arrets.isEmpty { return exacts }
         // Rien de sûr dans la base : la chambre citée a peut-être un arrêt inédit ou récent en ligne.
+        if BaseDecisions.cassation.installee, Self.dimanche(r) != nil { return autres }
         // Un seul essai, bref, quand la base a déjà quelque chose à montrer.
         let rapide = !autres.arrets.isEmpty
         if rapide, BaseDecisions.inedits.installee { return autres }
