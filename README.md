@@ -13,13 +13,22 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 
 ## Place nécessaire
 
-| | Place sur le Mac | À télécharger |
+Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, gardés deux semaines. Chaque source installée ajoute :
+
+| Source locale | Place sur le Mac | À télécharger |
 |---|---|---|
-| **Sans source locale** | moins de 10 Mo, plus les textes consultés gardés deux semaines | rien : chaque texte est cherché en ligne au clic |
-| **Avec les sources cochées par défaut** (Conseil constitutionnel, CEDH, textes de l'Union, codes, lois, anciens numéros, arrêts publiés) | 1,7 Go | 1,5 Go |
-| **Les mêmes, avec le Conseil d'État et le Tribunal des conflits** | 2,3 Go | 2,7 Go |
-| **Toutes les sources, sauf les cours administratives d'appel** | 3,7 Go | 3,4 Go |
-| **Avec toutes les sources** | environ 5 à 6 Go (estimation) | 3,4 Go |
+| Conseil constitutionnel | 26,9 Mo | 13 Mo |
+| Constitution de 1958 | 106 ko | moins de 1 Mo |
+| Convention européenne des droits de l'homme | 102 ko | 1 Mo (estimation) |
+| Traités et Charte de l'Union | 688 ko | 2 Mo (estimation) |
+| Règlements et directives de l'Union | 8,8 Mo | 30 Mo (estimation) |
+| Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
+| Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
+| *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
+| *Conseil d'État et Tribunal des conflits* | 681,6 Mo | 1,2 Go |
+| *Cours administratives d'appel* | 1 à 2 Go (estimation) | la même archive que le Conseil d'État |
+| **Sources cochées par défaut** (hors italique) | **1,7 Go** | **1,5 Go** |
+| **Toutes les sources** | **5 à 6 Go** (estimation) | **3,4 Go** |
 
 Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
@@ -164,17 +173,19 @@ Pour un article cité sans code ni loi, Oculuris **demande la source au clic** :
 
 Dans les réglages, onglet **Textes et sources**, cochez les textes à garder sur votre Mac, puis cliquez sur **Télécharger et mettre à jour**. Les textes français viennent des bases publiées par la DILA, l'administration qui édite Légifrance ; les textes de l'Union, de son Office des publications ; la Convention européenne des droits de l'homme, de Fedlex, le recueil officiel suisse, complété par le site de la Cour pour les Protocoles n° 1, 4, 12 et 16.
 
-| Source | Contenu | Téléchargement | Place sur le Mac |
-|---|---|---|---|
-| Conseil constitutionnel | toutes les décisions depuis 1958 | 13 Mo | 27 Mo |
-| Sources constitutionnelles | Constitution de 1958, en vigueur ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris | moins de 1 Mo | moins de 1 Mo |
-| Normes de la CEDH | Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16 | 1 Mo (estimation) | moins de 1 Mo |
-| Union européenne : traités et Charte | TUE, TFUE, Charte des droits fondamentaux | 2 Mo (estimation) | moins de 1 Mo |
-| Union européenne : règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez | 30 Mo (estimation) | 9 Mo |
-| Codes, lois, anciens numéros | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures ; correspondances entre anciens et nouveaux articles | 1,2 Go, pour une partie ou le tout | 1 Go le tout |
-| CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel | 1,2 Go, pour l'un ou les deux | 680 Mo sans les CAA ; environ 1 à 2 Go de plus avec (estimation) |
-| Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin | 250 Mo | 610 Mo |
-| Inédits | Cour de cassation, autres arrêts | 660 Mo | 1,4 Go |
+| Source | Contenu |
+|---|---|
+| Conseil constitutionnel | toutes les décisions depuis 1958 |
+| Sources constitutionnelles | Constitution de 1958, en vigueur ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris |
+| Normes de la CEDH | Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16 |
+| Union européenne : traités et Charte | TUE, TFUE, Charte des droits fondamentaux |
+| Union européenne : règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez |
+| Codes, lois, anciens numéros | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures ; correspondances entre anciens et nouveaux articles |
+| CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel |
+| Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin |
+| Inédits | Cour de cassation, autres arrêts |
+
+La taille de chaque source est indiquée plus haut, dans [Place nécessaire](#place-nécessaire).
 
 Elles apportent :
 
