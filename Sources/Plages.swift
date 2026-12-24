@@ -112,6 +112,56 @@ extension BaseLegi {
     }
 }
 
+/// Place des articles dans le plan de leur code, pour ouvrir sur Légifrance la page qui couvre toute une plage.
+extension BaseLegi {
+    static let tablePlans = "CREATE TABLE plans(id TEXT PRIMARY KEY, chemin TEXT) WITHOUT ROWID;"
+
+    /// Base installée avant que le plan des codes soit gardé : seul un nouveau téléchargement peut l'ajouter.
+    var sansPlans: Bool {
+        guard parties.contains(.codes), let db = try? Sqlite(fichier, creer: false) else { return false }
+        return !db.aLaTable("plans")
+    }
+
+    /// Le code puis ses subdivisions, de la plus large à la plus étroite : « 6070721 6090271 32040794 ». Un titre rebaptisé figure
+    /// plusieurs fois au même niveau : on garde celui du jour.
+    static func plan(_ p: UnsafeRawBufferPointer, jour: String) -> String? {
+        func chercher(_ s: String, _ de: Int, _ a: Int) -> Int? { position(Array(s.utf8), dans: p, de: de, a: a) }
+        func attribut(_ n: String, _ de: Int, _ a: Int) -> String? {
+            let cle = " \(n)=\""
+            guard let x = chercher(cle, de, a), let y = chercher("\"", x + cle.utf8.count, a) else { return nil }
+            return String(decoding: p[(x + cle.utf8.count)..<y], as: UTF8.self)
+        }
+        guard let debut = chercher("<TEXTE ", 0, p.count), let finTexte = chercher("</TEXTE>", debut, p.count), let code = attribut("cid", debut, finTexte) else { return nil }
+        // Les niveaux sont emboîtés : le premier qui se ferme est le plus étroit.
+        let fin = chercher("</TM>", debut, finTexte) ?? debut
+        var niveaux: [(id: String, actuel: Bool)] = [], i = debut
+        while let t = chercher("<TITRE_TM ", i, fin) {
+            let bout = chercher(">", t, fin) ?? fin
+            let nouveau = chercher("<TM", i, t) != nil
+            i = bout
+            guard let id = attribut("id", t, bout), let de = attribut("debut", t, bout), let a = attribut("fin", t, bout) else { return nil }
+            let n = (id, de <= jour && a > jour)
+            if nouveau { niveaux.append(n) } else if let d = niveaux.last, !d.actuel { niveaux[niveaux.count - 1] = n }
+        }
+        let numeros = ([code] + niveaux.map(\.id)).compactMap { Int($0.drop { !$0.isNumber }) }
+        return numeros.count == niveaux.count + 1 ? numeros.map(String.init).joined(separator: " ") : nil
+    }
+
+    /// Page de Légifrance qui contient tous les articles d'une plage, de la version `premier` au numéro `dernier` : le plus petit chapitre
+    /// commun, à défaut le code, ou la loi entière.
+    func lienPlage(de premier: String, a dernier: String) -> URL? {
+        guard let a = article(id: premier) else { return nil }
+        let site = "https://www.legifrance.gouv.fr/"
+        if a.code.contains("TEXT") { return URL(string: site + "loda/id/\(a.code)") }
+        guard let z = article(code: a.code, numero: dernier, jour: jourISO(Date())), let db = try? Sqlite(fichier, creer: false), db.aLaTable("plans") else { return nil }
+        func chemin(_ id: String) -> [Int] { ((try? db.lignes("SELECT chemin FROM plans WHERE id=?", [id]) { $0.texte(0) })?.first ?? "").split(separator: " ").compactMap { Int($0) } }
+        let commun = zip(chemin(a.id), chemin(z.id)).prefix { $0 == $1 }.map(\.0)
+        guard let code = commun.first, let section = commun.last else { return nil }
+        let texte = String(format: "LEGITEXT%012d", code)
+        return URL(string: site + (commun.count == 1 ? "codes/texte_lc/\(texte)/" : "codes/section_lc/\(texte)/" + String(format: "LEGISCTA%012d/", section)) + "#\(a.id)")
+    }
+}
+
 extension Bibliotheque {
     /// Articles montrés d'abord, puis ajoutés à chaque « Voir la suite ».
     static let premiers = (plage: 40, suivants: 5, ajout: 20)
@@ -140,6 +190,12 @@ extension Bibliotheque {
             : [r.jusqua == nil ? "\(liste.count) premiers \(r.mot.lowercased())s" : reste > 0 ? "\(liste.count) premiers \(r.mot.lowercased())s sur \(tous.count)" : "\(liste.count) \(r.mot.lowercased())\(liste.count > 1 ? "s" : "")"]
         if !manque.isEmpty { c.details.append("Introuvable : " + manque.map { r.seul($0).numeroLisible }.joined(separator: ", ")) }
         c.corps = liste.map { "\(r.mot) \(r.seul($0.numero).numeroLisible)\n\($0.texte)" }.joined(separator: "\n\n")
+        // Le lien du premier article n'en montrerait qu'un.
+        let bout = r.jusqua == nil ? liste.last?.numero : tous.last
+        if let id = c.lien?.lastPathComponent, id.hasPrefix("LEGIARTI"), let bout, let page = base.lienPlage(de: id, a: bout) {
+            c.lien = page
+            c.citation?.lien = page.absoluteString
+        }
         if var x = c.citation {
             x.texte = c.corps
             x.numero = r.numeroLisible + (r.jusqua != nil ? " à " + r.finLisible : " et suivants")

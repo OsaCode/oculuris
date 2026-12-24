@@ -111,7 +111,7 @@ actor Bibliotheque {
     private var actesLus: [String: ActeUE] = [:]
     private var cache: [String: Fiche] = [:]
     private let reserve = Reserve.habituelle
-    private let base = BaseLegi.habituelle
+    let base = BaseLegi.habituelle
     private var datesJeux: [String: Date] = [:]
     private var jeton: (valeur: String, expire: Date)?
 

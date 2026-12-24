@@ -114,7 +114,7 @@ struct BaseLegi: SourceOfficielle {
         // Après une longue absence, des mises à jour manquent : il faut repartir de l'archive complète.
         var depuis = horodatage
         // Une partie ajoutée ne peut venir que d'une archive complète.
-        if !aGarder.isSubset(of: presentes) { depuis = nil }
+        if !aGarder.isSubset(of: presentes) || (complete && sansPlans) { depuis = nil }
         if let d = depuis, let premiere = quotidiennes.first(where: { $0 > d }), ecartEnJours(d, premiere) > 4 { depuis = nil }
         if depuis == nil {
             guard complete else { throw Erreur("la base est trop ancienne pour être mise à jour : retélécharge-la dans les réglages") }
@@ -135,7 +135,7 @@ struct BaseLegi: SourceOfficielle {
         let db = try Sqlite(fichier, creer: false, ecriture: true)
         // L'identifiant d'une loi contient TEXT, celui d'un code non.
         if p.contains(.lois) { try db.executer("DELETE FROM articles WHERE code LIKE '%TEXT%'; DROP TABLE IF EXISTS textes;") }
-        if p.contains(.codes) { try db.executer("DELETE FROM articles WHERE code NOT LIKE '%TEXT%';") }
+        if p.contains(.codes) { try db.executer("DELETE FROM articles WHERE code NOT LIKE '%TEXT%'; DROP TABLE IF EXISTS plans;") }
         if p.contains(.concorde) { try db.executer("DROP TABLE IF EXISTS concordances;") }
         try db.noter(parties.subtracting(p))
         try db.executer("VACUUM")
@@ -152,6 +152,7 @@ struct BaseLegi: SourceOfficielle {
             try db.executer("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; BEGIN;"
                 + "CREATE TABLE articles(id TEXT PRIMARY KEY, code TEXT, num TEXT, etat TEXT, debut TEXT, fin TEXT, groupe TEXT, compresse INTEGER, texte BLOB) WITHOUT ROWID;"
                 + "CREATE TABLE textes(id TEXT PRIMARY KEY, nature TEXT, num TEXT, date TEXT, titre TEXT) WITHOUT ROWID;"
+                + (voulues.contains(.codes) ? Self.tablePlans : "")
                 + "CREATE TABLE infos(cle TEXT PRIMARY KEY, valeur TEXT);" + (voulues.contains(.concorde) ? Self.tableConcordances : ""))
             try db.noter(voulues)
             let n = try integrer(f, dans: db) { progres(.lecture(articles: $0, part: $1)) }
@@ -177,12 +178,13 @@ struct BaseLegi: SourceOfficielle {
             // Les suppressions d'abord : un article déplacé figure aussi parmi les ajouts.
             var octets = Data()
             try extraire(f, ["*liste_suppression*"]) { octets.append($0) }
-            let liste = String(decoding: octets, as: UTF8.self), concorde = db.aLaTable("concordances")
+            let liste = String(decoding: octets, as: UTF8.self), concorde = db.aLaTable("concordances"), plans = db.aLaTable("plans")
             let re = try! NSRegularExpression(pattern: "LEGIARTI\\d{12}")
             for m in re.matches(in: liste, range: NSRange(location: 0, length: (liste as NSString).length)) {
                 let id = (liste as NSString).substring(with: m.range)
                 try db.modifier("DELETE FROM articles WHERE id=?", [.texte(id)])
                 if concorde { try db.modifier("DELETE FROM concordances WHERE id=?", [.texte(id)]) }
+                if plans { try db.modifier("DELETE FROM plans WHERE id=?", [.texte(id)]) }
             }
             _ = try integrer(f, dans: db) { _, _ in }
             try db.modifier("REPLACE INTO infos VALUES('archive',?)", [.texte(archive)])
@@ -198,6 +200,7 @@ struct BaseLegi: SourceOfficielle {
         var connus = Set<String>()
         let voulues = db.parties ?? (db.aLaTable("textes") ? [.codes, .lois] : [.codes])
         let concorde = voulues.contains(.concorde) && db.aLaTable("concordances")
+        let plans = voulues.contains(.codes) && db.aLaTable("plans"), jour = jourISO(Date())
         var motifs: [String] = []
         if voulues.contains(.codes) { motifs.append("*/code_en_vigueur/*/LEGIARTI*.xml") }
         if voulues.contains(.lois) { motifs.append("*/TNC_en_vigueur/*/LEGIARTI*.xml") }
@@ -211,6 +214,12 @@ struct BaseLegi: SourceOfficielle {
                             [.texte(a.id), .texte(code), .texte(a.num), .texte(a.etat), .texte(a.debut), .texte(a.fin), .texte(a.groupe),
                              .entier(compresse ? 1 : 0), .donnees(texte)])
             if concorde { try garderConcordances(a.id, Self.concordances(p), dans: db) }
+            // Seuls les articles en vigueur ont une place dans le plan actuel du code.
+            if plans, loi == nil {
+                if a.fin > jour, let chemin = Self.plan(p, jour: jour) { try db.modifier("REPLACE INTO plans VALUES(?,?)", [.texte(a.id), .texte(chemin)]) } else {
+                    try db.modifier("DELETE FROM plans WHERE id=?", [.texte(a.id)])
+                }
+            }
             total += 1
             if total % 100 == 0, -dernier.timeIntervalSinceNow > 0.5 { (dernier, _) = (Date(), progres(total, part)) }
         }
