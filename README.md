@@ -25,10 +25,9 @@ Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, g
 | Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
 | Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
 | *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
-| *Conseil d'État et Tribunal des conflits* | 681,6 Mo | 1,2 Go |
-| *Cours administratives d'appel* | 1 à 2 Go (estimation) | la même archive que le Conseil d'État |
+| *Jurisprudence administrative* : Conseil d'État, Tribunal des conflits et cours administratives d'appel | 2,65 Go (681,6 Mo sans les cours d'appel) | 1,2 Go |
 | **Sources cochées par défaut** (hors italique) | **1,7 Go** | **1,5 Go** |
-| **Toutes les sources** | **5 à 6 Go** (estimation) | **3,4 Go** |
+| **Toutes les sources** | **5,71 Go** | **3,4 Go** |
 
 Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
