@@ -97,7 +97,7 @@ final class Guetteur {
     }
 
     /// Secondes depuis le dernier de ces gestes.
-    private static func depuis(_ gestes: [CGEventType]) -> Double {
+    static func depuis(_ gestes: [CGEventType]) -> Double {
         gestes.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
     }
 
@@ -117,8 +117,6 @@ final class Guetteur {
     private var zoneMasquee: NSRect?
     private var dernierMouvement = Date.distantPast
     private var aReafficher = false
-
-    var masquage: Bool { Date() < masqueJusqua }
 
     /// Cache les loupes de cette zone, ou toutes, jusqu'à ce que le mouvement s'arrête.
     func masquer(_ zone: NSRect?) {

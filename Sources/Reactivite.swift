@@ -6,6 +6,8 @@ import AppKit
 final class Reactivite {
     private let guetteur: Guetteur
     private var moniteur: Any?
+    /// En cours tant que dure le défilement.
+    private var suivi: Task<Void, Never>?
     private var observateurs: [NSObjectProtocol] = []
 
     static var actif: Bool {
@@ -19,10 +21,7 @@ final class Reactivite {
     func appliquer() {
         arreter()
         guard Self.actif else { return }
-        moniteur = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-            guard e.scrollingDeltaX != 0 || e.scrollingDeltaY != 0 else { return }
-            MainActor.assumeIsolated { self?.defilement() }
-        }
+        ecouter()
         let centre = NSWorkspace.shared.notificationCenter
         observateurs = [
             centre.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -35,16 +34,43 @@ final class Reactivite {
         ]
     }
 
-    private func arreter() {
+    private func ecouter() {
+        guard moniteur == nil else { return }
+        moniteur = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            guard e.scrollingDeltaX != 0 || e.scrollingDeltaY != 0 else { return }
+            MainActor.assumeIsolated { self?.defilement() }
+        }
+    }
+
+    private func cesserDEcouter() {
         if let m = moniteur { NSEvent.removeMonitor(m) }
         moniteur = nil
+    }
+
+    private func arreter() {
+        suivi?.cancel()
+        suivi = nil
+        cesserDEcouter()
         for o in observateurs { NSWorkspace.shared.notificationCenter.removeObserver(o) }
         observateurs = []
     }
 
+    /// Une souris rapide envoie des centaines de crans par seconde, et chacun réveillerait Oculuris, ce qui coûte de l'énergie.
+    /// Seul le premier est écouté ; ensuite, on demande de temps en temps à macOS de quand date le dernier.
     private func defilement() {
+        guard suivi == nil else { return }
         // La fenêtre sous la souris n'est cherchée qu'au début du geste.
-        if guetteur.masquage { guetteur.prolongerMasquage() } else { guetteur.masquer(fenetreSousLaSouris()) }
+        guetteur.masquer(fenetreSousLaSouris())
+        suivi = Task { [weak self] in
+            self?.cesserDEcouter()
+            repeat {
+                self?.guetteur.prolongerMasquage()
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            } while !Task.isCancelled && Guetteur.depuis([.scrollWheel]) < 0.2
+            guard !Task.isCancelled, let self else { return }
+            self.suivi = nil
+            self.ecouter()
+        }
     }
 
     /// Cadre de la fenêtre qui défile, en coordonnées AppKit. Les loupes des autres fenêtres restent en place.
