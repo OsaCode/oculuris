@@ -132,6 +132,28 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         actualiser()
+        // Une minuterie, et non une tâche : la lecture de l'écran continue pendant que le message attend sa réponse.
+        _ = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.proposerPlans() } }
+    }
+
+    /// Version 1.0.5 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.
+    private func proposerPlans() {
+        let d = UserDefaults.standard, cle = "plansProposes"
+        guard BaseLegi.habituelle.sansPlans, !d.bool(forKey: cle) else { return }
+        d.set(true, forKey: cle)
+        let a = NSAlert()
+        a.messageText = "Retélécharger les codes et les lois ?"
+        a.informativeText = "Les dernières fonctionnalités ont besoin d'une base plus complète :\n\n"
+            + "• la pyramide, qui remonte d'un article à son chapitre, puis au titre et au livre ;\n"
+            + "• le lien vers la page de Légifrance qui contient toute une plage d'articles.\n\n"
+            + "Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
+            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources."
+        a.addButton(withTitle: "Télécharger")
+        a.addButton(withTitle: "Plus tard")
+        NSApp.activate(ignoringOtherApps: true)
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        gardien.completerCodes()
+        reglages.montrerTextes()
     }
 
     private func creerMenus() {

@@ -397,6 +397,13 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     /// Valide un champ encore en cours de saisie.
     func windowWillClose(_ notification: Notification) { _ = fenetre.makeFirstResponder(nil) }
 
+    /// Ouvre directement l'onglet où l'on suit les téléchargements.
+    func montrerTextes() {
+        montrer()
+        onglets.selectedSegment = Onglet.textes.rawValue
+        changerOnglet()
+    }
+
     @objc private func changerOnglet() {
         defer { defilement.contentView.scroll(to: .zero) }
         _ = fenetre.makeFirstResponder(nil)

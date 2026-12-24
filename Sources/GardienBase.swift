@@ -36,10 +36,12 @@ final class GardienBase {
     private func actualiserEnFond() { if bases.contains(where: \.base.installee) { lancer(complete: false) } }
 
     /// Avec `complete`, applique les cases cochées : télécharge ce qui manque et retire le reste. Sinon, met seulement à jour ce qui est installé.
-    func lancer(complete: Bool) {
+    /// `codesSeuls` : ne touche qu'aux codes et aux lois, en gardant les parties installées.
+    func lancer(complete: Bool, codesSeuls: Bool = false) {
         guard tache == nil else { return }
-        let voulues = PartieLocale.choisies
-        let aTraiter = bases.filter { $0.base.installee || (complete && !voulues.isDisjoint(with: $0.parties)) }
+        let legi = BaseLegi.habituelle.parties
+        let voulues = codesSeuls ? legi : PartieLocale.choisies
+        let aTraiter = codesSeuls ? bases.filter { !$0.parties.isDisjoint(with: legi) } : bases.filter { $0.base.installee || (complete && !voulues.isDisjoint(with: $0.parties)) }
         guard !aTraiter.isEmpty else { return dire("Coche au moins une source à télécharger.") }
         enTete = ""
         dire("Connexion au site officiel…")
@@ -64,6 +66,14 @@ final class GardienBase {
 
     func annuler() { tache?.cancel() }
 
+    /// Retélécharge les codes et les lois pour y ajouter leur plan, une fois finie la mise à jour en cours.
+    func completerCodes() {
+        Task {
+            await tache?.value
+            if BaseLegi.habituelle.sansPlans { lancer(complete: true, codesSeuls: true) }
+        }
+    }
+
     /// Ce que fera le bouton, d'après les cases cochées.
     var aFaire: String {
         let voulues = PartieLocale.choisies, presentes = presentes
@@ -80,7 +90,7 @@ final class GardienBase {
             }.joined(separator: ", ") + ".")
         }
         if BaseLegi.habituelle.sansPlans, !voulues.isDisjoint(with: [.codes, .lois]), !nouvelles.contains(where: { $0.parties.contains(.codes) }) {
-            l.append("Codes et lois (1,2 Go) : à retélécharger une fois, pour remonter d'un article à son chapitre et ouvrir Légifrance au bon endroit.")
+            l.append("Codes et lois (1,2 Go) : à retélécharger une fois, pour obtenir les dernières fonctionnalités : remonter d'un article à son chapitre et ouvrir Légifrance au bon endroit.")
         }
         if !retirees.isEmpty { l.append("À retirer de ce Mac : " + retirees.map(\.nom).joined(separator: ", ") + ". Il faudra les retélécharger pour les retrouver.") }
         return l.joined(separator: "\n")
