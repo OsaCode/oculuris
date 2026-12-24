@@ -108,8 +108,8 @@ for (const [t, a] of [["Préambule 46", "traite:preambule46 1→18"], ["le préa
   ["art. 34 de la Constitution et Préambule de 1946", "constitution 34, traite:preambule46 1→18"], ["art. 1240 C. civ., al. 5 du Préambule de 1946", "civ 1240, traite:preambule46 5"]]) assert.strictEqual(lus(t), a, t);
 for (const c of D.CODES) assert.strictEqual(D.configurer([{ abr: "zzq", cible: c.nom }])[0].message, c.nom);
 // Plages : l'accent de « à » est souvent mal lu à l'écran.
-for (const a of ["à", "a", "á", "â", "ä", "å", "ã", "À", "Â", "A"]) for (const [fin, code] of [["", undefined], [" du code civil", "civ"], [" C. civ.", "civ"]]) {
-  assert.deepStrictEqual(D.detecter(`articles 1240 ${a} 1244${fin}`, {}).map((r) => [r.code, r.numero, r.jusqua]), [[code, "1240", "1244"]], a + fin);
+for (const a of ["à", "a", "á", "â", "ä", "å", "ã", "À", "Â", "A", "à\n¤\n", "\n¤\nà", "a`"]) for (const [fin, code] of [["", undefined], [" du code civil", "civ"], [" C. civ.", "civ"]]) {
+  for (const mot of ["article", "articles", "Articles", "les articles", "art."]) assert.deepStrictEqual(D.detecter(`${mot} 1240 ${a} 1244${fin}`, {}).map((r) => [r.code, r.numero, r.jusqua]), [[code, "1240", "1244"]], a + fin);
 }
 for (const [t, n] of [["articles L. 123-1 et A. 123-2 du code de commerce", "L123-1,A123-2"], ["articles 1240, A. 1244 du code civil", "1240,A1244"], ["article A. 123-2 du code de commerce", "A123-2"]]) assert.strictEqual(D.detecter(t, {}).map((r) => r.numero + (r.jusqua || "")).join(), n, t);
 // Chambres de la Cour de cassation.

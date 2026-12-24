@@ -70,7 +70,8 @@
   const LETTRE_FISCALE = "(?:\\s+[a-z]{1,2}(?=(?:\\s+(?:bis|ter|quater|quinquies))?\\s*,?\\s*(?:du\\s+)?(?:cgi|lpf|code\\s+general\\s+des\\s+impots)(?![a-z])))?";
   const NUM = "(?:(?:lo|[lrda])[\\s.]*\\*?\\s*)?\\d{1,4}(?:er(?![a-z]))?(?:\\s?-\\s?\\d{1,4}){0,3}(?!\\d|\\s+(?:" + MOIS.join("|") + ")(?![a-z]))" + LETTRE_FISCALE + SUFFIXE;
   const PRECISION = "(?:\\s*,?\\s*(?:(?:al(?:inea)?s?[\\s.]*\\d{1,2}(?:er|e|eme)?|\\d{1,2}(?:er|e|eme)?\\s+al(?:inea)?\\.?|§\\s*\\d+|\\d{1,2}°)(?![a-z0-9])|(?:et\\s+)?s(?:uiv(?:ants?)?)?(?![a-z0-9])\\.?|(?:ancien|anc|nouveau|nouv)(?![a-z])\\.?))*";
-  const LISTE = NUM + PRECISION + "(?:\\s*(?:,\\s*et|,\\s*ou|,|;|et|ou|a|à|/)\\s*" + NUM + "(?![a-z°])" + PRECISION + ")*";
+  // « ¤ » : l'écran a été lu en deux morceaux, « 1240 à » puis « 1244 ». Et « a' » est un « à » mal lu.
+  const LISTE = NUM + PRECISION + "(?:\\s*(?:,\\s*et|,\\s*ou|,|;|et|ou|(?:¤\\s*)?[aà](?![a-z])'?(?:\\s*¤)?|a|à|/)\\s*" + NUM + "(?![a-z°])" + PRECISION + ")*";
   const ART = "(?:articles?|arts?)(?![a-z])\\.?\\s*";
   const LIEN = "\\s*,?\\s*(?:du\\s+|de\\s+la\\s+|de\\s+l'\\s*|des\\s+|dudit\\s+)?(?:(?:nouveau|ancien|anc\\.?)\\s+)?";
 
@@ -453,7 +454,7 @@
         if (/(^|[^a-z])s(uiv|[^a-z]|$)/.test(m[2])) r.etSuivants = true;
         const avant = refs.length > premier ? refs[refs.length - 1] : null;
         // « 1833 à 1844 » : une seule mention, qui va d'un article à l'autre.
-        if (avant && !avant.jusqua && !avant.alinea && !avant.etSuivants && /^\s*[aà]\s*$/.test(t.slice(avant.fin, debut)) && suit(avant.numero, r.numero)) {
+        if (avant && !avant.jusqua && !avant.alinea && !avant.etSuivants && /^[\s¤]*[aà]'?[\s¤]*$/.test(t.slice(avant.fin, debut)) && suit(avant.numero, r.numero)) {
           const lettres = /^[A-Z]*\*?/.exec(avant.numero)[0];
           avant.jusqua = /^\d/.test(r.numero) ? lettres + r.numero : r.numero;
           avant.fin = avant.ancre = r.fin;
