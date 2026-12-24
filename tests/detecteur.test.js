@@ -107,6 +107,11 @@ for (const [t, a] of [["Préambule 46", "traite:preambule46 1→18"], ["le préa
   ["Article 1er du Préambule de la Constitution du 27 octobre\n1946", "traite:preambule46 1"], ["article premier du Préambule de 1946", "traite:preambule46 1"], ["art. 5 du Préambule 46", "traite:preambule46 5"], ["art. 5 Préambule de la Constitution du 27 octobre 1946", "traite:preambule46 5"],
   ["art. 34 de la Constitution et Préambule de 1946", "constitution 34, traite:preambule46 1→18"], ["art. 1240 C. civ., al. 5 du Préambule de 1946", "civ 1240, traite:preambule46 5"]]) assert.strictEqual(lus(t), a, t);
 for (const c of D.CODES) assert.strictEqual(D.configurer([{ abr: "zzq", cible: c.nom }])[0].message, c.nom);
+// Plages : l'accent de « à » est souvent mal lu à l'écran.
+for (const a of ["à", "a", "á", "â", "ä", "å", "ã", "À", "Â", "A"]) for (const [fin, code] of [["", undefined], [" du code civil", "civ"], [" C. civ.", "civ"]]) {
+  assert.deepStrictEqual(D.detecter(`articles 1240 ${a} 1244${fin}`, {}).map((r) => [r.code, r.numero, r.jusqua]), [[code, "1240", "1244"]], a + fin);
+}
+for (const [t, n] of [["articles L. 123-1 et A. 123-2 du code de commerce", "L123-1,A123-2"], ["articles 1240, A. 1244 du code civil", "1240,A1244"], ["article A. 123-2 du code de commerce", "A123-2"]]) assert.strictEqual(D.detecter(t, {}).map((r) => r.numero + (r.jusqua || "")).join(), n, t);
 // Chambres de la Cour de cassation.
 const formations = (t) => D.detecter(t, {}).map((r) => r.type === "arret" ? `${r.formation || "?"} ${r.date || ""}` : `${r.code} ${r.numero}`).join(", ");
 for (const [t, f] of [["1CIV, 3 mai 2000", "1re"], ["2 Civ. 3 mai 2000", "2e"], ["3CIV 3 mai 2000", "3e"], ["2 Civ. 1re, 3 mai 2000", "1re"]]) assert.strictEqual(formations(t), f + " chambre civile 3 mai 2000", t);

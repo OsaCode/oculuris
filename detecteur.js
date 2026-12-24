@@ -364,6 +364,8 @@
       else if ("‐‑‒–—−".includes(ch)) r += "-";
       else if (ch === "º") r += "°";
       else if (ch === "à") r += ch; // « 1231 à 1231-7 » ne doit pas donner « A. 1231-7 »
+      // À l'écran, l'accent de « à » est souvent lu de travers : « á », « â », « å », « À »…
+      else if (/[À-Åá-åĀ-ąạảẠẢ]/.test(ch) && !/\p{L}/u.test(t[i - 1] || " ") && !/\p{L}/u.test(t[i + 1] || " ")) r += "à";
       else if (/\s/.test(ch)) r += " ";
       else {
         const b = ch.normalize("NFD")[0].toLowerCase();
@@ -438,7 +440,9 @@
       re.lastIndex = debutListe;
       while ((m = re.exec(t)) && m.index < finListe) {
         // « 1231 a 1231-7 » sans accent : le « a » minuscule est un mot, pas le préfixe « A. ».
-        if (/^a\s/.test(m[1]) && texte[m.index] === "a") { re.lastIndex = m.index + 1; continue; }
+        // De même « 1240 A 1244 », sans point ni virgule, si la suite des numéros s'y prête.
+        const prec = refs.length > premier ? refs[refs.length - 1] : null;
+        if (/^a\s/.test(m[1]) && (texte[m.index] === "a" || (prec && /^\d/.test(prec.numero) && /^\s+$/.test(t.slice(prec.fin, m.index)) && /^a\s+\d/.test(m[1]) && suit(prec.numero, normaliserNumero(m[1].slice(1)))))) { re.lastIndex = m.index + 1; continue; }
         const al = /al(?:inea)?s?[\s.]*(\d{1,2})|(\d{1,2})(?:er|e|eme)?\s+al/.exec(m[2]);
         const debut = m.index;
         const r = Object.assign({ type: "article", debut, fin: debut + m[0].length, numero: normaliserNumero(m[1]) }, base);
