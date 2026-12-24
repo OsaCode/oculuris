@@ -45,6 +45,7 @@ final class Guetteur {
         var lectureEntiere = Date.distantPast
         /// Lectures de suite qui n'ont rien changé aux loupes.
         var inutiles = 0
+        var duree = 0.0
         /// Vignettes de suite où chaque carreau a bougé.
         var agitation: [Int] = []
     }
@@ -72,7 +73,12 @@ final class Guetteur {
             var dernier = Date.distantPast
             while !Task.isCancelled {
                 guard let self else { return }
-                let geste = Self.depuisGeste(), rythme = Rythme.actuel
+                // Tout ce qui serait lu pendant un défilement serait déjà faux : les loupes sont cachées, il suffit d'attendre.
+                if Reactivite.actif, Self.depuis([.scrollWheel]) < 0.25 {
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    continue
+                }
+                let geste = Self.depuis([.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel]), rythme = Rythme.actuel
                 // Sans geste récent, l'écran est regardé moins souvent ; le premier geste rend aussitôt la cadence normale.
                 let attente = rythme.vignettes(geste)
                 guard geste < 0.5 || Date().timeIntervalSince(dernier) >= attente - 0.05 else {
@@ -90,10 +96,9 @@ final class Guetteur {
         }
     }
 
-    /// Secondes depuis la dernière touche, le dernier clic ou le dernier défilement.
-    private static func depuisGeste() -> Double {
-        ([.keyDown, .leftMouseDown, .rightMouseDown, .scrollWheel] as [CGEventType])
-            .map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
+    /// Secondes depuis le dernier de ces gestes.
+    private static func depuis(_ gestes: [CGEventType]) -> Double {
+        gestes.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
     }
 
     /// Un écran a été branché, retiré ou redimensionné.
@@ -191,10 +196,9 @@ final class Guetteur {
             etats[ecran.displayID] = e
             if e.trouvailles.count != avant { publier() }
 
-            // Un grand changement (autre page, autre bureau) est lu sans attendre.
-            let grand = carreaux.map { choisis.count * 5 > $0.changees.count } ?? true
+            let part = carreaux.map { Double(choisis.count) / Double(max(1, $0.changees.count)) } ?? 1
             let nouveau = carreaux == nil || cases >= rythme.minimum(geste) || (e.trouvailles.count != avant && !choisis.isEmpty)
-            if nouveau && maintenant.timeIntervalSince(e.derniereLecture) > (grand ? rythme.entieres : rythme.lectures(geste, inutiles: e.inutiles)) {
+            if nouveau && maintenant.timeIntervalSince(e.derniereLecture) > rythme.attente(geste, inutiles: e.inutiles, part: part, duree: e.duree) {
                 // Une lecture entière de temps en temps, pour ne pas laisser durer une erreur.
                 let entiere = maintenant.timeIntervalSince(e.lectureEntiere) > 300
                 let zones = entiere ? nil : carreaux?.zones(choisis, lignes: e.lignes.map(\.cadre))
@@ -218,6 +222,7 @@ final class Guetteur {
                 // Une ligne gardée de mémoire a pu changer sans être relue : pas de loupe dessus en attendant.
                 retirer(&e, grille)
                 e.derniereLecture = Date()
+                e.duree = Date().timeIntervalSince(debut)
                 if let c = carreaux, mouvant, choisis.contains(where: { c.mobiles[$0] }) { e.lectureMouvante = Date() }
                 etats[ecran.displayID] = e
                 publier()
