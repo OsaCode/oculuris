@@ -1,10 +1,6 @@
-# Fabrique Oculuris et son .dmg. À chaque changement du code : essai, avec le .dmg à télécharger dans la page de l'exécution.
-# À chaque version publiée : le .dmg est joint à la version.
+# Fabrique Oculuris et joint son .dmg à chaque version publiée. Peut aussi être lancé à la main, pour un essai, dans l'onglet Actions.
 name: Application
 on:
-  push:
-    branches: [main]
-    paths: ['Sources/**', 'detecteur.js', 'Info.plist', 'installer.sh', 'fabriquer.sh', 'dmg/**', '.github/workflows/dmg.yml']
   release:
     types: [published]
   workflow_dispatch:

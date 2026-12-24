@@ -230,7 +230,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |
 
-Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée. GitHub fabrique alors `Oculuris.dmg` et le joint à la release (voir `.github/workflows/dmg.yml`) ; à chaque changement du code, il en fabrique aussi un d'essai, dans l'onglet Actions.
+Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée. GitHub fabrique alors `Oculuris.dmg` et le joint à la release (voir `.github/workflows/dmg.yml`) ; pour un essai sans publier, lancez « Application » à la main dans l'onglet Actions.
 
 Tests du détecteur, avec Node.js :
 
