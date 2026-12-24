@@ -136,7 +136,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.proposerPlans() } }
     }
 
-    /// Version 1.0.5 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.
+    /// Version 1.1.0 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.
     private func proposerPlans() {
         let d = UserDefaults.standard, cle = "plansProposes"
         guard BaseLegi.habituelle.sansPlans, !d.bool(forKey: cle) else { return }
