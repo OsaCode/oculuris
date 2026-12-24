@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="420" viewBox="0 0 600 420">
+<rect width="600" height="420" fill="#f5f5f7"/>
+<text x="300" y="62" text-anchor="middle" font-family="Inter Display, Inter, Helvetica Neue, sans-serif" font-weight="600" font-size="21" fill="#1d1d1f">Glissez Oculuris dans Applications</text>
+<path d="M258 185H336M318 166L338 185L318 204" fill="none" stroke="#8e8e93" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<g font-family="Inter, Helvetica Neue, sans-serif" font-size="12" fill="#6e6e73" text-anchor="middle">
+<text x="300" y="322">Au premier lancement, macOS bloque l’application. Ouvrez alors Réglages Système,</text>
+<text x="300" y="340">Confidentialité et sécurité, puis cliquez sur « Ouvrir quand même ».</text>
+</g>
+</svg>

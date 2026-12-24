@@ -32,6 +32,15 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if horsApplications(Bundle.main.bundlePath) {
+            let a = NSAlert()
+            a.messageText = "Glisse d'abord Oculuris dans Applications"
+            a.informativeText = "Oculuris est ouverte depuis le fichier téléchargé. Dans la fenêtre du .dmg, fais glisser son icône sur le dossier Applications, puis ouvre-la depuis ce dossier. Sinon, elle ne pourra pas se mettre à jour."
+            a.addButton(withTitle: "Quitter")
+            a.addButton(withTitle: "Continuer quand même")
+            NSApp.activate(ignoringOtherApps: true)
+            if a.runModal() == .alertFirstButtonReturn { return NSApp.terminate(nil) }
+        }
         reprendreAncienneVersion()
         passerALaQuestion()
         guard let chemin = Bundle.main.url(forResource: "detecteur", withExtension: "js"),

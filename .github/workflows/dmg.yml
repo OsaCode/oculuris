@@ -1,0 +1,83 @@
+# Fabrique Oculuris et son .dmg. À chaque changement du code : essai, avec le .dmg à télécharger dans la page de l'exécution.
+# À chaque version publiée : le .dmg est joint à la version.
+name: Application
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/**', 'detecteur.js', 'Info.plist', 'installer.sh', 'fabriquer.sh', 'dmg/**', '.github/workflows/dmg.yml']
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fabriquer:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Vérifier le numéro de version
+        if: github.event_name == 'release'
+        env:
+          ETIQUETTE: ${{ github.event.release.tag_name }}
+        run: test "$ETIQUETTE" = "v$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+      - name: Essais du détecteur
+        run: node tests/detecteur.test.js
+      - name: Fabriquer l'application
+        run: |
+          bash fabriquer.sh "$RUNNER_TEMP/app/Oculuris.app" arm64 x86_64 || { tail -60 journal.txt; exit 1; }
+          plutil -p "$RUNNER_TEMP/app/Oculuris.app/Contents/Info.plist"
+      - name: Fabriquer le .dmg
+        run: |
+          python3 -m venv "$RUNNER_TEMP/py" && "$RUNNER_TEMP/py/bin/pip" install -q dmgbuild==2.0.0
+          "$RUNNER_TEMP/py/bin/dmgbuild" -s dmg/reglages.py -D app="$RUNNER_TEMP/app/Oculuris.app" Oculuris Oculuris.dmg
+          shasum -a 256 Oculuris.dmg; ls -l Oculuris.dmg
+      - name: Contrôler le .dmg
+        run: |
+          mkdir "$RUNNER_TEMP/v"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/v" Oculuris.dmg
+          A="$RUNNER_TEMP/v/Oculuris.app"
+          ls -la "$RUNNER_TEMP/v"
+          codesign --verify --deep --strict --verbose=2 "$A"
+          codesign -d -r- "$A"
+          test "$(lipo -archs "$A/Contents/MacOS/Oculuris" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64"
+          test "$(readlink "$RUNNER_TEMP/v/Applications")" = /Applications
+          hdiutil detach "$RUNNER_TEMP/v"
+      - name: Ouvrir la fenêtre et lancer l'application
+        if: github.event_name != 'release'
+        continue-on-error: true
+        run: |
+          mkdir captures
+          open Oculuris.dmg; sleep 12; screencapture -x captures/fenetre.png || true
+          ditto /Volumes/Oculuris/Oculuris.app /Applications/Oculuris.app
+          open /Applications/Oculuris.app; sleep 10; screencapture -x captures/lancee.png || true
+          pgrep -x Oculuris && echo "Oculuris tourne"
+      - name: Installer par le Terminal
+        if: github.event_name != 'release'
+        run: |
+          mkdir "$RUNNER_TEMP/essai"
+          OCULURIS_DEST="$RUNNER_TEMP/essai" OCULURIS_REDEMARRE_SEUL=1 bash installer.sh
+          codesign --verify --strict "$RUNNER_TEMP/essai/Oculuris.app"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Oculuris
+          path: |
+            Oculuris.dmg
+            captures/*.png
+          retention-days: 14
+  joindre:
+    if: github.event_name == 'release'
+    needs: fabriquer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Oculuris
+      - name: Joindre le .dmg à la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ETIQUETTE: ${{ github.event.release.tag_name }}
+        run: gh release upload "$ETIQUETTE" Oculuris.dmg --clobber
