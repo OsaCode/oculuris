@@ -962,13 +962,148 @@ func dateLisible(_ iso: String) -> String? {
 }
 
 /// Retire les balises HTML en gardant les paragraphes.
-func texteBrut(_ html: String) -> String {
-    var s = html.replacingOccurrences(of: "\r", with: "")
-    s = s.replacingOccurrences(of: "(?i)<br\\s*/?>|</p>|</div>|</li>|</tr>", with: "\n", options: .regularExpression)
-    s = s.replacingOccurrences(of: "<[a-zA-Z/!][^>]*>", with: "", options: .regularExpression)
-    for (a, b) in [("&nbsp;", " "), ("&#160;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")] {
-        s = s.replacingOccurrences(of: a, with: b)
+func texteBrut(_ html: String) -> String { String(decoding: Nettoyage.brut(Array(html.utf8)), as: UTF8.self) }
+
+/// Nettoyage des textes officiels, octet par octet : il passe sur des centaines de milliers de documents pendant le rangement.
+enum Nettoyage {
+    private static let entites: [([UInt8], [UInt8])] = [("&nbsp;", " "), ("&#160;", " "), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&amp;", "&")]
+        .map { (Array($0.0.utf8), Array($0.1.utf8)) }
+    /// Balises qui terminent une ligne ; les autres disparaissent sans laisser de trace.
+    private static let coupures = ["/p", "/div", "/li", "/tr"].map { Array($0.utf8) }
+
+    private static func commence(_ s: UnsafeBufferPointer<UInt8>, _ i: Int, _ m: [UInt8]) -> Bool {
+        guard i + m.count <= s.count else { return false }
+        for k in m.indices where s[i + k] != m[k] { return false }
+        return true
     }
-    s = s.replacingOccurrences(of: "[ \\t]*\\n\\s*", with: "\n\n", options: .regularExpression)
-    return s.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    /// Longueur du caractère d'espacement placé en `i`, ou 0. Compte l'espace insécable et les espaces typographiques.
+    private static func espace(_ s: UnsafeBufferPointer<UInt8>, _ i: Int) -> Int {
+        switch s[i] {
+        case 0x20, 0x09, 0x0A, 0x0C, 0x0D: return 1
+        case 0xC2: return i + 1 < s.count && s[i + 1] == 0xA0 ? 2 : 0
+        case 0xE1: return i + 2 < s.count && s[i + 1] == 0x9A && s[i + 2] == 0x80 ? 3 : 0
+        case 0xE2:
+            guard i + 2 < s.count else { return 0 }
+            let (a, b) = (s[i + 1], s[i + 2])
+            return a == 0x80 && ((0x80...0x8A).contains(b) || b == 0xA8 || b == 0xA9 || b == 0xAF) || a == 0x81 && b == 0x9F ? 3 : 0
+        case 0xE3: return i + 2 < s.count && s[i + 1] == 0x80 && s[i + 2] == 0x80 ? 3 : 0
+        default: return 0
+        }
+    }
+
+    private static func estCoupure(_ s: UnsafeBufferPointer<UInt8>, _ a: Int, _ b: Int) -> Bool {
+        func bas(_ k: Int) -> UInt8 { (0x41...0x5A).contains(s[k]) ? s[k] + 32 : s[k] }
+        for c in coupures where b - a == c.count && c.indices.allSatisfy({ bas(a + $0) == c[$0] }) { return true }
+        guard b - a >= 2, bas(a) == 0x62, bas(a + 1) == 0x72 else { return false }
+        // « <br> », « <br /> »
+        var k = a + 2
+        while k < b, espace(s, k) > 0 { k += espace(s, k) }
+        if k < b, s[k] == 0x2F { k += 1 }
+        return k == b
+    }
+
+    static func brut(_ html: [UInt8]) -> [UInt8] {
+        // 1. Fins de ligne d'abord : un « < » isolé dans le texte ne doit pas avaler la balise qui le suit.
+        var u: [UInt8] = []
+        u.reserveCapacity(html.count)
+        html.withUnsafeBufferPointer { s in
+            var i = 0
+            while i < s.count {
+                if s[i] == 0x0D { i += 1; continue }
+                if s[i] == 0x3C, i + 1 < s.count, s[i + 1] == 0x2F || s[i + 1] == 0x62 || s[i + 1] == 0x42 {
+                    var fin = i + 1
+                    while fin < s.count, s[fin] != 0x3E, s[fin] != 0x3C { fin += 1 }
+                    if fin < s.count, s[fin] == 0x3E, estCoupure(s, i + 1, fin) {
+                        u.append(0x0A)
+                        i = fin + 1
+                        continue
+                    }
+                }
+                u.append(s[i])
+                i += 1
+            }
+        }
+        // 2. Autres balises et caractères codés.
+        var t: [UInt8] = []
+        t.reserveCapacity(u.count)
+        u.withUnsafeBufferPointer { s in
+            var i = 0
+            while i < s.count {
+                let c = s[i]
+                if c == 0x3C, i + 1 < s.count, (0x41...0x5A).contains(s[i + 1]) || (0x61...0x7A).contains(s[i + 1]) || s[i + 1] == 0x2F || s[i + 1] == 0x21 {
+                    var fin = i + 1
+                    while fin < s.count, s[fin] != 0x3E { fin += 1 }
+                    if fin < s.count {
+                        i = fin + 1
+                        continue
+                    }
+                }
+                if c == 0x26, let e = entites.first(where: { commence(s, i, $0.0) }) {
+                    t.append(contentsOf: e.1)
+                    i += e.0.count
+                    continue
+                }
+                t.append(c)
+                i += 1
+            }
+        }
+        // 3. Une ligne vide entre les alinéas, quels que soient les blancs du fichier.
+        var r: [UInt8] = []
+        r.reserveCapacity(t.count + 16)
+        t.withUnsafeBufferPointer { s in
+            var i = 0
+            while i < s.count {
+                guard s[i] == 0x0A else { r.append(s[i]); i += 1; continue }
+                while let d = r.last, d == 0x20 || d == 0x09 { r.removeLast() }
+                r.append(0x0A)
+                r.append(0x0A)
+                i += 1
+                while i < s.count, case let n = espace(s, i), n > 0 { i += n }
+            }
+        }
+        return rogner(r)
+    }
+
+    private static func rogner(_ r: [UInt8]) -> [UInt8] {
+        r.withUnsafeBufferPointer { s in
+            func blanc(_ i: Int) -> Int { s[i] == 0x0B ? 1 : i + 1 < s.count && s[i] == 0xC2 && s[i + 1] == 0x85 ? 2 : espace(s, i) }
+            var a = 0, b = s.count
+            while a < b, case let n = blanc(a), n > 0 { a += n }
+            fin: while b > a {
+                for n in 1...3 where b - n >= a && blanc(b - n) == n { b -= n; continue fin }
+                break
+            }
+            return Array(s[a..<max(a, b)])
+        }
+    }
+
+    /// Pour les décisions : les blancs du fichier ne comptent pas, et les entités y sont parfois codées deux fois (« &amp;nbsp; »).
+    static func decision(_ html: String) -> String {
+        let amp = Array("&amp;".utf8)
+        var t: [UInt8] = []
+        t.reserveCapacity(html.utf8.count)
+        Array(html.utf8).withUnsafeBufferPointer { s in
+            var i = 0
+            while i < s.count {
+                if s[i] == 0x26, commence(s, i, amp) { t.append(0x26); i += amp.count; continue }
+                t.append(s[i] == 0x0A || s[i] == 0x09 ? 0x20 : s[i])
+                i += 1
+            }
+        }
+        var r: [UInt8] = []
+        let b = brut(t)
+        r.reserveCapacity(b.count)
+        b.withUnsafeBufferPointer { s in
+            var i = 0
+            while i < s.count {
+                let insecable = s[i] == 0xC2 && i + 1 < s.count && s[i + 1] == 0xA0
+                if s[i] == 0x20 || insecable {
+                    if let d = r.last, d != 0x20, d != 0x0A { r.append(0x20) } else if r.isEmpty { r.append(0x20) }
+                    i += insecable ? 2 : 1
+                } else { r.append(s[i]); i += 1 }
+            }
+        }
+        return String(decoding: r, as: UTF8.self)
+    }
 }

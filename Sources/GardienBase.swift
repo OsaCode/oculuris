@@ -94,8 +94,10 @@ final class GardienBase {
     }
 
     private var enTete = ""
+    private var debutLecture: Date?
     private func commencer(_ nom: String) {
         enTete = nom
+        debutLecture = nil
         progression = nil
         dire("\(nom) : recherche des mises à jour…")
     }
@@ -107,9 +109,17 @@ final class GardienBase {
             progression = total.map { Double(recus) / Double(max($0, 1)) }
             let f = { (n: Int64) in ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
             dire("\(nom) : \(f(recus))" + (total.map { " sur \(f($0))" } ?? ""))
-        case .lecture(let n):
-            progression = nil
-            dire("\(nom) : rangement, \(n) textes lus. Cela prend quelques minutes.")
+        case .lecture(let n, let part):
+            progression = part
+            let debut = debutLecture ?? Date()
+            debutLecture = debut
+            // Les premières secondes ne disent rien de fiable sur la suite.
+            let passe = Date().timeIntervalSince(debut), reste = part > 0.03 && passe > 8 ? passe * (1 - part) / part : nil
+            let attente = reste.map { $0 < 60 ? ", encore moins d'une minute" : ", encore \(Int(($0 / 60).rounded(.up))) min environ" } ?? ""
+            dire("\(nom) : rangement, \(Int(part * 100)) %, \(n.formatted(.number.locale(Locale(identifier: "fr_FR")))) textes lus\(attente)")
+        case .finition:
+            progression = 1
+            dire("\(nom) : dernière étape, création de l'index…")
         case .misesAJour(let faites, let total):
             progression = Double(faites) / Double(max(total, 1))
             dire("\(nom) : mise à jour \(faites + 1) sur \(total)")

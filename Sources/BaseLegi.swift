@@ -154,11 +154,12 @@ struct BaseLegi: SourceOfficielle {
                 + "CREATE TABLE textes(id TEXT PRIMARY KEY, nature TEXT, num TEXT, date TEXT, titre TEXT) WITHOUT ROWID;"
                 + "CREATE TABLE infos(cle TEXT PRIMARY KEY, valeur TEXT);" + (voulues.contains(.concorde) ? Self.tableConcordances : ""))
             try db.noter(voulues)
-            let n = try integrer(f, dans: db) { progres(.lecture(articles: $0)) }
+            let n = try integrer(f, dans: db) { progres(.lecture(articles: $0, part: $1)) }
             guard n > 0 else {
                 try? FileManager.default.removeItem(at: f)
                 throw Erreur("aucun article trouvé dans l'archive officielle")
             }
+            progres(.finition)
             try db.executer("CREATE INDEX parNumero ON articles(code,num); CREATE INDEX parGroupe ON articles(groupe);"
                 + "CREATE INDEX texteParNumero ON textes(num); CREATE INDEX texteParDate ON textes(date);")
             try db.modifier("INSERT INTO infos VALUES('archive',?)", [.texte(archive)])
@@ -183,7 +184,7 @@ struct BaseLegi: SourceOfficielle {
                 try db.modifier("DELETE FROM articles WHERE id=?", [.texte(id)])
                 if concorde { try db.modifier("DELETE FROM concordances WHERE id=?", [.texte(id)]) }
             }
-            _ = try integrer(f, dans: db) { _ in }
+            _ = try integrer(f, dans: db) { _, _ in }
             try db.modifier("REPLACE INTO infos VALUES('archive',?)", [.texte(archive)])
             try db.executer("COMMIT")
         } catch {
@@ -192,15 +193,15 @@ struct BaseLegi: SourceOfficielle {
         }
     }
 
-    private func integrer(_ archive: URL, dans db: Sqlite, _ progres: (Int) -> Void) throws -> Int {
-        var total = 0
+    private func integrer(_ archive: URL, dans db: Sqlite, _ progres: (Int, Double) -> Void) throws -> Int {
+        var total = 0, part = 0.0, dernier = Date()
         var connus = Set<String>()
         let voulues = db.parties ?? (db.aLaTable("textes") ? [.codes, .lois] : [.codes])
         let concorde = voulues.contains(.concorde) && db.aLaTable("concordances")
         var motifs: [String] = []
         if voulues.contains(.codes) { motifs.append("*/code_en_vigueur/*/LEGIARTI*.xml") }
         if voulues.contains(.lois) { motifs.append("*/TNC_en_vigueur/*/LEGIARTI*.xml") }
-        try parcourir(archive, motifs, fin: "</ARTICLE>") { p in
+        try parcourir(archive, motifs, fin: "</ARTICLE>", avance: { part = $0 }) { p in
             guard let (code, a, loi) = Self.analyser(p) else { return }
             if let l = loi, connus.insert(l.id).inserted {
                 try db.modifier("REPLACE INTO textes VALUES(?,?,?,?,?)", [.texte(l.id), .texte(l.nature), .texte(l.num), .texte(l.date), .texte(l.titre)])
@@ -211,7 +212,7 @@ struct BaseLegi: SourceOfficielle {
                              .entier(compresse ? 1 : 0), .donnees(texte)])
             if concorde { try garderConcordances(a.id, Self.concordances(p), dans: db) }
             total += 1
-            if total % 5000 == 0 { progres(total) }
+            if total % 100 == 0, -dernier.timeIntervalSinceNow > 0.5 { (dernier, _) = (Date(), progres(total, part)) }
         }
         return total
     }

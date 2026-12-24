@@ -23,7 +23,10 @@ enum PartieLocale: String, CaseIterable {
 
 enum EtapeBase {
     case telechargement(recus: Int64, total: Int64?)
-    case lecture(articles: Int)
+    /// `part` : portion de l'archive déjà lue, de 0 à 1.
+    case lecture(articles: Int, part: Double)
+    /// Création des index et remplacement de l'ancienne base.
+    case finition
     case misesAJour(faites: Int, total: Int)
 }
 
@@ -85,10 +88,10 @@ extension SourceOfficielle {
     }
 
     /// Lit l'archive au fil de l'eau, sans rien décompresser sur le disque, et appelle `f` pour chaque document terminé par `fin`.
-    func parcourir(_ archive: URL, _ motifs: [String], fin balise: String, _ f: (UnsafeRawBufferPointer) throws -> Void) throws {
+    func parcourir(_ archive: URL, _ motifs: [String], fin balise: String, avance: ((Double) -> Void)? = nil, _ f: (UnsafeRawBufferPointer) throws -> Void) throws {
         let fin = Array(balise.utf8)
         var tampon = Data()
-        try extraire(archive, motifs) { bloc in
+        try extraire(archive, motifs, avance: avance) { bloc in
             tampon.append(bloc)
             try enLiberant {
                 let consommes = try tampon.withUnsafeBytes { p -> Int in
@@ -105,14 +108,17 @@ extension SourceOfficielle {
     }
 
     /// Envoie bout à bout le contenu des fichiers de l'archive qui correspondent à l'un des motifs ; aucun est un résultat normal.
-    func extraire(_ archive: URL, _ motifs: [String], _ f: (Data) throws -> Void) throws {
+    func extraire(_ archive: URL, _ motifs: [String], avance: ((Double) -> Void)? = nil, _ f: (Data) throws -> Void) throws {
         let tar = Process(), sortie = Pipe()
         let journal = dossier.appendingPathComponent("tar.log")
         _ = FileManager.default.createFile(atPath: journal.path, contents: nil)
         defer { try? FileManager.default.removeItem(at: journal) }
         tar.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
-        tar.arguments = ["-xOzf", archive.path] + motifs.flatMap { ["--include", $0] }
+        tar.arguments = ["-xOzf", "-"] + motifs.flatMap { ["--include", $0] }
         tar.environment = ["LC_ALL": "C"]
+        // tar lit l'archive par cette entrée, et la position y est partagée : elle dit où il en est.
+        let entree = try FileHandle(forReadingFrom: archive), poids = Double(max(taille(archive), 1))
+        tar.standardInput = entree
         tar.standardOutput = sortie
         tar.standardError = try FileHandle(forWritingTo: journal)
         try tar.run()
@@ -120,6 +126,7 @@ extension SourceOfficielle {
         while let bloc = try sortie.fileHandleForReading.read(upToCount: 1 << 20), !bloc.isEmpty {
             try verifierAnnulation()
             try f(bloc)
+            if let avance, let p = try? entree.offset() { avance(min(1, Double(p) / poids)) }
         }
         tar.waitUntilExit()
         guard tar.terminationStatus != 0 else { return }

@@ -166,10 +166,11 @@ struct BaseDecisions: SourceOfficielle {
                 + "CREATE TABLE numeros(num TEXT, id TEXT, PRIMARY KEY(num,id)) WITHOUT ROWID;"
                 + "CREATE TABLE infos(cle TEXT PRIMARY KEY, valeur TEXT);")
             try db.noter(voulues)
-            guard try integrer(f, dans: db, { progres(.lecture(articles: $0)) }) > 0 else {
+            guard try integrer(f, dans: db, neuve: true, { progres(.lecture(articles: $0, part: $1)) }) > 0 else {
                 try? FileManager.default.removeItem(at: f)
                 throw Erreur("aucune décision trouvée dans l'archive officielle")
             }
+            progres(.finition)
             try db.executer("CREATE INDEX parDate ON decisions(date,juridiction,publication); CREATE INDEX numeroParId ON numeros(id);")
             try db.modifier("INSERT INTO infos VALUES('archive',?)", [.texte(archive)])
             try db.executer("COMMIT")
@@ -188,7 +189,7 @@ struct BaseDecisions: SourceOfficielle {
             let liste = String(decoding: octets, as: UTF8.self)
             let re = try! NSRegularExpression(pattern: "(CETA|CONS|JURI)TEXT\\d{12}")
             for m in re.matches(in: liste, range: NSRange(location: 0, length: (liste as NSString).length)) { try effacer((liste as NSString).substring(with: m.range), db) }
-            _ = try integrer(f, dans: db) { _ in }
+            _ = try integrer(f, dans: db, neuve: false) { _, _ in }
             try db.modifier("REPLACE INTO infos VALUES('archive',?)", [.texte(archive)])
             try db.executer("COMMIT")
         } catch {
@@ -202,21 +203,21 @@ struct BaseDecisions: SourceOfficielle {
         try db.modifier("DELETE FROM numeros WHERE id=?", [.texte(id)])
     }
 
-    private func integrer(_ archive: URL, dans db: Sqlite, _ progres: (Int) -> Void) throws -> Int {
+    private func integrer(_ archive: URL, dans db: Sqlite, neuve: Bool, _ progres: (Int, Double) -> Void) throws -> Int {
         let voulues = db.parties ?? []
-        var total = 0
+        var total = 0, part = 0.0, dernier = Date()
         let (prefixe, racine) = ["CONSTIT": ("CONSTEXT", "CONSTIT"), "JADE": ("CETATEXT", "ADMIN")][fonds] ?? ("JURITEXT", "JUDI")
-        try parcourir(archive, ["*/\(prefixe)*.xml"], fin: "</TEXTE_JURI_\(racine)>") { p in
+        try parcourir(archive, ["*/\(prefixe)*.xml"], fin: "</TEXTE_JURI_\(racine)>", avance: { part = $0 }) { p in
             guard let d = Self.analyser(p, voulues, fonds) else { return }
             let (texte, compresse) = compresser(d.texte)
-            // Avec un index sur `id`, l'effacement ne coûte rien ; pendant l'installation, il n'y a rien à effacer.
-            try db.modifier("DELETE FROM numeros WHERE id=? AND EXISTS(SELECT 1 FROM decisions WHERE id=?)", [.texte(d.id), .texte(d.id)])
+            // Dans une base neuve il n'y a rien à effacer, et l'index sur `id` n'existe pas encore : chaque effacement relirait toute la table.
+            if !neuve { try db.modifier("DELETE FROM numeros WHERE id=? AND EXISTS(SELECT 1 FROM decisions WHERE id=?)", [.texte(d.id), .texte(d.id)]) }
             try db.modifier("REPLACE INTO decisions VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             [.texte(d.id), .texte(d.juridiction), .texte(d.nomJuridiction), .texte(d.formation), .texte(d.num), .texte(d.date), .texte(d.publication), .texte(d.titre),
                              .texte(d.solution), .texte(d.themes), .texte(d.resume), .entier(compresse ? 1 : 0), .donnees(texte)])
             for n in Set(Self.numeros(d.num)) { try db.modifier("INSERT OR IGNORE INTO numeros VALUES(?,?)", [.texte(n), .texte(d.id)]) }
             total += 1
-            if total % 5000 == 0 { progres(total) }
+            if total % 100 == 0, -dernier.timeIntervalSinceNow > 0.5 { (dernier, _) = (Date(), progres(total, part)) }
         }
         return total
     }
@@ -289,10 +290,5 @@ struct BaseDecisions: SourceOfficielle {
         s.replacingOccurrences(of: "^(?:z?\\d{2}(?:-[0-9A-Z]{2,})*z?[,;\\s]+)+(?=\\S)", with: "", options: .regularExpression)
     }
 
-    /// Dans ces deux bases, les entités sont parfois codées deux fois (« &amp;nbsp; »).
-    private static func propre(_ s: String) -> String {
-        var t = s.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "&amp;", with: "&")
-        t = texteBrut(t).replacingOccurrences(of: "\u{a0}", with: " ")
-        return t.replacingOccurrences(of: " {2,}", with: " ", options: .regularExpression).replacingOccurrences(of: "\n ", with: "\n")
-    }
+    private static func propre(_ s: String) -> String { Nettoyage.decision(s) }
 }
