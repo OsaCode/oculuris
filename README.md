@@ -187,7 +187,7 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 
 La taille de chaque source est indiquée plus haut, dans [Place nécessaire](#place-nécessaire).
 
-Elles apportent :
+Les sources locales apportent :
 
 - des textes à jour, actualisés automatiquement tant qu'Oculuris est ouvert ;
 - une consultation immédiate, même hors connexion ;
