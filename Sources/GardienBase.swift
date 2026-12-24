@@ -70,7 +70,15 @@ final class GardienBase {
         let nouvelles = bases.filter { !voulues.intersection($0.parties).isSubset(of: presentes) }
         let retirees = PartieLocale.allCases.filter { presentes.contains($0) && !voulues.contains($0) }
         var l: [String] = []
-        if !nouvelles.isEmpty { l.append("À télécharger : " + nouvelles.map { "\($0.nom) (\($0.poids))" }.joined(separator: ", ") + ".") }
+        if !nouvelles.isEmpty {
+            l.append("À télécharger : " + nouvelles.map { b in
+                // Une source peut n'être là qu'à moitié : on nomme ce qui manque, sans quoi elle semble redemandée pour rien.
+                let la = b.parties.intersection(presentes)
+                guard !la.isEmpty else { return "\(b.nom) (\(b.poids))" }
+                let manque = PartieLocale.allCases.filter { b.parties.contains($0) && voulues.contains($0) && !presentes.contains($0) }.map(\.nom).joined(separator: " et ")
+                return "\(manque) (\(b.poids) : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)"
+            }.joined(separator: ", ") + ".")
+        }
         if !retirees.isEmpty { l.append("À retirer de ce Mac : " + retirees.map(\.nom).joined(separator: ", ") + ". Il faudra les retélécharger pour les retrouver.") }
         return l.joined(separator: "\n")
     }
