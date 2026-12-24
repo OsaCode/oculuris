@@ -107,6 +107,18 @@ for (const [t, a] of [["Préambule 46", "traite:preambule46 1→18"], ["le préa
   ["Article 1er du Préambule de la Constitution du 27 octobre\n1946", "traite:preambule46 1"], ["article premier du Préambule de 1946", "traite:preambule46 1"], ["art. 5 du Préambule 46", "traite:preambule46 5"], ["art. 5 Préambule de la Constitution du 27 octobre 1946", "traite:preambule46 5"],
   ["art. 34 de la Constitution et Préambule de 1946", "constitution 34, traite:preambule46 1→18"], ["art. 1240 C. civ., al. 5 du Préambule de 1946", "civ 1240, traite:preambule46 5"]]) assert.strictEqual(lus(t), a, t);
 for (const c of D.CODES) assert.strictEqual(D.configurer([{ abr: "zzq", cible: c.nom }])[0].message, c.nom);
+// Chambres de la Cour de cassation.
+const formations = (t) => D.detecter(t, {}).map((r) => r.type === "arret" ? `${r.formation || "?"} ${r.date || ""}` : `${r.code} ${r.numero}`).join(", ");
+for (const [t, f] of [["1CIV, 3 mai 2000", "1re"], ["2 Civ. 3 mai 2000", "2e"], ["3CIV 3 mai 2000", "3e"], ["2 Civ. 1re, 3 mai 2000", "1re"]]) assert.strictEqual(formations(t), f + " chambre civile 3 mai 2000", t);
+const ch = [["1CIV", "1re chambre civile"], ["2CIV", "2e chambre civile"], ["3 CIV", "3e chambre civile"], ["3e CIV", "3e chambre civile"], ["C1", "1re chambre civile"], ["CO", "chambre commerciale"], ["Social", "chambre sociale"], ["CR", "chambre criminelle"], ["MX", "chambre mixte"], ["AP", "assemblée plénière"]];
+const vc = D.configurer(ch.map(([abr, c]) => ({ abr, cible: "Cour de cassation, " + c })));
+ch.forEach(([abr, c], i) => {
+  const nom = c[0].toUpperCase() + c.slice(1);
+  assert.deepStrictEqual(vc[i], { ok: true, message: "Cour de cassation, " + nom });
+  for (const t of [abr + ", 3 mai 2000, n° 98-11.381", abr + " 3 mai 2000", "Cass. " + abr + ", 3 mai 2000", abr + ", Baldus, 3 mai 2000", "Voir (" + abr + ". 3 mai 2000)"]) assert.strictEqual(formations(t), nom + " 3 mai 2000", t);
+});
+for (const [t, f] of [["1 CIV 3 mai 2000", "1re chambre civile 3 mai 2000"], ["Civ. 3e, 3 mai 2000", "3e chambre civile 3 mai 2000"], ["ap 3 mai 2000", ""], ["co 3 mai 2000", ""], ["art. 1240 C. civ.", "civ 1240"], ["art. L. 110-1 C. com.", "com L110-1"]]) assert.strictEqual(formations(t), f, t);
+for (const [cible, m] of [["Civ. 1re", "Cour de cassation, 1re chambre civile"], ["Cass. soc.", "Cour de cassation, Chambre sociale"], ["com.", "Code de commerce"], ["Cour de cassation", "Cour de cassation"]]) assert.strictEqual(D.configurer([{ abr: "zzq", cible }])[0].message, m, cible);
 D.configurer([]);
 assert.strictEqual(lu("art. 1240 CC"), "civ 1240");
 console.log("abréviations : tout est bon");

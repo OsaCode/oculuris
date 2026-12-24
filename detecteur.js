@@ -245,8 +245,9 @@
   const CH = "(?:ch(?:ambre)?[\\s.]*)";
   // En toutes lettres, « chambre » est exigé : « la société commerciale du 3 mai » n'est pas un arrêt.
   const ENTIERE = "(?:assemblee\\s+pleniere|chambre\\s+mixte|" + RANG + "\\s*chambre\\s+civile|chambre\\s+(?:civile(?:\\s+[123](?!\\d))?|commerciale(?:[\\s,]*financiere\\s+et\\s+economique)?|sociale|criminelle|des\\s+requetes)|chambres\\s+reunies)(?![a-z])";
+  // « 1CIV », « 3 Civ. » : beaucoup omettent le « re » ou le « e ».
   const ABREGEE =
-    "(?:ass[\\s.]*plen(?:iere)?|ch(?:ambres)?[\\s.]*reun(?:ies)?|ch(?:ambre)?[\\s.]*mixte|" + RANG + "\\s*" + CH + "?civ(?:ile)?|" +
+    "(?:" + PERSO.chambres.map((p) => p.motif + "(?![a-z0-9])|").join("") + "[123]\\s?civ|ass[\\s.]*plen(?:iere)?|ch(?:ambres)?[\\s.]*reun(?:ies)?|ch(?:ambre)?[\\s.]*mixte|" + RANG + "\\s*" + CH + "?civ(?:ile)?|" +
     CH + "?(?:civ[\\s.,]*[123](?!\\d)(?:\\s*(?:re|ere|e|eme|°))?|civ|com|soc|crim|req))(?![a-z])\\.?";
   const FORMATION = "(?:" + ENTIERE + "|" + ABREGEE + ")";
   const COUR = "(?:" + PERSO.juges.filter((p) => p.juge === "CASS").map((p) => p.motif + "|").join("") + "cass|c[\\s.]*cass|cour\\s+de\\s+cassation)(?![a-z])[\\s.,]*";
@@ -520,8 +521,14 @@
       occuper(m.index, fin);
     });
 
+    // Une abréviation très courte (« C1 », « AP ») doit être écrite comme l'utilisateur l'a donnée, majuscules comprises.
+    const malEcrite = (m, lue) => {
+      const p = chambrePerso(lue);
+      return !!p && compact(p.abr).length <= 3 && !compact(texte.substr(m.index + m[0].indexOf(lue), lue.length)).startsWith(compact(p.abr));
+    };
     // 1. Arrêts d'abord, pour que « Civ. 1re » ne soit jamais pris pour le Code civil.
     parcourir(RE_ARRET, (m) => {
+      if (malEcrite(m, m[1] || m[2])) return false;
       const fin = m.index + m[0].length;
       const r = { type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), formation: nomFormation(m[1] || m[2]), date: texte.substr(m.index + m[0].indexOf(m[3]), m[3].length).replace(/\s+/g, " ") };
       // « 3e cass. », « 1re Cass. civ. » : le rang est écrit avant.
@@ -531,6 +538,7 @@
       refs.push(r); occuper(m.index, fin);
     });
     parcourir(RE_ARRET_NOMME, (m) => {
+      if (malEcrite(m, m[3] || m[4])) return false;
       const fin = m.index + m[0].length, rang = m[2], milieu = m[5];
       const nom = texte.substr(m.index + m[1].length, milieu.length).replace(/^[\s.,;:(«"'“”]+/, "");
       // Un nom commence par une majuscule ; « Cass. a jugé le 3 mai 2018 » n'est pas une référence.
@@ -699,8 +707,18 @@
     const d = s.replace(/\D/g, "");
     return d.slice(0, 2) + "-" + d.slice(2, 4) + "." + d.slice(4);
   }
+  function chambrePerso(s) {
+    return s && PERSO.chambres.find((p) => new RegExp("^" + p.motif + "[\\s.,;(]*(?:du\\s+)?$").test(s));
+  }
+  // « Cour de cassation, 1re chambre civile », « Cass. soc. », « Assemblée plénière » : une chambre et rien d'autre.
+  function chambreSeule(s) {
+    const m = new RegExp("^(?:" + COUR + ")?(" + FORMATION + ")[\\s.]*$").exec(s);
+    return m ? nomFormation(m[1]) : null;
+  }
   function nomFormation(s) {
     if (!s) return undefined;
+    const perso = chambrePerso(s);
+    if (perso) return perso.formation;
     const n = /[123]/.exec(s.replace("premiere", "1").replace("deuxieme", "2").replace("troisieme", "3"));
     if (/plen/.test(s)) return "Assemblée plénière";
     if (/reun/.test(s)) return "Chambres réunies";
@@ -712,10 +730,10 @@
     return "Chambre des requêtes";
   }
 
-  return { detecter, plier, CODES: BASE.map(({ id, nom }) => ({ id, nom })), ACTES: ACTES.map(([celex]) => { const a = acteConnu(celex); return { id: a.code, nom: a.nomCode }; }) };
+  return { detecter, plier, chambreSeule, CODES: BASE.map(({ id, nom }) => ({ id, nom })), ACTES: ACTES.map(([celex]) => { const a = acteConnu(celex); return { id: a.code, nom: a.nomCode }; }) };
   }
 
-  const vide = { codes: [], textes: [], noms: [], juges: [], preambules: [] };
+  const vide = { codes: [], textes: [], noms: [], juges: [], preambules: [], chambres: [] };
   const base = creer(vide);
   let courant = base;
 
@@ -728,9 +746,13 @@
     if (juge) return { genre: "juge", juge, libelle: NOMS_JURIDICTIONS[juge] };
     const pli = base.plier(cible).trim().replace(/\s+/g, " ").replace(/^(?:le |la |les |l')\s*/, "");
     if (/^preambule(?: (?:de (?:la )?constitution )?(?:du 27 octobre |de )?(?:19)?46)?$/.test(pli)) return { genre: "preambule", libelle: "Préambule de la Constitution du 27 octobre 1946" };
+    const formation = base.chambreSeule(pli), chambre = formation && { genre: "chambre", formation, libelle: NOMS_JURIDICTIONS.CASS + ", " + formation };
+    // « com. » et « civ. » seuls désignent plutôt un code.
+    if (chambre && !/^[a-z]+[. ]*$/.test(pli)) return chambre;
     const a = base.detecter("art. 1 " + cible, {}).find((r) => r.type === "article" && r.code);
     if (a && a.nature) return { genre: "texte", libelle: a.nomCode, texte: { nature: a.nature, code: a.code, nomCode: a.nomCode, numTexte: a.numTexte, date: a.date } };
     if (a) return { genre: "code", id: a.code, libelle: a.nomCode };
+    if (chambre) return chambre;
     // Un texte daté mais inconnu (« Convention de Vienne du 11 avril 1980 ») n'est pas un arrêt nommé.
     if (/^(?:code|conventions?|traite|protocole|charte|declaration|preambule|constitution|loi|ordonnance|decret|arretes?(?= )(?! \d)|circulaire|instruction|directive|reglement|decision|recommandation|statuts?|accord|avenant|contrat|avis|rapport|pacte|bulletin)(?![a-z])/.test(pli) && !/^arrets? /.test(pli)) {
       const seul = base.detecter(cible, {}).find((x) => x.type === "arret");
@@ -750,7 +772,7 @@
 
   // liste : [{ abr: "C°", cible: "Constitution" }]. Renvoie pour chacune ce qui a été compris, ou l'erreur.
   function configurer(liste) {
-    const perso = { codes: [], textes: [], noms: [], juges: [], preambules: [] };
+    const perso = { codes: [], textes: [], noms: [], juges: [], preambules: [], chambres: [] };
     const verdicts = (liste || []).map(({ abr, cible }) => {
       const c = comprendre(cible || "");
       if (!c) return { ok: false, message: "Référence non comprise" };
@@ -760,6 +782,8 @@
       if (c.genre === "code") perso.codes.push({ id: c.id, motif: m });
       else if (c.genre === "texte") perso.textes.push({ motif: m, texte: c.texte });
       else if (c.genre === "preambule") perso.preambules.push(m);
+      // « 1CIV » se lit aussi « 1 CIV ».
+      else if (c.genre === "chambre") perso.chambres.push({ formation: c.formation, motif: m.replace(/^([123])(?=[a-z])/, "$1[\\s.]*"), abr: court });
       else if (c.genre === "juge") perso.juges.push({ juge: c.juge, motif: m, abr: court });
       else perso.noms.push([m, court.trim(), c.ref.formation, c.ref.date, c.ref.pourvoi, c.ref.juridiction]);
       const avant = c.genre === "code" || c.genre === "texte" ? base.detecter("art. 1 " + abr, {}).find((r) => r.code) : null;

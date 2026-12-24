@@ -50,6 +50,7 @@ final class TableAbreviations: NSObject, NSComboBoxDelegate {
 
     init(codes: [CodeConnu]) {
         cibles = ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + BaseActes.principaux.map(\.nom) + ["Conseil constitutionnel", "Conseil d'État", "Tribunal des conflits", "Cour administrative d'appel", "Cour de cassation"]
+            + ["1re chambre civile", "2e chambre civile", "3e chambre civile", "chambre commerciale", "chambre sociale", "chambre criminelle", "chambre mixte", "assemblée plénière"].map { "Cour de cassation, " + $0 }
         super.init()
     }
 
