@@ -20,6 +20,10 @@ if ! xcrun swiftc -O -swift-version 5 -target "$(uname -m)-apple-macos14.0" Sour
   echo "La compilation a échoué. Le détail est dans journal.txt, à côté de ce script."; exit 1
 fi
 cp Info.plist "$APP/Contents/"
+# Numéro précis de la version : celui du dépôt, sinon celui que GitHub a inscrit dans l'archive. « + » signale des fichiers modifiés sur place.
+if [ -e .git ]; then REV=$(git rev-parse HEAD 2>/dev/null | cut -c1-7); [ -n "$REV" ] && ! git diff --quiet HEAD 2>/dev/null && REV="$REV+"
+else REV=$(cut -c1-7 revision 2>/dev/null); fi
+echo "$REV" | grep -qE '^[0-9a-f]{7}\+?$' && /usr/libexec/PlistBuddy -c "Add :OculurisRevision string $REV" "$APP/Contents/Info.plist" >> journal.txt 2>&1
 cp detecteur.js icone.icns barre.pdf kofi.pdf "$APP/Contents/Resources/"
 # Identité stable, pour que macOS retienne l'autorisation d'une version à l'autre.
 if ! codesign --force --sign - --identifier $ID -r="designated => identifier \"$ID\"" "$APP" >> journal.txt 2>&1; then

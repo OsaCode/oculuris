@@ -221,7 +221,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         general = [
             intitule("Démarrage"), ouverture,
             intitule("Lecture de l'écran"), autorisation, systeme,
-            intitule("Oculuris \(MiseAJour.version)"), verifAuto, etatMaj, actionsMaj, soutien,
+            titreVersion(), verifAuto, etatMaj, actionsMaj, soutien,
         ]
         apparence = [intitule("Loupe"), ligneStyle] + lignesPerso + [
             caseReactivite,
@@ -348,6 +348,20 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             secret.widthAnchor.constraint(equalToConstant: Self.largeur),
             barre.widthAnchor.constraint(equalToConstant: Self.largeur),
         ])
+    }
+
+    /// « Oculuris 1.1.0 (3a8a55b) » : le numéro du commit est grisé et peut être copié.
+    private func titreVersion() -> NSView {
+        let nom = intitule("Oculuris \(MiseAJour.version)")
+        guard let r = MiseAJour.revision else { return nom }
+        let numero = NSTextField(labelWithString: "(\(r))")
+        numero.font = .systemFont(ofSize: 13)
+        numero.textColor = .secondaryLabelColor
+        numero.isSelectable = true
+        numero.toolTip = "Numéro précis de cette version : double-clic pour le sélectionner"
+        let l = NSStackView(views: [nom, numero])
+        l.spacing = 2
+        return l
     }
 
     private func intitule(_ s: String) -> NSTextField {

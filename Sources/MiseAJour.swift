@@ -106,6 +106,8 @@ final class MiseAJour {
     var quandChange: (() -> Void)?
 
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
+    /// Numéro court du commit dont vient l'application, inscrit par installer.sh.
+    static var revision: String? { Bundle.main.infoDictionary?["OculurisRevision"] as? String }
     static var automatique: Bool {
         get { UserDefaults.standard.object(forKey: "verifierMisesAJour") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "verifierMisesAJour") }
