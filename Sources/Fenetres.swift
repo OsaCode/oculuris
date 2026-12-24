@@ -1143,10 +1143,21 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private func avecGroupe(_ g: [ArticleGroupe], _ suite: String?, _ r: Reference) -> NSAttributedString {
         let t = NSMutableAttributedString(string: "")
         titresGroupe = []
+        let large = g.flatMap { $0.sousTitres ?? [] }.map(\.niveau).min() ?? 1
         for (i, a) in g.enumerated() {
             if i > 0 { t.append(NSAttributedString(string: "\n\n", attributes: Self.normal)) }
-            let nom = "\(r.mot) \(r.seul(a.numero).numeroLisible)"
-            titresGroupe.append(NSRange(location: t.length, length: (nom as NSString).length))
+            let nom = "\(r.mot) \(r.seul(a.numero).numeroLisible)", depart = t.length
+            for s in a.sousTitres ?? [] {
+                let centre = NSMutableParagraphStyle()
+                centre.alignment = .center
+                centre.paragraphSpacing = 6
+                // Le plus large des titres affichés est le plus grand.
+                let taille = max(12, 15 - CGFloat(s.niveau - large))
+                t.append(NSAttributedString(string: s.texte + "\n", attributes: [.font: NSFont.systemFont(ofSize: taille, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor,
+                                                                               .paragraphStyle: centre]))
+            }
+            // Aller à un article montre aussi les titres qui le précèdent.
+            titresGroupe.append(NSRange(location: depart, length: t.length - depart + (nom as NSString).length))
             t.append(NSAttributedString(string: nom, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .link: "renvoi:\(i)",
                                                                   .toolTip: "Ouvrir seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
             t.append(NSAttributedString(string: "\n" + a.texte, attributes: Self.normal))

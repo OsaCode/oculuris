@@ -4,6 +4,14 @@ import Foundation
 struct ArticleGroupe: Codable {
     var numero: String
     var texte: String
+    /// Titres, chapitres et sections qui commencent avec cet article.
+    var sousTitres: [SousTitre]?
+}
+
+struct SousTitre: Codable, Hashable {
+    /// Profondeur dans le plan du code : 1 pour un livre.
+    var niveau: Int
+    var texte: String
 }
 
 /// Numéro d'article découpé pour être rangé dans l'ordre du code : 1843, 1843-1, 1843-4, 1844.
@@ -185,6 +193,28 @@ extension BaseLegi {
         }
     }
 
+    /// Pour chaque article d'une suite, les subdivisions qui commencent avec lui. `sous` : partie déjà nommée en haut de l'encart.
+    func sousTitres(_ articles: [(numero: String, id: String?)], sous: String?) -> [[SousTitre]] {
+        guard installee, let db = try? Sqlite(fichier, creer: false), db.aLaTable("sections") else { return articles.map { _ in [] } }
+        let connu = sous?.split(separator: " ").count ?? 1
+        var precedent: [Substring]?
+        return articles.map { a in
+            guard let id = a.id else { return [] }
+            let c = chemin(id, db)
+            guard c.count > 1 else { return [] }
+            defer { precedent = c }
+            var debut = c.count
+            if let precedent { debut = zip(precedent, c).prefix { $0 == $1 }.count } else {
+                // Le premier article peut se trouver au milieu d'un chapitre : on ne nomme que ce qui commence avec lui.
+                let jour = jourISO(Date())
+                while debut > 1, numeros(section: c[..<debut].joined(separator: " "), jour: jour).first == a.numero { debut -= 1 }
+            }
+            return c.indices.filter { $0 >= max(debut, connu, 1) }.compactMap { i in
+                (try? db.lignes("SELECT titre FROM sections WHERE id=?", [String(c[i])]) { $0.texte(0) })?.first.map { SousTitre(niveau: i, texte: $0) }
+            }
+        }
+    }
+
     /// Numéros des articles en vigueur d'une subdivision, dans l'ordre.
     func numeros(section: String, jour: String) -> [String] {
         guard let db = try? Sqlite(fichier, creer: false) else { return [] }
@@ -242,13 +272,16 @@ extension Bibliotheque {
         // Sans le code sur ce Mac, on ne sait pas ce qu'il y a entre les deux bornes.
         let tous = connus ?? [n] + (r.jusqua.map { [$0] } ?? [])
         guard !tous.isEmpty else { return try await chercher(r.seul(n)) }
+        var identifiants: [String?] = []
         var liste: [ArticleGroupe] = [], premier: Contenu?, manque: [String] = []
         for x in tous.prefix(combien) {
             let c = try await chercher(r.seul(x))
             guard c.trouve else { manque.append(x); continue }
             if premier == nil { premier = c }
             liste.append(ArticleGroupe(numero: x, texte: c.corps))
+            identifiants.append(c.lien.map(\.lastPathComponent).flatMap { $0.hasPrefix("LEGIARTI") ? $0 : nil })
         }
+        for (i, t) in base.sousTitres(zip(liste, identifiants).map { ($0.numero, $1) }, sous: r.section).enumerated() where !t.isEmpty { liste[i].sousTitres = t }
         guard var c = premier else { return try await chercher(r.seul(n)) }
         if ouverte, liste.count == 1 { return try await chercher(r.seul(n)) }
         (c.titre, c.periode, c.versions, c.indice, c.candidats, c.correspondances) = (r.titre, nil, nil, nil, nil, nil)
