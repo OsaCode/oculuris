@@ -63,13 +63,21 @@ struct Carreaux {
         let ecran = CGRect(x: 0, y: 0, width: 1, height: 1)
         // Le bord d'une ligne voisine ne compte pas, sinon les zones s'étendraient de ligne en ligne.
         let coeurs = lignes.map { $0.insetBy(dx: 0, dy: $0.height * 0.25) }
-        var bouge = true
+        // Avec les arrondis, une zone agrandie jusqu'au bord d'une ligne peut sembler ne pas la contenir : sans marge, le calcul ne finirait jamais.
+        func contient(_ z: CGRect, _ l: CGRect) -> Bool {
+            let e = 1e-6
+            return l.minX >= z.minX - e && l.minY >= z.minY - e && l.maxX <= z.maxX + e && l.maxY <= z.maxY + e
+        }
+        var bouge = true, tours = 0
         while bouge {
             bouge = false
+            tours += 1
+            // Par sécurité : au pire, l'écran entier est relu.
+            if tours > 50 { return nil }
             for i in zones.indices {
                 for (ligne, coeur) in zip(lignes, coeurs) where zones[i].intersects(coeur) {
                     let entiere = ligne.insetBy(dx: -ligne.height * 0.2, dy: -ligne.height * 0.2).intersection(ecran)
-                    if !zones[i].contains(entiere) {
+                    if !contient(zones[i], entiere) {
                         zones[i] = zones[i].union(entiere)
                         bouge = true
                     }

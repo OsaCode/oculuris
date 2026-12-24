@@ -154,7 +154,11 @@ final class Guetteur {
 
     /// Une loupe disparaît dès que le texte sous elle a bougé.
     private func retirer(_ e: inout Etat, _ grille: [UInt8]) {
-        guard !e.lue.isEmpty else { return }
+        // L'écran a changé de taille : les anciennes cases ne correspondent plus à rien.
+        guard e.lue.count == grille.count else {
+            e.trouvailles = []
+            return
+        }
         e.trouvailles.removeAll { t in
             let bougees = t.cases.filter { abs(Int(grille[$0]) - Int(e.lue[$0])) > 14 }.count
             return bougees * 3 > t.cases.count
