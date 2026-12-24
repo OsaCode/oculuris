@@ -625,6 +625,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var etirement: (cadre: NSRect, minimum: NSSize)?
     private let epingle = BoutonEncart(title: "", target: nil, action: nil)
     private let comparer = BoutonEncart(title: "", target: nil, action: nil)
+    /// Anciens et nouveaux numéros de l'article.
+    private let horloge = BoutonEncart(title: "", target: nil, action: nil)
     private let outils = NSStackView()
     /// Les deux textes comparés. `contenu` reste l'article ouvert, qu'il soit à droite ou à gauche.
     private struct Confrontation {
@@ -640,7 +642,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Largeur de l'encart avant la comparaison, pour la lui rendre ensuite.
     private var largeurSimple: CGFloat?
     /// Place laissée à droite du titre, selon le nombre d'icônes visibles.
-    private var reserve: CGFloat { CGFloat([comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
+    private var reserve: CGFloat { CGFloat([horloge, comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
     private var limiteTitre: NSLayoutConstraint!
     private(set) var epinglee = false
     /// L'utilisateur a choisi la place : l'encart ne revient plus près de la mention.
@@ -845,7 +847,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
-        for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)),
+        for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)), (horloge, #selector(ouvrirCorrespondances)),
                             (ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
             b.isBordered = false
             b.target = self
@@ -853,7 +855,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         ouvrir.image = NSImage(systemSymbolName: "globe", accessibilityDescription: "Ouvrir la source")
         ouvrir.contentTintColor = .secondaryLabelColor
-        for b in [comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
+        horloge.image = NSImage(systemSymbolName: "clock", accessibilityDescription: "Ancien numéro")
+        horloge.contentTintColor = .secondaryLabelColor
+        horloge.isHidden = true
+        for b in [horloge, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
         outils.spacing = 0
         for v in [poignee, outils] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -864,7 +869,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             poignee.topAnchor.constraint(equalTo: fond.topAnchor), poignee.bottomAnchor.constraint(equalTo: titre.bottomAnchor, constant: 4),
             outils.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), outils.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
         ])
-        for b in [epingle, comparer, ouvrir, copier] {
+        for b in [epingle, horloge, comparer, ouvrir, copier] {
             b.widthAnchor.constraint(equalToConstant: 24).isActive = true
             b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -1158,31 +1163,30 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
     }
 
-    /// « Ancien article : 1382 » : chaque numéro ouvre l'article dans un encart voisin.
-    private func remplirLiens(_ l: [Correspondance]) {
-        for (ancien, un, plusieurs) in [(true, "Ancien article :", "Anciens articles :"), (false, "Devenu l'article :", "Devenu les articles :")] {
-            let groupe = l.enumerated().filter { $0.element.ancien == ancien }
-            guard !groupe.isEmpty else { continue }
-            let nom = NSTextField(labelWithString: groupe.count == 1 ? un : plusieurs)
-            nom.font = .systemFont(ofSize: 11)
-            nom.textColor = .secondaryLabelColor
-            numeros.addArrangedSubview(nom)
-            for (i, x) in groupe {
-                let b = BoutonEncart(title: x.nom, target: self, action: #selector(ouvrirCorrespondance))
-                b.bezelStyle = .rounded
-                b.controlSize = .small
-                b.tag = i
-                b.toolTip = "Ouvrir à côté"
-                numeros.addArrangedSubview(b)
-            }
+    /// L'horloge ouvre l'ancien article à côté ; s'il y en a plusieurs, elle demande lequel.
+    @objc private func ouvrirCorrespondances() {
+        guard let l = contenu?.correspondances, !l.isEmpty else { return }
+        if l.count == 1 { return ouvrirCorrespondance(l[0]) }
+        let menu = NSMenu()
+        for (i, x) in l.enumerated() {
+            let m = NSMenuItem(title: x.phrase, action: #selector(choisirCorrespondance), keyEquivalent: "")
+            m.target = self
+            m.tag = i
+            menu.addItem(m)
         }
+        _ = menu.popUp(positioning: nil, at: NSPoint(x: 0, y: horloge.isFlipped ? horloge.bounds.maxY + 4 : -4), in: horloge)
     }
 
-    @objc private func ouvrirCorrespondance(_ b: NSButton) {
-        guard let l = contenu?.correspondances, l.indices.contains(b.tag), let r = reference else { return }
-        let zone = fenetre.convertToScreen(b.convert(b.bounds, to: nil))
+    @objc private func choisirCorrespondance(_ m: NSMenuItem) {
+        guard let l = contenu?.correspondances, l.indices.contains(m.tag) else { return }
+        ouvrirCorrespondance(l[m.tag])
+    }
+
+    private func ouvrirCorrespondance(_ x: Correspondance) {
+        guard let r = reference else { return }
+        let zone = fenetre.convertToScreen(horloge.convert(horloge.bounds, to: nil))
         epingler()
-        quandRenvoi?(l[b.tag].reference(depuis: r, .habituelle), zone, cadre)
+        quandRenvoi?(x.reference(depuis: r, .habituelle), zone, cadre)
     }
 
     /// Amène l'article en haut de la zone de texte.
@@ -1418,6 +1422,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         rang.stringValue = "\(i + 1) sur \(nombre)"
         comparer.isHidden = (nombre < 2 && liens.isEmpty) || enQuestion
         comparer.isEnabled = true
+        horloge.isHidden = liens.isEmpty || enQuestion
+        horloge.toolTip = liens.map(\.phrase).joined(separator: "\n")
         comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
         comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
         comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison"
@@ -1457,8 +1463,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         renvois = (c.groupe ?? []).map { r.seul($0.numero) }
         remplirSommaire(c.groupe ?? [], r)
-        if ancienne == nil, !liens.isEmpty { remplirLiens(liens) }
-        sommaire.isHidden = enQuestion || ((c.groupe?.count ?? 0) < 2 && (ancienne != nil || liens.isEmpty))
+        sommaire.isHidden = (c.groupe?.count ?? 0) < 2
         for v in ancienne == nil ? [texte] : [colonnes.gauche, colonnes.droite] { lierRenvois(v, c, r) }
         let page: NSView = ancienne == nil ? texte : colonnes
         if defilement.documentView !== page { defilement.documentView = page }
