@@ -1131,7 +1131,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: Plage d'articles
 
-    private static let hautSommaire: CGFloat = 30
+    private static let hautSommaire: CGFloat = 26
 
     /// Les articles à la suite, chacun sous son numéro ; un clic sur le numéro ouvre l'article seul.
     private func avecGroupe(_ g: [ArticleGroupe], _ suite: String?, _ r: Reference) -> NSAttributedString {
@@ -1573,76 +1573,16 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 }
 
-/// Ligne qui défile de côté, avec une barre fine placée sous son contenu : celle du système passerait par-dessus.
+/// Ligne qui défile de côté, sans barre : sur une ligne si basse, elle cacherait le contenu.
 /// Une souris n'a souvent qu'une molette verticale : elle fait défiler aussi.
 @MainActor
 final class DefilementLateral: NSScrollView {
-    private let barre = BarreFine()
-
-    init() {
-        super.init(frame: .zero)
-        barre.ligne = self
-        barre.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(barre)
-        NSLayoutConstraint.activate([
-            barre.leadingAnchor.constraint(equalTo: leadingAnchor), barre.trailingAnchor.constraint(equalTo: trailingAnchor),
-            barre.bottomAnchor.constraint(equalTo: bottomAnchor), barre.heightAnchor.constraint(equalToConstant: BarreFine.hauteur),
-        ])
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// Ce qui dépasse, donc la distance que l'on peut parcourir.
-    var course: CGFloat { max(0, (documentView?.frame.width ?? 0) - contentView.bounds.width) }
-
-    func aller(a x: CGFloat) {
-        contentView.scroll(to: NSPoint(x: min(max(0, x), course), y: contentView.bounds.minY))
-        reflectScrolledClipView(contentView)
-    }
-
     override func scrollWheel(with event: NSEvent) {
         let dy = event.scrollingDeltaY
-        guard abs(dy) > abs(event.scrollingDeltaX) else { return super.scrollWheel(with: event) }
-        aller(a: contentView.bounds.minX - dy * (event.hasPreciseScrollingDeltas ? 1 : 12))
-    }
-
-    override func reflectScrolledClipView(_ clip: NSClipView) {
-        super.reflectScrolledClipView(clip)
-        barre.needsDisplay = true
-    }
-}
-
-/// Barre de 3 points d'épaisseur, que l'on peut tirer ; la zone sensible est un peu plus haute que le trait.
-@MainActor
-final class BarreFine: NSView {
-    static let hauteur: CGFloat = 8
-    weak var ligne: DefilementLateral?
-    private var prise: CGFloat = 0
-
-    /// Position et longueur du curseur, ou nil si tout tient dans la largeur.
-    private var curseur: (x: CGFloat, l: CGFloat)? {
-        guard let ligne, ligne.course > 1, bounds.width > 60 else { return nil }
-        let vue = ligne.contentView.bounds, l = max(28, bounds.width * vue.width / (vue.width + ligne.course))
-        return ((bounds.width - l) * min(max(0, vue.minX / ligne.course), 1), l)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let c = curseur else { return }
-        NSColor.tertiaryLabelColor.setFill()
-        NSBezierPath(roundedRect: NSRect(x: c.x, y: (bounds.height - 3) / 2, width: c.l, height: 3), xRadius: 1.5, yRadius: 1.5).fill()
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func mouseDown(with event: NSEvent) {
-        guard let c = curseur else { return }
-        let x = convert(event.locationInWindow, from: nil).x
-        // Un clic à côté du curseur l'amène sous la souris.
-        prise = x >= c.x && x <= c.x + c.l ? x - c.x : c.l / 2
-        mouseDragged(with: event)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let c = curseur, let ligne, bounds.width > c.l else { return }
-        ligne.aller(a: (convert(event.locationInWindow, from: nil).x - prise) / (bounds.width - c.l) * ligne.course)
+        guard abs(dy) > abs(event.scrollingDeltaX), let documentView else { return super.scrollWheel(with: event) }
+        let vue = contentView.bounds, fin = max(0, documentView.frame.width - vue.width)
+        let x = vue.minX - dy * (event.hasPreciseScrollingDeltas ? 1 : 12)
+        contentView.scroll(to: NSPoint(x: min(max(0, x), fin), y: vue.minY))
+        reflectScrolledClipView(contentView)
     }
 }
