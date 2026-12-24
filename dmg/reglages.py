@@ -4,7 +4,7 @@ format = "UDZO"
 filesystem = "HFS+"
 files = [application]
 symlinks = {"Applications": "/Applications"}
-hide_extensions = ["Oculuris.app"]
+# Pas de hide_extensions : cela marque l'application et rend sa signature invalide. Le Finder masque déjà « .app ».
 icon = "icone.icns"
 background = "dmg/fond.png"
 window_rect = ((240, 200), (600, 420))
