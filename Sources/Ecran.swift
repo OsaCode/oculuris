@@ -45,6 +45,8 @@ final class Guetteur {
         var lectureEntiere = Date.distantPast
         /// Lectures de suite qui n'ont rien changé aux loupes.
         var inutiles = 0
+        /// Vignettes de suite où chaque carreau a bougé.
+        var agitation: [Int] = []
     }
 
     private let detecteur: Detecteur
@@ -173,14 +175,13 @@ final class Guetteur {
             let carreaux = Carreaux(grille, lue: e.lue, precedente: e.precedente, largeur: largeur)
             e.precedente = grille
             let maintenant = Date()
-            var choisis = Set<Int>(), cases = 0
+            var choisis = Set<Int>(), cases = 0, mouvant = false
             if let c = carreaux {
-                // Ce qui bouge encore attend d'être immobile, sauf de temps en temps.
-                let mouvant = maintenant.timeIntervalSince(e.lectureMouvante) > rythme.mouvant(geste)
-                for k in c.changees.indices where c.changees[k] > 0 && (mouvant || !c.mobiles[k]) {
-                    choisis.insert(k)
-                    cases += c.changees[k]
-                }
+                if e.agitation.count != c.mobiles.count { e.agitation = c.mobiles.map { _ in 0 } }
+                for k in c.mobiles.indices { e.agitation[k] = c.mobiles[k] ? e.agitation[k] + 1 : 0 }
+                mouvant = maintenant.timeIntervalSince(e.lectureMouvante) > rythme.mouvant(geste)
+                choisis = c.choisir(agitation: e.agitation, mouvant: mouvant)
+                cases = choisis.reduce(0) { $0 + c.changees[$1] }
                 // Une mention gardée de mémoire est vite relue, pour être confirmée ou abandonnée.
                 for t in e.trouvailles where t.absences > 0 {
                     choisis.formUnion(t.cases.map(c.carreau))
@@ -192,8 +193,8 @@ final class Guetteur {
 
             // Un grand changement (autre page, autre bureau) est lu sans attendre.
             let grand = carreaux.map { choisis.count * 5 > $0.changees.count } ?? true
-            let nouveau = carreaux == nil || cases >= 8 || (e.trouvailles.count != avant && !choisis.isEmpty)
-            if nouveau && maintenant.timeIntervalSince(e.derniereLecture) > (grand ? rythme.lectures(1, inutiles: 0) : rythme.lectures(geste, inutiles: e.inutiles)) {
+            let nouveau = carreaux == nil || cases >= rythme.minimum(geste) || (e.trouvailles.count != avant && !choisis.isEmpty)
+            if nouveau && maintenant.timeIntervalSince(e.derniereLecture) > (grand ? rythme.entieres : rythme.lectures(geste, inutiles: e.inutiles)) {
                 // Une lecture entière de temps en temps, pour ne pas laisser durer une erreur.
                 let entiere = maintenant.timeIntervalSince(e.lectureEntiere) > 300
                 let zones = entiere ? nil : carreaux?.zones(choisis, lignes: e.lignes.map(\.cadre))
@@ -205,7 +206,7 @@ final class Guetteur {
                 func marques(_ l: [Trouvaille]) -> Set<String> { Set(l.map { "\($0.reference.cle) \($0.cases.first ?? 0)" }) }
                 let avantLecture = marques(e.trouvailles)
                 e.trouvailles = fusionner(e.trouvailles, lues, cases: \.cases, reference: \.reference, absences: \.absences)
-                e.inutiles = marques(e.trouvailles) == avantLecture ? e.inutiles + 1 : 0
+                e.inutiles = marques(e.trouvailles) == avantLecture && geste >= 3 ? e.inutiles + 1 : 0
                 e.lignes = lignes
                 if let zones, let c = carreaux {
                     // Seul ce qui vient d'être relu est à jour ; le reste sera relu à son tour.
@@ -217,7 +218,7 @@ final class Guetteur {
                 // Une ligne gardée de mémoire a pu changer sans être relue : pas de loupe dessus en attendant.
                 retirer(&e, grille)
                 e.derniereLecture = Date()
-                if choisis.contains(where: { carreaux?.mobiles[$0] == true }) { e.lectureMouvante = Date() }
+                if let c = carreaux, mouvant, choisis.contains(where: { c.mobiles[$0] }) { e.lectureMouvante = Date() }
                 etats[ecran.displayID] = e
                 publier()
             }

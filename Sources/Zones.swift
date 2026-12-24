@@ -29,6 +29,13 @@ struct Carreaux {
         mobiles = m
     }
 
+    /// Carreaux à relire maintenant. `agitation` : vignettes de suite où chaque carreau a bougé. Ce qui bouge depuis longtemps (une vidéo)
+    /// attend, sauf si `mouvant` ; une page qui défile aussi. Une ligne en cours de frappe est lue tout de suite.
+    func choisir(agitation: [Int], mouvant: Bool) -> Set<Int> {
+        let defile = mobiles.filter { $0 }.count * 5 > mobiles.count
+        return Set(changees.indices.filter { k in changees[k] > 0 && (mouvant || !mobiles[k] || (!defile && agitation[k] < 10)) })
+    }
+
     func carreau(_ case_: Int) -> Int { case_ / largeur / Self.cote * colonnes + case_ % largeur / Self.cote }
 
     /// Zones à relire, en fractions de l'écran comptées depuis le bas, comme Vision. Une zone ne coupe jamais une ligne connue.
@@ -105,10 +112,13 @@ struct Rythme {
     /// Secondes au moins entre deux lectures. `inutiles` : lectures de suite qui n'ont rien changé aux loupes.
     func lectures(_ geste: Double, inutiles: Int) -> Double {
         let base: Double = econome ? 2.5 : 1
-        // Pendant la frappe, mieux vaut lire à la première pause qu'à chaque mot.
-        if geste < 0.6 { return base * 3 }
-        return geste < 3 ? base : min(econome ? 30 : 16, base * Double(1 << min(inutiles, 5)))
+        // Pendant la frappe, la ligne modifiée est lue presque en direct : c'est une toute petite partie de l'écran.
+        return geste < 3 ? (econome ? 2 : 0.35) : min(econome ? 30 : 16, base * Double(1 << min(inutiles, 5)))
     }
+    /// Secondes au moins entre deux lectures de l'écran entier.
+    var entieres: Double { econome ? 2.5 : 1 }
+    /// Cases changées à partir desquelles une lecture vaut la peine. Un chiffre tapé n'en change que quelques-unes.
+    func minimum(_ geste: Double) -> Int { geste < 5 ? 2 : 8 }
     /// Secondes au moins entre deux lectures d'un endroit qui bouge sans arrêt, comme une vidéo.
     func mouvant(_ geste: Double) -> Double { econome ? 20 : 8 }
 }
