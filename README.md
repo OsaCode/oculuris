@@ -50,9 +50,11 @@ Comptez quelques minutes. **Avant de commencer**, vérifiez votre version de mac
 
 macOS bloque les applications qu'Apple n'a pas contrôlées, ce qui demande un abonnement payant que ce projet n'a pas. Le code est public : vous pouvez le lire, ou [fabriquer l'application vous-même](#avec-le-terminal).
 
-1. Ouvrez **Oculuris** depuis le dossier Applications. macOS affiche un avertissement : fermez-le, sans mettre l'application à la corbeille.
+1. Ouvrez **Oculuris** depuis le dossier Applications. macOS affiche « Élément “Oculuris” non ouvert » : cliquez sur **Terminé**, et non sur **Placer dans la corbeille**.
 2. Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, et descendez jusqu'à **Sécurité**.
 3. À côté du message sur Oculuris, cliquez sur **Ouvrir quand même**, puis confirmez avec votre mot de passe.
+
+<img src="images/ouvrir-quand-meme.png" width="571" alt="Réglages Système, Confidentialité et sécurité, rubrique Sécurité : le bouton « Ouvrir quand même » est à droite du message « Oculuris a été bloqué pour protéger votre Mac »">
 
 Cette étape n'est à faire qu'une fois.
 
