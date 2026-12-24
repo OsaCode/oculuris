@@ -627,6 +627,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let comparer = BoutonEncart(title: "", target: nil, action: nil)
     /// Anciens et nouveaux numéros de l'article.
     private let horloge = BoutonEncart(title: "", target: nil, action: nil)
+    /// Remonte de l'article à son chapitre, puis à la partie au-dessus.
+    private let pyramide = BoutonEncart(title: "", target: nil, action: nil)
+    /// L'article d'où l'on est parti, les parties qui le contiennent, de la plus petite à la plus grande, et celle qui est ouverte.
+    private var place: (article: Reference, etages: [Etage], etage: Int?)?
     private let outils = NSStackView()
     /// Les deux textes comparés. `contenu` reste l'article ouvert, qu'il soit à droite ou à gauche.
     private struct Confrontation {
@@ -642,7 +646,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Largeur de l'encart avant la comparaison, pour la lui rendre ensuite.
     private var largeurSimple: CGFloat?
     /// Place laissée à droite du titre, selon le nombre d'icônes visibles.
-    private var reserve: CGFloat { CGFloat([horloge, comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
+    private var reserve: CGFloat { CGFloat([pyramide, horloge, comparer, ouvrir, copier, epingle].filter { !$0.isHidden }.count) * 24 + 2 }
     private var limiteTitre: NSLayoutConstraint!
     private(set) var epinglee = false
     /// L'utilisateur a choisi la place : l'encart ne revient plus près de la mention.
@@ -844,7 +848,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
-        for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)), (horloge, #selector(ouvrirCorrespondances)),
+        for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)), (horloge, #selector(ouvrirCorrespondances)), (pyramide, #selector(monter)),
                             (ouvrir, #selector(ouvrirLien)), (copier, #selector(copierTexte))] {
             b.isBordered = false
             b.target = self
@@ -855,7 +859,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         horloge.image = NSImage(systemSymbolName: "clock", accessibilityDescription: "Ancien numéro")
         horloge.contentTintColor = .secondaryLabelColor
         horloge.isHidden = true
-        for b in [horloge, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
+        pyramide.image = Self.dessinPyramide
+        pyramide.isHidden = true
+        for b in [pyramide, horloge, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
         outils.spacing = 0
         for v in [poignee, outils] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -866,7 +872,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             poignee.topAnchor.constraint(equalTo: fond.topAnchor), poignee.bottomAnchor.constraint(equalTo: titre.bottomAnchor, constant: 4),
             outils.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -10), outils.topAnchor.constraint(equalTo: fond.topAnchor, constant: 10),
         ])
-        for b in [epingle, horloge, comparer, ouvrir, copier] {
+        for b in [epingle, pyramide, horloge, comparer, ouvrir, copier] {
             b.widthAnchor.constraint(equalToConstant: 24).isActive = true
             b.heightAnchor.constraint(equalToConstant: 24).isActive = true
         }
@@ -1188,11 +1194,102 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Amène l'article en haut de la zone de texte.
     @objc private func allerArticle(_ b: NSButton) {
-        guard titresGroupe.indices.contains(b.tag), let g = texte.layoutManager, let c = texte.textContainer else { return }
+        aller(b.tag)
+    }
+
+    private func aller(_ i: Int) {
+        guard titresGroupe.indices.contains(i), let g = texte.layoutManager, let c = texte.textContainer else { return }
         g.ensureLayout(for: c)
-        let glyphes = g.glyphRange(forCharacterRange: titresGroupe[b.tag], actualCharacterRange: nil)
+        let glyphes = g.glyphRange(forCharacterRange: titresGroupe[i], actualCharacterRange: nil)
         let y = g.boundingRect(forGlyphRange: glyphes, in: c).minY + texte.textContainerInset.height
         texte.scroll(NSPoint(x: 0, y: max(0, min(y, texte.frame.height - defilement.contentSize.height))))
+    }
+
+    // MARK: Plan du code
+
+    private static let dessinPyramide: NSImage = {
+        let i = NSImage(size: NSSize(width: 16, height: 14), flipped: false) { _ in
+            let p = NSBezierPath()
+            p.lineWidth = 1.2
+            p.lineJoinStyle = .round
+            p.move(to: NSPoint(x: 8, y: 13))
+            p.line(to: NSPoint(x: 1, y: 1.5))
+            p.line(to: NSPoint(x: 15, y: 1.5))
+            p.close()
+            for (y, x) in [(5.3, 3.3), (9.1, 5.6)] {
+                p.move(to: NSPoint(x: x, y: y))
+                p.line(to: NSPoint(x: 16 - x, y: y))
+            }
+            NSColor.black.setStroke()
+            p.stroke()
+            return true
+        }
+        i.isTemplate = true
+        i.accessibilityDescription = "Ouvrir la partie du code où se trouve cet article"
+        return i
+    }()
+
+    private func montrerPlace(_ c: Contenu, _ r: Reference) {
+        if r.section == nil {
+            place = nil
+            if c.trouve, r.estArticle, !r.estGroupe, let id = c.lien?.lastPathComponent, id.hasPrefix("LEGIARTI") {
+                let l = BaseLegi.habituelle.etages(id)
+                if !l.isEmpty { place = (r, l, nil) }
+            }
+        }
+        pyramide.isHidden = place == nil || ancienne != nil || enQuestion
+        pyramide.isEnabled = true
+        guard let p = place else { return }
+        pyramide.contentTintColor = p.etage == nil ? .secondaryLabelColor : .controlAccentColor
+        let nom = "l'article \(p.article.numeroLisible)"
+        if let e = p.etage {
+            pyramide.toolTip = p.etages[e].titre + "\n" + (e + 1 < p.etages.count ? "Cliquer pour remonter à : \(p.etages[e + 1].titre)" : "Cliquer pour revenir à \(nom)")
+        } else { pyramide.toolTip = p.etages[0].titre + "\nCliquer pour ouvrir cette partie" }
+        // Clic droit : tout le plan, pour aller directement à un niveau.
+        let menu = NSMenu()
+        func ajouter(_ titre: String, _ tag: Int, _ retrait: Int, _ coche: Bool) {
+            let m = NSMenuItem(title: titre, action: #selector(choisirEtage), keyEquivalent: "")
+            m.target = self
+            m.tag = tag
+            m.indentationLevel = min(retrait, 15)
+            m.state = coche ? .on : .off
+            menu.addItem(m)
+        }
+        for (i, x) in p.etages.enumerated().reversed() { ajouter(x.titre, i, p.etages.count - 1 - i, p.etage == i) }
+        ajouter("Article \(p.article.numeroLisible)", -1, p.etages.count, p.etage == nil)
+        pyramide.menu = menu
+    }
+
+    @objc private func monter() {
+        guard let p = place else { return }
+        let suivant = p.etage.map { $0 + 1 } ?? 0
+        ouvrirEtage(suivant < p.etages.count ? suivant : nil)
+    }
+
+    @objc private func choisirEtage(_ m: NSMenuItem) { ouvrirEtage(m.tag < 0 ? nil : m.tag) }
+
+    /// Ouvre une partie du code à la place de l'article, sans le perdre de vue ; nil ramène à l'article seul.
+    private func ouvrirEtage(_ e: Int?) {
+        guard let p = place else { return }
+        guard let e, p.etages.indices.contains(e) else { return charger(p.article) }
+        demande += 1
+        let numero = demande, voir = p.article.numero ?? ""
+        var r = p.article.seul(voir)
+        (r.section, r.nomSection) = (p.etages[e].chemin, p.etages[e].titre)
+        pyramide.isEnabled = false
+        Task {
+            do {
+                let c = try await bibliotheque.groupe(r, voir: voir)
+                guard numero == demande, fenetre.isVisible else { return }
+                place?.etage = e
+                remplir(c, r)
+                if let i = c.groupe?.firstIndex(where: { $0.numero == voir || (CleArticle(voir) != nil && CleArticle($0.numero) == CleArticle(voir)) }), i > 0 { aller(i) }
+            } catch {
+                guard numero == demande, fenetre.isVisible, var c = contenu, let actuelle = reference else { return }
+                c.details.append("Partie inaccessible : \(error.localizedDescription)")
+                remplir(c, actuelle)
+            }
+        }
     }
 
     /// Ajoute les articles suivants, sans perdre l'endroit où l'on en est.
@@ -1407,6 +1504,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     private func remplir(_ c: Contenu, _ r: Reference) {
         reference = r
+        montrerPlace(c, r)
         periode.stringValue = c.periode ?? ""
         lignePeriode.isHidden = c.periode == nil && ancienne == nil
         let liens = c.correspondances ?? []

@@ -15,6 +15,9 @@ struct Reference: Codable, Hashable {
     var etSuivants: Bool?
     /// « 1844 » dans « articles 1833 à 1844 ».
     var jusqua: String?
+    /// Chapitre ou titre entier, ouvert depuis un de ses articles : sa place dans le plan du code, et son nom.
+    var section: String?
+    var nomSection: String?
     var codeSuppose: Bool?
     var formation: String?
     var date: String?
@@ -52,6 +55,7 @@ struct Reference: Codable, Hashable {
     var titre: String {
         if code == "traite:preambule46", jusqua == "18", numero == "1" { return nomCode ?? "" }
         if code == "traite:preambule46" { return "Alinéa \(numeroLisible), \(nomCode ?? "")" }
+        if let nomSection { return nomSection + (nomCode.map { ", \($0)" } ?? "") }
         if estGroupe { return "Articles \(numeroLisible) " + (jusqua == nil ? "et suivants" : "à \(finLisible)") + (nomCode.map { ", \($0)" } ?? "") }
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
         let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
@@ -60,7 +64,7 @@ struct Reference: Codable, Hashable {
 
     static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel"]
 
-    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil, version].compactMap { $0 }.joined(separator: "|") }
+    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil, version, section].compactMap { $0 }.joined(separator: "|") }
 }
 
 struct CodeConnu: Codable {

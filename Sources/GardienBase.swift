@@ -79,8 +79,8 @@ final class GardienBase {
                 return "\(manque) (\(b.poids) : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)"
             }.joined(separator: ", ") + ".")
         }
-        if BaseLegi.habituelle.sansPlans, voulues.contains(.codes), !nouvelles.contains(where: { $0.parties.contains(.codes) }) {
-            l.append("Codes et lois (1,2 Go) : à retélécharger une fois, pour que Légifrance s'ouvre sur tous les articles d'une plage comme « 1100 à 1199 ».")
+        if BaseLegi.habituelle.sansPlans, !voulues.isDisjoint(with: [.codes, .lois]), !nouvelles.contains(where: { $0.parties.contains(.codes) }) {
+            l.append("Codes et lois (1,2 Go) : à retélécharger une fois, pour remonter d'un article à son chapitre et ouvrir Légifrance au bon endroit.")
         }
         if !retirees.isEmpty { l.append("À retirer de ce Mac : " + retirees.map(\.nom).joined(separator: ", ") + ". Il faudra les retélécharger pour les retrouver.") }
         return l.joined(separator: "\n")
