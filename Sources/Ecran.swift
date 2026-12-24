@@ -14,6 +14,24 @@ struct Trouvaille {
     var absences = 0
 }
 
+/// Deux lectures d'un même texte immobile donnent des cadres un peu différents. Une loupe déjà posée garde alors sa place, pour ne pas
+/// trembler. `anciennes` : mentions dont l'image n'a pas changé depuis.
+func stabiliser(_ nouvelles: [Trouvaille], _ anciennes: [Trouvaille]) -> [Trouvaille] {
+    var libres = anciennes
+    return nouvelles.map { n in
+        func ecart(_ a: Trouvaille) -> CGFloat { abs(a.point.x - n.point.x) + abs(a.point.y - n.point.y) }
+        let proches = libres.indices.filter { i in
+            let a = libres[i]
+            return a.reference.cle == n.reference.cle && abs(a.point.x - n.point.x) < 12 && abs(a.point.y - n.point.y) < 7
+        }
+        guard let i = proches.min(by: { ecart(libres[$0]) < ecart(libres[$1]) }) else { return n }
+        var t = n
+        (t.point, t.cases) = (libres[i].point, libres[i].cases)
+        libres.remove(at: i)
+        return t
+    }
+}
+
 /// Une ligne de texte lue à l'écran. Elle est gardée tant que l'image n'y change pas.
 struct LigneLue {
     var texte: VNRecognizedText
@@ -211,7 +229,7 @@ final class Guetteur {
                 if dernierMouvement > debut { continue }
                 func marques(_ l: [Trouvaille]) -> Set<String> { Set(l.map { "\($0.reference.cle) \($0.cases.first ?? 0)" }) }
                 let avantLecture = marques(e.trouvailles)
-                e.trouvailles = fusionner(e.trouvailles, lues, cases: \.cases, reference: \.reference, absences: \.absences)
+                e.trouvailles = stabiliser(fusionner(e.trouvailles, lues, cases: \.cases, reference: \.reference, absences: \.absences), e.trouvailles)
                 e.inutiles = marques(e.trouvailles) == avantLecture && geste >= 3 ? e.inutiles + 1 : 0
                 e.lignes = lignes
                 if let zones, let c = carreaux {
