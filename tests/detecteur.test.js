@@ -98,6 +98,15 @@ const v = D.configurer([{ abr: "C°", cible: "Constitution" }, { abr: "Cons.", c
 assert.deepStrictEqual(v.map((x) => x.ok), [true, true, true, true, true, true, false, false]);
 for (const [t, a] of [["art. 55 C°", "constitution 55"], ["art. 55 Co", "constitution 55"], ["C°, art. 55", "constitution 55"], ["art. L. 212-1 Cons.", "conso L212-1"], ["loi 85, art. 3", "loi:85-677 3"], ["l'arrêt Berezina", "CASS 14-10.013"],
   ["CdE, 3 mai 2018, n° 223344", "CE 223344"], ["cde 3 mai 2018", ""], ["art. 1240 CC", "com 1240"], ["art. 1240 C. civ.", "civ 1240"]]) assert.strictEqual(lu(t), a, t);
+// Le Préambule de 1946, texte entier ou alinéa ; un texte daté mais inconnu n'est pas un arrêt.
+const lus = (t) => D.detecter(t, {}).map((r) => r.code + " " + r.numero + (r.jusqua ? "→" + r.jusqua : "")).join(", ");
+const w = D.configurer([{ abr: "Préambule 46", cible: "Préambule de la Constitution du 27 octobre 1946" }, { abr: "CV", cible: "Convention de Vienne du 11 avril 1980" }]);
+assert.deepStrictEqual(w, [{ ok: true, message: "Préambule de la Constitution du 27 octobre 1946" }, { ok: false, message: "Référence non comprise" }]);
+for (const [t, a] of [["Préambule 46", "traite:preambule46 1→18"], ["le préambule 46.", "traite:preambule46 1→18"], ["al. 5 du Préambule 46", "traite:preambule46 5"], ["Préambule 46, al. 11", "traite:preambule46 11"], ["préambule 468", ""],
+  ["le Préambule de 1946", "traite:preambule46 1→18"], ["al. 8 du Préambule de 1946", "traite:preambule46 8"], ["la Constitution du 27 octobre 1946", ""],
+  ["Article 1er du Préambule de la Constitution du 27 octobre\n1946", "traite:preambule46 1"], ["article premier du Préambule de 1946", "traite:preambule46 1"], ["art. 5 du Préambule 46", "traite:preambule46 5"], ["art. 5 Préambule de la Constitution du 27 octobre 1946", "traite:preambule46 5"],
+  ["art. 34 de la Constitution et Préambule de 1946", "constitution 34, traite:preambule46 1→18"], ["art. 1240 C. civ., al. 5 du Préambule de 1946", "civ 1240, traite:preambule46 5"]]) assert.strictEqual(lus(t), a, t);
+for (const c of D.CODES) assert.strictEqual(D.configurer([{ abr: "zzq", cible: c.nom }])[0].message, c.nom);
 D.configurer([]);
 assert.strictEqual(lu("art. 1240 CC"), "civ 1240");
 console.log("abréviations : tout est bon");

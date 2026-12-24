@@ -46,7 +46,11 @@ struct Reference: Codable, Hashable {
         return n[..<i] + ". " + n[i...]
     }
 
+    /// Le Préambule de 1946 se cite par alinéa.
+    var mot: String { code == "traite:preambule46" ? "Alinéa" : "Article" }
+
     var titre: String {
+        if code == "traite:preambule46", jusqua == "18", numero == "1" { return nomCode ?? "" }
         if code == "traite:preambule46" { return "Alinéa \(numeroLisible), \(nomCode ?? "")" }
         if estGroupe { return "Articles \(numeroLisible) " + (jusqua == nil ? "et suivants" : "à \(finLisible)") + (nomCode.map { ", \($0)" } ?? "") }
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }

@@ -137,9 +137,9 @@ extension Bibliotheque {
         let reste = tous.count - min(combien, tous.count)
         c.suite = reste == 0 ? nil : r.jusqua == nil ? "Voir les articles suivants" : "Voir la suite (\(reste) article\(reste > 1 ? "s" : ""))"
         c.details = connus == nil ? ["Seulement les deux articles cités : pour voir ceux d'entre les deux, télécharge les textes dans les réglages, onglet Textes et sources"]
-            : [r.jusqua == nil ? "\(liste.count) premiers articles" : reste > 0 ? "\(liste.count) premiers articles sur \(tous.count)" : "\(liste.count) article\(liste.count > 1 ? "s" : "")"]
+            : [r.jusqua == nil ? "\(liste.count) premiers \(r.mot.lowercased())s" : reste > 0 ? "\(liste.count) premiers \(r.mot.lowercased())s sur \(tous.count)" : "\(liste.count) \(r.mot.lowercased())\(liste.count > 1 ? "s" : "")"]
         if !manque.isEmpty { c.details.append("Introuvable : " + manque.map { r.seul($0).numeroLisible }.joined(separator: ", ")) }
-        c.corps = liste.map { "Article \(r.seul($0.numero).numeroLisible)\n\($0.texte)" }.joined(separator: "\n\n")
+        c.corps = liste.map { "\(r.mot) \(r.seul($0.numero).numeroLisible)\n\($0.texte)" }.joined(separator: "\n\n")
         if var x = c.citation {
             x.texte = c.corps
             x.numero = r.numeroLisible + (r.jusqua != nil ? " à " + r.finLisible : " et suivants")

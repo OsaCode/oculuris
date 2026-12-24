@@ -33,7 +33,7 @@ struct Citation: Codable {
                 let alinea = t.id == "preambule46", nom = e("code:" + (code ?? ""), n == .courte ? t.sigle : t.nom)
                 // « du TFUE », « de la Charte » : l'article suit le nom d'origine, même remplacé.
                 let lien = ["Convention", "Charte", "Déclaration", "Constitution"].contains { t.nom.hasPrefix($0) } ? "de la " : "du "
-                base = "\(alinea ? (n == .entiere ? "alinéa" : "al.") : mot) \(numero) " + (n == .entiere ? lien : "") + nom
+                base = "\(alinea ? (n == .entiere ? (numero.contains(" à ") ? "alinéas" : "alinéa") : "al.") : mot) \(numero) " + (n == .entiere ? lien : "") + nom
             } else if let nom = nomCode, code?.hasPrefix("ue:") == true {
                 // « règlement (UE) 2016/679 (RGPD) » ; en très abrégé, « RGPD » ou « règl. (UE) 2016/679 »
                 let surnom = nom.hasSuffix(")") ? nom.range(of: " (", options: .backwards).map { String(nom[$0.upperBound...].dropLast()) } : nil

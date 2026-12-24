@@ -1142,10 +1142,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         titresGroupe = []
         for (i, a) in g.enumerated() {
             if i > 0 { t.append(NSAttributedString(string: "\n\n", attributes: Self.normal)) }
-            let nom = "Article \(r.seul(a.numero).numeroLisible)"
+            let nom = "\(r.mot) \(r.seul(a.numero).numeroLisible)"
             titresGroupe.append(NSRange(location: t.length, length: (nom as NSString).length))
             t.append(NSAttributedString(string: nom, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .link: "renvoi:\(i)",
-                                                                  .toolTip: "Ouvrir cet article seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
+                                                                  .toolTip: "Ouvrir seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
             t.append(NSAttributedString(string: "\n" + a.texte, attributes: Self.normal))
         }
         if let suite { t.append(NSAttributedString(string: "\n\n" + suite, attributes: [.font: NSFont.systemFont(ofSize: 12), .link: "suite", .foregroundColor: NSColor.linkColor])) }

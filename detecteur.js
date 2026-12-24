@@ -40,7 +40,7 @@
     { id: "cgppp", nom: "Code général de la propriété des personnes publiques", abr: ["cg3p", "cgppp", c("general\\s+de\\s+la\\s+propriete\\s+des\\s+personnes\\s+publiques")] },
     { id: "cgfp", nom: "Code général de la fonction publique", abr: ["cgfp", c("general\\s+de\\s+la\\s+fonction\\s+publique")] },
     { id: "casf", nom: "Code de l'action sociale et des familles", abr: ["casf", c("action\\s+sociale\\s+et\\s+des\\s+familles")] },
-    { id: "ceseda", nom: "Code de l'entrée et du séjour des étrangers et du droit d'asile", abr: ["ceseda"] },
+    { id: "ceseda", nom: "Code de l'entrée et du séjour des étrangers et du droit d'asile", abr: ["ceseda", "code\\s+de\\s+l'\\s*entree\\s+et\\s+du\\s+sejour\\s+des\\s+etrangers(?:\\s+et\\s+du\\s+droit\\s+d'\\s*asile)?"] },
     { id: "csi", nom: "Code de la sécurité intérieure", abr: ["csi", c("securite\\s+interieure|sec[\\s.]*int")] },
     { id: "cjpm", nom: "Code de la justice pénale des mineurs", abr: ["cjpm", c("justice\\s+penale\\s+des\\s+mineurs")] },
     { id: "rur", nom: "Code rural et de la pêche maritime", abr: ["crpm", c("rural(?:\\s+et\\s+de\\s+la\\s+peche\\s+maritime)?|rur")] },
@@ -227,9 +227,13 @@
   const RE_TRAITE_ICI = new RegExp("^" + LIEN_CODE + TRAITE);
   const RE_TRAITE_INV = new RegExp(TRAITE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const traiteDuMatch = (m) => { const x = TRAITES[m.slice(1).findIndex((g) => g !== undefined)]; return { nature: "traite", code: "traite:" + x[1], nomCode: x[2] }; };
-  // Le Préambule de 1946 se cite par alinéa.
-  const ALINEA = "(?:al(?:inea)?s?[\\s.]*(\\d{1,2})(?:er|e|eme)?|(\\d{1,2})\\s*(?:er|e|eme)?\\s+al(?:inea)?)(?![a-z0-9])\\.?";
+  // Le Préambule de 1946 se cite par alinéa, mais beaucoup écrivent « article ».
+  const ALINEA = "(?:(?:al(?:inea)?s?|art(?:icle)?s?)[\\s.]*(\\d{1,2}|premier(?![a-z]))(?:er|e|eme)?|(\\d{1,2})\\s*(?:er|e|eme)?\\s+al(?:inea)?)(?![a-z0-9])\\.?";
   const PREAMBULE = "preambule(?:\\s+(?:de\\s+(?:la\\s+)?constitution\\s+)?(?:du\\s+27\\s+octobre\\s+|de\\s+)1946)";
+  const PERSO_PREAMBULE = PERSO.preambules.length ? "(?:" + PERSO.preambules.join("|") + ")" + FIN : null;
+  // Le texte entier, sans alinéa : « le Préambule de 1946 », ou l'abréviation choisie pour lui.
+  const RE_PREAMBULE_ENTIER = new RegExp((PERSO_PREAMBULE ? PERSO_PREAMBULE + "|" : "") + PREAMBULE + FIN, "g");
+  const RE_PERSO_PREAMBULE = PERSO_PREAMBULE && new RegExp(ALINEA + "\\s*,?\\s*(?:du\\s+|de\\s+la\\s+|de\\s+l'\\s*)?" + PERSO_PREAMBULE + "|" + PERSO_PREAMBULE + "[\\s,(]*" + ALINEA, "g");
   const RE_PREAMBULE = new RegExp(ALINEA + "\\s*,?\\s*(?:du\\s+)?preambule(?:\\s+(?:de\\s+(?:la\\s+)?constitution\\s+)?(?:du\\s+27\\s+octobre\\s+|de\\s+)1946)?(?!\\s+(?:de|du)\\s)|" + PREAMBULE + "[\\s,(]*" + ALINEA, "g");
   const PERSO_TEXTE = PERSO.textes.length ? "(?:" + PERSO.textes.map((p) => "(" + p.motif + ")").join("|") + ")" + FIN : null;
   const RE_PERSO_ICI = PERSO_TEXTE && new RegExp("^" + LIEN_CODE + PERSO_TEXTE);
@@ -575,10 +579,15 @@
       occuper(m.index, fin);
     });
 
-    parcourir(RE_PREAMBULE, (m) => {
-      const fin = m.index + m[0].length, numero = m[1] || m[2] || m[3] || m[4];
+    for (const re of [RE_PERSO_PREAMBULE, RE_PREAMBULE]) if (re) parcourir(re, (m) => {
+      const fin = m.index + m[0].length, lu = m[1] || m[2] || m[3] || m[4], numero = lu === "premier" ? "1" : lu;
       if (Number(numero) < 1 || Number(numero) > 18) return false;
       refs.push({ type: "article", debut: m.index, fin, ancre: fin, extrait: texte.slice(m.index, fin), numero: String(Number(numero)), nature: "traite", code: "traite:preambule46", nomCode: "Préambule de la Constitution du 27 octobre 1946" });
+      occuper(m.index, fin);
+    });
+    parcourir(RE_PREAMBULE_ENTIER, (m) => {
+      const fin = m.index + m[0].replace(/\.$/, "").length;
+      refs.push({ type: "article", debut: m.index, fin, ancre: fin, extrait: texte.slice(m.index, fin), numero: "1", jusqua: "18", nature: "traite", code: "traite:preambule46", nomCode: "Préambule de la Constitution du 27 octobre 1946" });
       occuper(m.index, fin);
     });
     parcourir(RE_TRAITE_INV, (m) => {
@@ -706,7 +715,7 @@
   return { detecter, plier, CODES: BASE.map(({ id, nom }) => ({ id, nom })), ACTES: ACTES.map(([celex]) => { const a = acteConnu(celex); return { id: a.code, nom: a.nomCode }; }) };
   }
 
-  const vide = { codes: [], textes: [], noms: [], juges: [] };
+  const vide = { codes: [], textes: [], noms: [], juges: [], preambules: [] };
   const base = creer(vide);
   let courant = base;
 
@@ -717,9 +726,16 @@
   function comprendre(cible) {
     const juge = JURIDICTIONS[base.plier(cible).trim().replace(/\s+/g, " ")];
     if (juge) return { genre: "juge", juge, libelle: NOMS_JURIDICTIONS[juge] };
+    const pli = base.plier(cible).trim().replace(/\s+/g, " ").replace(/^(?:le |la |les |l')\s*/, "");
+    if (/^preambule(?: (?:de (?:la )?constitution )?(?:du 27 octobre |de )?(?:19)?46)?$/.test(pli)) return { genre: "preambule", libelle: "Préambule de la Constitution du 27 octobre 1946" };
     const a = base.detecter("art. 1 " + cible, {}).find((r) => r.type === "article" && r.code);
     if (a && a.nature) return { genre: "texte", libelle: a.nomCode, texte: { nature: a.nature, code: a.code, nomCode: a.nomCode, numTexte: a.numTexte, date: a.date } };
     if (a) return { genre: "code", id: a.code, libelle: a.nomCode };
+    // Un texte daté mais inconnu (« Convention de Vienne du 11 avril 1980 ») n'est pas un arrêt nommé.
+    if (/^(?:code|conventions?|traite|protocole|charte|declaration|preambule|constitution|loi|ordonnance|decret|arretes?(?= )(?! \d)|circulaire|instruction|directive|reglement|decision|recommandation|statuts?|accord|avenant|contrat|avis|rapport|pacte|bulletin)(?![a-z])/.test(pli) && !/^arrets? /.test(pli)) {
+      const seul = base.detecter(cible, {}).find((x) => x.type === "arret");
+      return seul ? { genre: "arret", ref: seul, libelle: [NOMS_JURIDICTIONS[seul.juridiction || "CASS"], seul.formation, seul.date, seul.pourvoi && "n° " + seul.pourvoi].filter(Boolean).join(", ") } : null;
+    }
     const r = base.detecter(cible, {}).concat(base.detecter("arrêt " + cible, {})).find((x) => x.type === "arret");
     if (!r) return null;
     return { genre: "arret", ref: r, libelle: [NOMS_JURIDICTIONS[r.juridiction || "CASS"], r.formation, r.date, r.pourvoi && "n° " + r.pourvoi].filter(Boolean).join(", ") };
@@ -734,7 +750,7 @@
 
   // liste : [{ abr: "C°", cible: "Constitution" }]. Renvoie pour chacune ce qui a été compris, ou l'erreur.
   function configurer(liste) {
-    const perso = { codes: [], textes: [], noms: [], juges: [] };
+    const perso = { codes: [], textes: [], noms: [], juges: [], preambules: [] };
     const verdicts = (liste || []).map(({ abr, cible }) => {
       const c = comprendre(cible || "");
       if (!c) return { ok: false, message: "Référence non comprise" };
@@ -743,6 +759,7 @@
       if (!m) return { ok: false, message: "Abréviation trop courte" };
       if (c.genre === "code") perso.codes.push({ id: c.id, motif: m });
       else if (c.genre === "texte") perso.textes.push({ motif: m, texte: c.texte });
+      else if (c.genre === "preambule") perso.preambules.push(m);
       else if (c.genre === "juge") perso.juges.push({ juge: c.juge, motif: m, abr: court });
       else perso.noms.push([m, court.trim(), c.ref.formation, c.ref.date, c.ref.pourvoi, c.ref.juridiction]);
       const avant = c.genre === "code" || c.genre === "texte" ? base.detecter("art. 1 " + abr, {}).find((r) => r.code) : null;
