@@ -31,43 +31,30 @@ Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, g
 
 Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
-L'installation demande aussi les outils de développement d'Apple, qui occupent quelques Go s'ils ne sont pas déjà sur le Mac.
-
 ## Installation
 
-Aucune connaissance en programmation n'est nécessaire. Comptez 5 minutes, ou plutôt 20 à 30 si les outils d'Apple de l'étape 3 ne sont pas encore sur votre Mac.
-
-**Avant de commencer**, vérifiez votre version de macOS : menu Pomme (en haut à gauche de l'écran), puis **À propos de ce Mac**. Il faut macOS 14 (Sonoma) ou plus récent.
+Comptez quelques minutes. **Avant de commencer**, vérifiez votre version de macOS : menu Pomme (en haut à gauche de l'écran), puis **À propos de ce Mac**. Il faut macOS 14 (Sonoma) ou plus récent.
 
 ### 1. Télécharger Oculuris
 
 1. Ouvrez la [page de la dernière version](https://github.com/OsaCode/oculuris/releases/latest).
-2. En bas de la page, sous **Assets**, cliquez sur **Source code (zip)**.
-3. Ouvrez votre dossier Téléchargements. Si le fichier se termine par `.zip`, double-cliquez dessus : un dossier dont le nom commence par `oculuris` apparaît à côté.
-4. Ouvrez ce dossier et repérez le fichier **installer.sh**. Ne double-cliquez pas dessus.
+2. En bas de la page, sous **Assets**, cliquez sur **Oculuris.dmg**. Il est joint à partir de la version 1.1.1 ; juste après une publication, il peut manquer quelques minutes.
 
-### 2. Lancer l'installation
+### 2. Glisser Oculuris dans Applications
 
-Le Terminal est une application déjà présente sur tous les Mac, dans laquelle on tape des commandes.
+1. Double-cliquez sur **Oculuris.dmg** dans vos téléchargements. Une fenêtre s'ouvre.
+2. Faites glisser l'icône d'Oculuris sur le dossier **Applications**.
+3. Fermez la fenêtre, puis éjectez « Oculuris » dans la barre latérale du Finder.
 
-1. Appuyez sur **Cmd + Espace**, tapez `Terminal`, puis appuyez sur **Entrée**. Une fenêtre avec du texte s'ouvre.
-2. Tapez `bash` suivi d'**un espace**. N'appuyez pas encore sur Entrée.
-3. Faites glisser le fichier **installer.sh** depuis le Finder jusque dans la fenêtre du Terminal. Son emplacement s'écrit tout seul après `bash`.
-4. Cliquez dans la fenêtre du Terminal, puis appuyez sur **Entrée**.
+### 3. Ouvrir Oculuris la première fois
 
-Si macOS demande si le Terminal peut accéder à vos téléchargements, acceptez.
+macOS bloque les applications qu'Apple n'a pas contrôlées, ce qui demande un abonnement payant que ce projet n'a pas. Le code est public : vous pouvez le lire, ou [fabriquer l'application vous-même](#avec-le-terminal).
 
-### 3. Installer les outils d'Apple, si on vous le demande
+1. Ouvrez **Oculuris** depuis le dossier Applications. macOS affiche un avertissement : fermez-le, sans mettre l'application à la corbeille.
+2. Ouvrez **Réglages Système**, puis **Confidentialité et sécurité**, et descendez jusqu'à **Sécurité**.
+3. À côté du message sur Oculuris, cliquez sur **Ouvrir quand même**, puis confirmez avec votre mot de passe.
 
-La première fois, une fenêtre peut proposer d'installer les « outils de développement en ligne de commande ». Ils sont gratuits, viennent d'Apple et servent à fabriquer l'application sur votre Mac.
-
-1. Cliquez sur **Installer** et acceptez les conditions.
-2. Attendez le message de fin. Le téléchargement peut être long.
-3. **Recommencez l'étape 2.**
-
-Si aucune fenêtre n'apparaît, les outils sont déjà là : passez à la suite.
-
-Quand tout s'est bien passé, le Terminal affiche « Installée dans /Applications » et Oculuris s'ouvre.
+Cette étape n'est à faire qu'une fois.
 
 ### 4. Autoriser la lecture de l'écran
 
@@ -83,27 +70,24 @@ macOS peut redemander cette autorisation de temps en temps : c'est normal.
 
 Affichez un texte contenant `article 1240 du Code civil`, par exemple cette page. Une petite loupe apparaît au bout de la mention après une ou deux secondes. Cliquez dessus : le texte de l'article s'ouvre.
 
-Vous pouvez maintenant fermer le Terminal et supprimer le dossier téléchargé.
+Vous pouvez maintenant supprimer le fichier téléchargé.
 
 ### En cas de problème
 
 | Ce que vous voyez | Que faire |
 |---|---|
-| `No such file or directory` | L'emplacement du fichier est incorrect. Recommencez l'étape 2 en faisant bien glisser `installer.sh`. |
-| `command not found` | Il manque sans doute l'espace après `bash`. Recommencez l'étape 2. |
-| « Il faut macOS 14 ou plus récent » | Mettez macOS à jour dans Réglages Système, Général, Mise à jour de logiciels, si votre Mac le permet. |
-| « Il manque les outils de développement d'Apple » | Faites l'étape 3, puis recommencez l'étape 2. |
-| « La compilation a échoué » | [Signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`. |
+| « Ouvrir quand même » n'apparaît pas | Essayez d'abord d'ouvrir Oculuris : le bouton n'est proposé que pendant une heure environ après un essai. |
+| « Glisse d'abord Oculuris dans Applications » | L'application est ouverte depuis le fichier téléchargé. Quittez-la et faites l'étape 2. |
 | « macOS refuse de remplacer l'application » | Dans Réglages Système, Confidentialité et sécurité, Gestion des apps, activez Oculuris, puis réessayez. |
 | Aucune loupe n'apparaît | Faites un clic droit sur l'icône d'Oculuris en haut de l'écran : la première ligne du menu indique s'il manque l'autorisation ou si l'application est en pause. |
 
 ### Mettre à jour
 
-À partir de la version 0.3, Oculuris vérifie une fois par jour s'il existe une nouvelle version. Si c'est le cas, faites un clic droit sur son icône en haut de l'écran, puis cliquez sur **Mettre à jour vers la version…** : elle se télécharge, se prépare pendant une minute environ, puis Oculuris redémarre. Rien ne s'installe sans votre accord, et vos réglages sont conservés.
+À partir de la version 0.3, Oculuris vérifie une fois par jour s'il existe une nouvelle version. Si c'est le cas, faites un clic droit sur son icône en haut de l'écran, puis cliquez sur **Mettre à jour vers la version…** : elle se télécharge, puis Oculuris redémarre. Rien ne s'installe sans votre accord, et vos réglages sont conservés.
 
-La vérification quotidienne se désactive dans les réglages. Il faut garder les outils d'Apple installés à l'étape 3.
+La vérification quotidienne se désactive dans les réglages. Jusqu'à la version 1.1.0, la mise à jour fabrique l'application sur votre Mac et demande les outils d'Apple.
 
-Avec une version plus ancienne, téléchargez la nouvelle et refaites les étapes 1 et 2.
+Vous pouvez aussi télécharger le nouveau `.dmg` et remplacer l'application dans le dossier Applications.
 
 ### Désinstaller
 
@@ -111,12 +95,16 @@ Avec une version plus ancienne, téléchargez la nouvelle et refaites les étape
 2. Faites un clic droit sur l'icône d'Oculuris en haut de l'écran, puis cliquez sur **Quitter Oculuris**.
 3. Dans le dossier Applications, mettez Oculuris à la corbeille.
 
-### Avec Git
+### Avec le Terminal
+
+L'application est alors fabriquée sur votre Mac, sans l'avertissement de l'étape 3. Il faut les outils de développement d'Apple, gratuits, qui occupent quelques Go ; leur installation est proposée s'ils manquent.
 
 ```
 git clone https://github.com/OsaCode/oculuris.git
 bash oculuris/installer.sh
 ```
+
+Si la compilation échoue, [signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`.
 
 ## Utilisation
 
@@ -238,7 +226,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |
 
-Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée.
+Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée. GitHub fabrique alors `Oculuris.dmg` et le joint à la release (voir `.github/workflows/dmg.yml`) ; à chaque changement du code, il en fabrique aussi un d'essai, dans l'onglet Actions.
 
 Tests du détecteur, avec Node.js :
 

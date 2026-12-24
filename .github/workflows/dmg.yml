@@ -12,7 +12,8 @@ permissions:
   contents: read
 jobs:
   fabriquer:
-    runs-on: macos-26
+    # Les machines Apple Silicon manquent souvent ; celle-ci fabrique aussi pour les deux types de Mac.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
