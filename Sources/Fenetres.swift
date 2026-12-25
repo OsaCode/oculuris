@@ -927,19 +927,23 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if !sommaire.isHidden { l = max(l, numeros.fittingSize.width) }
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.
         if !details.isHidden { l = max(l, min(420, ceil(details.attributedStringValue.size().width) + 6)) }
-        if let gestion = texte.layoutManager, let conteneur = texte.textContainer {
-            texte.setFrameSize(NSSize(width: maximum - 32, height: texte.frame.height))
-            gestion.ensureLayout(for: conteneur)
-            gestion.enumerateLineFragments(forGlyphRange: gestion.glyphRange(for: conteneur)) { _, utile, _, _, _ in l = max(l, ceil(utile.width) + 2) }
-        }
+        l = max(l, mesurer(maximum - 32).largeur)
         return min(maximum, max(fenetre.contentMinSize.width, l + 32))
     }
 
-    private func hauteurDuTexte(_ largeur: CGFloat) -> CGFloat {
-        guard let gestion = texte.layoutManager, let conteneur = texte.textContainer else { return 24 }
-        texte.setFrameSize(NSSize(width: largeur, height: texte.frame.height))
+    /// Place que prend le texte dans cette largeur : sa ligne la plus longue et sa hauteur. Mesuré à part : dans l'encart, macOS ramène
+    /// le texte à la largeur du moment, qui n'est pas encore la bonne.
+    private func mesurer(_ largeur: CGFloat) -> (largeur: CGFloat, hauteur: CGFloat) {
+        let contenu = NSTextStorage(attributedString: texte.textStorage ?? NSAttributedString(string: ""))
+        let gestion = NSLayoutManager(), conteneur = NSTextContainer(size: NSSize(width: largeur, height: 10_000_000))
+        conteneur.lineFragmentPadding = 0
+        gestion.addTextContainer(conteneur)
+        contenu.addLayoutManager(gestion)
         gestion.ensureLayout(for: conteneur)
-        return max(24, gestion.usedRect(for: conteneur).height + 8)
+        var longue: CGFloat = 0
+        gestion.enumerateLineFragments(forGlyphRange: gestion.glyphRange(for: conteneur)) { _, utile, _, _, _ in longue = max(longue, utile.width) }
+        // Le contenu doit rester en vie jusqu'ici : la mise en page ne le retient pas.
+        return withExtendedLifetime(contenu) { (ceil(longue) + 2, max(24, ceil(gestion.usedRect(for: conteneur).height) + 8)) }
     }
 
     func windowDidResize(_ notification: Notification) {
@@ -1651,7 +1655,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
         if ancienne != nil { hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4)) } else {
             let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * Self.partHauteur - autour)
-            hauteurTexte.constant = min(plafond, hauteurDuTexte(largeur - 32))
+            hauteurTexte.constant = min(plafond, mesurer(largeur - 32).hauteur)
         }
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Un texte court garde un encart court, même après un long arrêt.
