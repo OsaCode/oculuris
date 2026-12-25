@@ -638,6 +638,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         var titres: (String, String)
         /// Articles d'un autre numéro choisis dans le menu ; vide pour les versions du même article.
         var choisis: [Correspondance] = []
+        /// Pages officielles des articles choisis, ouvertes en même temps que celle de l'article.
+        var liens: [URL] = []
         /// Version montrée à gauche et dernière qu'on puisse y mettre ; rien si les flèches n'ont pas de sens.
         var rang: (indice: Int, dernier: Int, versions: [VersionArticle])?
     }
@@ -1505,9 +1507,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let titres = autres.count > 1 ? autres.map { "Article \($0.lien.nom)" } : []
         let texte = autres.count == 1 ? corps(autres[0].contenu) : zip(titres, autres).map { $0 + "\n" + corps($1.contenu) }.joined(separator: "\n")
         let nom = autres.count == 1 ? Self.entete(autres[0].contenu, premier.nom) : "\(premier.ancien ? "Anciens" : "Nouveaux") articles " + choisis.map(\.nom).joined(separator: " ; ")
-        let sien = Self.entete(c, r.numeroLisible)
-        return premier.ancien ? Confrontation(ecarts: await calculer(texte, corps(c), Set(titres)), titres: (nom, sien), choisis: choisis, rang: rang)
-            : Confrontation(ecarts: await calculer(corps(c), texte, Set(titres)), titres: (sien, nom), choisis: choisis)
+        let sien = Self.entete(c, r.numeroLisible), liens = autres.compactMap(\.contenu.lien)
+        return premier.ancien ? Confrontation(ecarts: await calculer(texte, corps(c), Set(titres)), titres: (nom, sien), choisis: choisis, liens: liens, rang: rang)
+            : Confrontation(ecarts: await calculer(corps(c), texte, Set(titres)), titres: (sien, nom), choisis: choisis, liens: liens)
     }
 
     /// Le menu : le même numéro, puis chaque article lié. Plusieurs peuvent être cochés, tant qu'ils sont tous anciens ou tous nouveaux.
@@ -1593,7 +1595,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 apres.isEnabled = g.indice < g.dernier
                 rang.stringValue = "\(g.indice + 1) sur \(g.dernier + 1)"
             }
-            d = a.ecarts.identique && a.choisis.isEmpty ? ["Le texte n'a pas changé entre ces deux versions."] : []
+            d = []
             // Les colonnes portent déjà leurs dates : la ligne ne sert qu'au menu et aux flèches.
             periode.isHidden = true
             lignePeriode.isHidden = choixComparaison.isHidden && avant.isHidden
@@ -1634,7 +1636,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         copier.toolTip = c.citation?.texte.isEmpty == true ? "Copier la référence (pas de résumé)" : "Copier"
         copierReference.title = "Copier la référence"
         copierReference.isHidden = c.citation?.estArret != true
-        ouvrir.toolTip = c.nomLien
+        let pages = ancienne?.liens.count ?? 0
+        ouvrir.toolTip = pages == 0 ? c.nomLien : pages == 1 ? "Ouvrir les deux articles sur Légifrance" : "Ouvrir les \(pages + 1) articles sur Légifrance"
         boutons.isHidden = enQuestion || copierReference.isHidden
         ouvrir.isHidden = c.lien == nil
 
@@ -1730,7 +1733,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func ouvrirLien() {
-        if let l = lien { NSWorkspace.shared.open(l) }
+        // L'article de départ en dernier : c'est son onglet qui reste devant.
+        for l in (ancienne?.liens ?? []).filter({ $0 != lien }) + [lien].compactMap({ $0 }) { NSWorkspace.shared.open(l) }
         guard !epinglee else { return }
         cacher()
         quandEchappe?()
