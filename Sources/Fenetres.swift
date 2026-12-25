@@ -18,6 +18,8 @@ class Flottante: NSPanel {
 final class FenetreEncart: Flottante {
     var echappement: (() -> Void)?
     override var canBecomeKey: Bool { true }
+    /// L'encart calcule lui-même sa place : macOS ne doit pas le raccourcir près d'un bord de l'écran.
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command {
@@ -974,6 +976,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         adapterLargeur(cadre.width)
         fenetre.contentView?.layoutSubtreeIfNeeded()
         guard fenetre.inLiveResize || etirement != nil else { return }
+        defilement.hasVerticalScroller = true
         guard ancienne != nil else { return etiree = (cadre.width, defilement.frame.height) }
         UserDefaults.standard.set(Double(cadre.width), forKey: "largeurComparaison")
         UserDefaults.standard.set(Double(defilement.frame.height), forKey: "hauteurComparaison")
@@ -1684,13 +1687,19 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
         let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
             + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+        var limite: CGFloat = 0
         if ancienne != nil {
+            defilement.hasVerticalScroller = true
             // Juste avant de lire la hauteur : une mise en page entre les deux ramènerait les colonnes à l'ancienne largeur.
             colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0))
             hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4))
         } else {
             let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * LimitesEncart.hauteur - autour)
-            hauteurTexte.constant = min(plafond, mesurer(largeur - 32).hauteur)
+            let besoin = mesurer(largeur - 32).hauteur
+            limite = plafond
+            hauteurTexte.constant = min(plafond, besoin)
+            // Un texte qui tient en entier n'a pas de barre : sa place obligerait à passer à la ligne, donc à défiler.
+            defilement.hasVerticalScroller = besoin > plafond
         }
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Un texte court garde un encart court, même après un long arrêt.
@@ -1739,7 +1748,23 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         fenetre.contentView?.layoutSubtreeIfNeeded()
         let visible = defilement.contentSize.width
         if ancienne == nil, visible > 0, abs(texte.frame.width - visible) > 0.5 { texte.setFrameSize(NSSize(width: visible, height: texte.frame.height)) }
+        if ancienne == nil { completerHauteur(limite, ecran, fixe: fixe) }
         if ancienne == nil { texte.scrollToBeginningOfDocument(nil) } else { colonnes.scroll(.zero) }
+    }
+
+    /// Une fois l'encart en place, rend au texte les lignes qui lui manqueraient, sans dépasser la hauteur maximale ni sortir de l'écran.
+    private func completerHauteur(_ limite: CGFloat, _ ecran: NSRect, fixe: Bool) {
+        let manque = min(limite, mesurer(texte.frame.width).hauteur) - defilement.frame.height
+        guard manque > 1 else { return }
+        var f = cadre
+        // Au-dessus de la loupe, il grandit vers le haut ; ailleurs, vers le bas.
+        let dessus = !fixe && f.minY >= ancre.maxY
+        let hauteur = min(f.height + manque, ecran.height - 16)
+        if !dessus { f.origin.y -= hauteur - f.height }
+        f.size.height = hauteur
+        f.origin.y = max(ecran.minY + 8, min(f.minY, ecran.maxY - 8 - hauteur))
+        poser(f)
+        fenetre.contentView?.layoutSubtreeIfNeeded()
     }
 
     /// Applique tout de suite un changement des limites de taille à l'encart ouvert.
