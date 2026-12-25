@@ -17,7 +17,24 @@ class Flottante: NSPanel {
 /// Celle-ci l'accepte dès qu'on clique dedans, sans mettre Oculuris au premier plan.
 final class FenetreEncart: Flottante {
     var echappement: (() -> Void)?
-    override var canBecomeKey: Bool { true }
+    /// Vrai le temps de rendre le clavier : macOS le passerait sinon à un encart épinglé.
+    private static var rendu = false
+    static var rechercheOuverte = false
+    override var canBecomeKey: Bool { !Self.rendu }
+
+    /// Rend le clavier au texte que l'utilisateur écrivait. macOS n'offre pas de demande pour cela : il faut retirer la fenêtre et la remettre aussitôt.
+    func rendreClavier() {
+        // Ouvert depuis la barre de recherche, rien n'attend derrière : Échap doit encore tout fermer.
+        guard isVisible, isKeyWindow, !Self.rechercheOuverte else { return }
+        let animation = animationBehavior
+        animationBehavior = .none
+        Self.rendu = true
+        orderOut(nil)
+        orderFrontRegardless()
+        Self.rendu = false
+        animationBehavior = animation
+    }
+
     /// L'encart calcule lui-même sa place : macOS ne doit pas le raccourcir près d'un bord de l'écran.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
@@ -1182,6 +1199,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         UserDefaults.standard.set(saisie, forKey: "derniereSource")
         charger(complete)
+        // Le clavier n'était pris que pour la réponse. Au tour suivant : la touche Entrée est encore en cours de traitement.
+        Task { @MainActor [weak self] in
+            guard let self, !self.enQuestion else { return }
+            self.fenetre.rendreClavier()
+        }
     }
 
     private static let police = NSFont(name: "Times New Roman", size: 15) ?? NSFont.systemFont(ofSize: 14)

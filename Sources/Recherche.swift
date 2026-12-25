@@ -17,7 +17,7 @@ final class Recherche: NSObject, NSTextFieldDelegate {
     private var depart = NSRect.zero
     /// Change à chaque ouverture ou fermeture : la fin d'une animation dépassée est ignorée.
     private var tour = 0
-    private(set) var ouverte = false
+    private(set) var ouverte = false { didSet { FenetreEncart.rechercheOuverte = ouverte } }
     /// Ouvre la référence tapée sous la barre ; faux si elle n'est pas reconnue.
     var chercher: ((String, NSRect) -> Bool)?
     /// Texte proposé à l'ouverture.
