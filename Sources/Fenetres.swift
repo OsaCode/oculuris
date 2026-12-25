@@ -922,7 +922,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// Largeur qui montre le titre, les icônes et le texte sans retour à la ligne, si possible.
     private func largeurNaturelle(_ maximum: CGFloat) -> CGFloat {
-        var l = ceil(titre.attributedStringValue.size().width) + 6 + reserve
+        var l: CGFloat = 0
         if !lignePeriode.isHidden { l = max(l, lignePeriode.fittingSize.width) }
         if !ligneSource.isHidden { l = max(l, ligneSource.fittingSize.width) }
         if !boutons.isHidden { l = max(l, boutons.fittingSize.width) }
@@ -930,7 +930,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.
         if !details.isHidden { l = max(l, min(420, ceil(details.attributedStringValue.size().width) + 6)) }
         l = max(l, mesurer(maximum - 32).largeur)
-        return min(maximum, max(fenetre.contentMinSize.width, l + 32))
+        // Le titre tient toujours sur une ligne, quitte à dépasser un peu : seul un titre démesuré est coupé.
+        let entete = min(ceil(titre.attributedStringValue.size().width) + 6 + reserve + 32, maximum * 1.6)
+        return max(fenetre.contentMinSize.width, min(maximum, l + 32), entete)
     }
 
     /// Place que prend le texte dans cette largeur : sa ligne la plus longue et sa hauteur. Mesuré à part : dans l'encart, macOS ramène
@@ -1603,7 +1605,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         ligneSource.isHidden = !enQuestion
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
-        let t = NSMutableAttributedString(string: c.titre, attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
+        let t = NSMutableAttributedString(string: c.titre.replacingOccurrences(of: "n° ", with: "n°\u{a0}"), attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
         // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
         let date = c.fraicheur() ?? (r.estArticle && c.trouve && r.ancien != true && r.nature != "traite" ? ("(date inconnue)", true) : nil)
         if let (texteDate, perimee) = date {
