@@ -555,6 +555,25 @@ func deposer(_ c: Contenu) {
     if let n = d.notion { p.setData(n, forType: NSPasteboard.PasteboardType("org.chromium.web-custom-data")) }
 }
 
+/// Part de l'écran qu'un encart ne dépasse pas en s'ouvrant. Au-delà, le texte passe à la ligne, puis défile.
+enum LimitesEncart {
+    static let largeurHabituelle = 0.4, hauteurHabituelle = 0.3
+    static let largeurs = 0.25...0.9, hauteurs = 0.2...0.9
+
+    static var largeur: Double {
+        get { lire("largeurMaxEncart", largeurHabituelle, largeurs) }
+        set { UserDefaults.standard.set(newValue, forKey: "largeurMaxEncart") }
+    }
+    static var hauteur: Double {
+        get { lire("hauteurMaxEncart", hauteurHabituelle, hauteurs) }
+        set { UserDefaults.standard.set(newValue, forKey: "hauteurMaxEncart") }
+    }
+    private static func lire(_ cle: String, _ habituelle: Double, _ bornes: ClosedRange<Double>) -> Double {
+        let v = UserDefaults.standard.double(forKey: cle)
+        return v > 0 ? min(max(v, bornes.lowerBound), bornes.upperBound) : habituelle
+    }
+}
+
 /// L'encart en cours, qui se ferme au premier clic ailleurs, et ceux que l'utilisateur a épinglés.
 @MainActor
 final class Encarts {
@@ -594,6 +613,8 @@ final class Encarts {
     /// Les encarts épinglés restent.
     func cacher() { courant?.cacher() }
     func fermerEpingles() { for e in epingles { e.cacher() } }
+    /// Un encart épinglé garde la taille qu'il a.
+    func changerLimites() { courant?.changerLimites() }
     func changerTranslucidite() { for e in epingles + [courant].compactMap({ $0 }) { e.changerTranslucidite() } }
 }
 
@@ -904,8 +925,6 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         montrerEpingle()
     }
 
-    /// Un encart prend à l'ouverture la taille de son contenu, sans dépasser cette part de l'écran. Au-delà, le texte passe à la ligne, puis défile.
-    private static let partLargeur: CGFloat = 0.4, partHauteur: CGFloat = 0.3
     /// Même sur un petit écran, quelques lignes de texte restent visibles.
     private static let texteMinimum: CGFloat = 90
     /// Taille donnée à la main à cet encart ; elle vaut tant qu'il reste ouvert.
@@ -921,7 +940,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     /// Largeur qui montre le titre, les icônes et le texte sans retour à la ligne, si possible.
-    private func largeurNaturelle(_ maximum: CGFloat) -> CGFloat {
+    private func largeurNaturelle(_ maximum: CGFloat, titre limite: CGFloat) -> CGFloat {
         var l: CGFloat = 0
         if !lignePeriode.isHidden { l = max(l, lignePeriode.fittingSize.width) }
         if !ligneSource.isHidden { l = max(l, ligneSource.fittingSize.width) }
@@ -931,7 +950,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if !details.isHidden { l = max(l, min(420, ceil(details.attributedStringValue.size().width) + 6)) }
         l = max(l, mesurer(maximum - 32).largeur)
         // Le titre tient toujours sur une ligne, quitte à dépasser un peu : seul un titre démesuré est coupé.
-        let entete = min(ceil(titre.attributedStringValue.size().width) + 6 + reserve + 32, maximum * 1.6)
+        let entete = min(ceil(titre.attributedStringValue.size().width) + 6 + reserve + 32, limite)
         return max(fenetre.contentMinSize.width, min(maximum, l + 32), entete)
     }
 
@@ -1649,9 +1668,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let fixe = deplacee || epinglee
         let ecran = ((fixe ? fenetre.screen : nil) ?? NSScreen.screens.first { $0.frame.intersects(ancre) } ?? NSScreen.main)?.visibleFrame ?? .zero
         let choix = tailleComparaison
-        let maximum = min(max(ecran.width * Self.partLargeur, 360), ecran.width - 16)
+        let maximum = min(max(ecran.width * LimitesEncart.largeur, 360), ecran.width - 16)
         // En comparaison, l'encart s'élargit ; il reprend sa largeur ensuite.
-        let largeur = min(ancienne != nil ? choix.largeur : etiree?.largeur ?? (fixe ? largeurSimple ?? cadre.width : largeurNaturelle(maximum)), ecran.width - 16)
+        let largeur = min(ancienne != nil ? choix.largeur : etiree?.largeur ?? (fixe ? largeurSimple ?? cadre.width : largeurNaturelle(maximum, titre: max(maximum, ecran.width * 0.64))), ecran.width - 16)
         adapterLargeur(largeur)
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Somme des éléments autour du texte.
@@ -1664,7 +1683,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0))
             hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4))
         } else {
-            let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * Self.partHauteur - autour)
+            let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * LimitesEncart.hauteur - autour)
             hauteurTexte.constant = min(plafond, mesurer(largeur - 32).hauteur)
         }
         fenetre.contentView?.layoutSubtreeIfNeeded()
@@ -1715,6 +1734,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let visible = defilement.contentSize.width
         if ancienne == nil, visible > 0, abs(texte.frame.width - visible) > 0.5 { texte.setFrameSize(NSSize(width: visible, height: texte.frame.height)) }
         if ancienne == nil { texte.scrollToBeginningOfDocument(nil) } else { colonnes.scroll(.zero) }
+    }
+
+    /// Applique tout de suite un changement des limites de taille à l'encart ouvert.
+    func changerLimites() {
+        guard fenetre.isVisible, ancienne == nil, !enQuestion, let c = contenu, let r = reference else { return }
+        etiree = nil
+        remplir(c, r)
     }
 
     /// Applique tout de suite un changement de translucidité à l'encart ouvert.

@@ -105,6 +105,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.encart.montrer(r, pres: cadre)
             return false
         }
+        reglages.quandLimitesChangent = { [weak self] in self?.encart.changerLimites() }
         reglages.quandTransluciditeChange = { [weak self] in self?.encart.changerTranslucidite() }
         // À droite des réglages, pour voir l'effet du curseur en direct.
         reglages.quandExemple = { [weak self] cadre in

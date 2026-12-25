@@ -23,6 +23,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let choixVerre = NSSegmentedControl(labels: ["Dépoli", "Clair"], trackingMode: .selectOne, target: nil, action: nil)
     private var ligneChoixVerre: NSView?
     private let valeurTranslucidite = NSTextField(labelWithString: "")
+    private let largeurEncart = NSSlider(value: LimitesEncart.largeurHabituelle, minValue: LimitesEncart.largeurs.lowerBound, maxValue: LimitesEncart.largeurs.upperBound, target: nil, action: nil)
+    private let hauteurEncart = NSSlider(value: LimitesEncart.hauteurHabituelle, minValue: LimitesEncart.hauteurs.lowerBound, maxValue: LimitesEncart.hauteurs.upperBound, target: nil, action: nil)
+    private let valeurLargeur = NSTextField(labelWithString: "")
+    private let valeurHauteur = NSTextField(labelWithString: "")
     private let choixDelai = NSPopUpButton()
     private let stockage = NSTextField(labelWithString: "")
     private let gardien: GardienBase
@@ -86,6 +90,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let caseEconomie = NSButton(checkboxWithTitle: "Économiser l'énergie", target: nil, action: nil)
     private let caseReactivite = NSButton(checkboxWithTitle: "Cacher les loupes dès que la page défile", target: nil, action: nil)
     var quandTransluciditeChange: (() -> Void)?
+    var quandLimitesChangent: (() -> Void)?
     var quandExemple: ((NSRect) -> Void)?
 
     /// Valeur de `codeParDefaut` qui fait poser la question au clic.
@@ -140,6 +145,12 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         choixVerre.target = self
         choixVerre.action = #selector(changerVerre)
         choixVerre.toolTip = "Dépoli : le fond est flouté, le texte reste lisible. Clair : on voit nettement au travers."
+        for s in [largeurEncart, hauteurEncart] {
+            s.target = self
+            s.action = #selector(changerLimites)
+        }
+        largeurEncart.toolTip = "Largeur qu'un encart ne dépasse pas en s'ouvrant, en part de l'écran. Un titre long peut l'élargir un peu plus."
+        hauteurEncart.toolTip = "Hauteur qu'un encart ne dépasse pas en s'ouvrant, en part de l'écran. Au-delà, le texte défile."
         translucidite.target = self
         translucidite.action = #selector(changerTranslucidite)
         for d in Reserve.delais { choixDelai.addItem(withTitle: d.nom) }
@@ -195,7 +206,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             p.spacing = 14
             return p
         }
-        for s in [opaciteLoupe, opacitePastille, translucidite] { s.widthAnchor.constraint(equalToConstant: 180).isActive = true }
+        for s in [opaciteLoupe, opacitePastille, translucidite, largeurEncart, hauteurEncart] { s.widthAnchor.constraint(equalToConstant: 180).isActive = true }
         for c in [couleurLoupe, couleurPastille] {
             c.widthAnchor.constraint(equalToConstant: 44).isActive = true
             c.heightAnchor.constraint(equalToConstant: 24).isActive = true
@@ -212,6 +223,11 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let ligneType = ligne("Type de verre", [choixVerre])
         ligneChoixVerre = ligneType
         let ligneVerre = ligne("Translucidité", [translucidite, valeurTranslucidite])
+        let ligneLargeur = ligne("Largeur maximale", [largeurEncart, valeurLargeur])
+        let ligneHauteur = ligne("Hauteur maximale", [hauteurEncart, valeurHauteur])
+        let habituelles = NSButton(title: "Tailles par défaut", target: self, action: #selector(remettreLimites))
+        let actionsEncart = NSStackView(views: [exemple, habituelles])
+        actionsEncart.spacing = 8
         let relancer = NSButton(title: "Redémarrer Oculuris", target: self, action: #selector(relancerApplication))
         let soutien = NSButton(title: "Soutenir sur Ko-fi", target: self, action: #selector(ouvrirKofi))
         soutien.toolTip = "ko-fi.com/osaaa"
@@ -229,7 +245,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         ]
         apparence = [intitule("Loupe"), ligneStyle] + lignesPerso + [
             caseReactivite,
-            intitule("Encart"), ligneType, ligneVerre, exemple,
+            intitule("Encart"), ligneType, ligneVerre, ligneLargeur, ligneHauteur, actionsEncart,
         ]
         abreviations.quandChange = { [weak self] l in self?.quandAbreviationsChange?(l) ?? [] }
         abreviations.quandTailleChange = { [weak self] in if self?.onglet == .detection { self?.ajusterFenetre() } }
@@ -319,7 +335,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 8
-        for v in [genreCopie, noteFormat, choixCode, caseReactivite, exemple, ouverture, systeme, etatBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
+        for v in [genreCopie, noteFormat, choixCode, caseReactivite, actionsEncart, ouverture, systeme, etatBase, espace] as [NSView] { pile.setCustomSpacing(20, after: v) }
         pile.translatesAutoresizingMaskIntoConstraints = false
         // Les onglets restent en haut ; le reste défile quand il dépasse la hauteur permise.
         let vue = NSView(), page = PageReglages()
@@ -639,6 +655,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         if let p = s.pastille { couleurPastille.color = p.couleur() }
         opaciteLoupe.doubleValue = Double(s.opaciteTrait)
         opacitePastille.doubleValue = Double(s.opacitePastille)
+        largeurEncart.doubleValue = LimitesEncart.largeur
+        hauteurEncart.doubleValue = LimitesEncart.hauteur
         choixVerre.selectedSegment = Verre.depoli ? 0 : 1
         translucidite.doubleValue = Double(Verre.translucidite)
         legendes()
@@ -649,7 +667,25 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         valeurLoupe.stringValue = pourcent(opaciteLoupe.doubleValue)
         valeurPastille.stringValue = pourcent(opacitePastille.doubleValue)
         valeurTranslucidite.stringValue = pourcent(translucidite.doubleValue)
+        valeurLargeur.stringValue = pourcent(LimitesEncart.largeur) + " de l'écran"
+        valeurHauteur.stringValue = pourcent(LimitesEncart.hauteur) + " de l'écran"
         exempleLoupe.image = StyleLoupe.perso.apercu
+    }
+
+    @objc private func changerLimites() {
+        // Par pas de 5 %, pour retrouver facilement une valeur.
+        func arrondi(_ x: Double) -> Double { (x * 20).rounded() / 20 }
+        let l = arrondi(largeurEncart.doubleValue), h = arrondi(hauteurEncart.doubleValue)
+        (largeurEncart.doubleValue, hauteurEncart.doubleValue) = (l, h)
+        guard l != LimitesEncart.largeur || h != LimitesEncart.hauteur else { return }
+        (LimitesEncart.largeur, LimitesEncart.hauteur) = (l, h)
+        legendes()
+        quandLimitesChangent?()
+    }
+
+    @objc private func remettreLimites() {
+        (largeurEncart.doubleValue, hauteurEncart.doubleValue) = (LimitesEncart.largeurHabituelle, LimitesEncart.hauteurHabituelle)
+        changerLimites()
     }
 
     @objc private func changerTranslucidite() {
