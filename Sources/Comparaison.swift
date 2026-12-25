@@ -289,7 +289,7 @@ final class VueComparaison: NSView {
             texte.beginEditing()
             for (k, zone) in paragraphes[i].enumerated() where k < mesures[i].count {
                 let autre = k < mesures[1 - i].count ? mesures[1 - i][k] : 0
-                Self.espacer(texte, zone, max(mesures[i][k], autre) - mesures[i][k] + Self.interligne)
+                Self.espacer(texte, zone, max(mesures[i][k], autre) - mesures[i][k] + (k + 1 < max(mesures[0].count, mesures[1].count) ? Self.interligne : 0))
             }
             texte.endEditing()
         }

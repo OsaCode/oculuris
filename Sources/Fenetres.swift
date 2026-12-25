@@ -1583,10 +1583,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         horloge.toolTip = liens.map(\.phrase).joined(separator: "\n")
         comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
         comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
-        comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison"
+        comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison\nEn rouge, ce qui a été supprimé ; en vert, ce qui a été ajouté"
         var d = c.details
         if let a = ancienne {
-            periode.stringValue = "Version comparée"
             remplirChoix(c, r, a)
             for v in [avant, rang, apres] as [NSView] { v.isHidden = (a.rang?.versions.count ?? 0) < 2 || a.rang?.dernier == 0 }
             if let g = a.rang {
@@ -1594,7 +1593,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 apres.isEnabled = g.indice < g.dernier
                 rang.stringValue = "\(g.indice + 1) sur \(g.dernier + 1)"
             }
-            d = [a.ecarts.identique ? (a.choisis.isEmpty ? "Le texte n'a pas changé entre ces deux versions." : "Le texte est le même : seul le numéro a changé.") : "En rouge, ce qui a été supprimé. En vert, ce qui a été ajouté."]
+            d = [a.ecarts.identique ? (a.choisis.isEmpty ? "Le texte n'a pas changé entre ces deux versions." : "Le texte est le même : seul le numéro a changé.") : ""].filter { !$0.isEmpty }
+            // Les colonnes portent déjà leurs dates : la ligne ne sert qu'au menu et aux flèches.
+            periode.isHidden = true
+            lignePeriode.isHidden = choixComparaison.isHidden && avant.isHidden
         }
         ligneSource.isHidden = !enQuestion
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
@@ -1646,14 +1648,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // En comparaison, l'encart s'élargit ; il reprend sa largeur ensuite.
         let largeur = min(ancienne != nil ? choix.largeur : etiree?.largeur ?? (fixe ? largeurSimple ?? cadre.width : largeurNaturelle(maximum)), ecran.width - 16)
         adapterLargeur(largeur)
-        if ancienne != nil { colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0)) }
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Somme des éléments autour du texte.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
         let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
             + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
-        if ancienne != nil { hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4)) } else {
+        if ancienne != nil {
+            // Juste avant de lire la hauteur : une mise en page entre les deux ramènerait les colonnes à l'ancienne largeur.
+            colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0))
+            hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4))
+        } else {
             let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * Self.partHauteur - autour)
             hauteurTexte.constant = min(plafond, mesurer(largeur - 32).hauteur)
         }
