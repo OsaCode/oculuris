@@ -14,7 +14,7 @@ class Flottante: NSPanel {
 }
 
 /// Une fenêtre sans bordure refuse le clavier par défaut : Cmd+C partait vers l'application derrière.
-/// Celle-ci l'accepte dès qu'on clique dedans, sans mettre Oculuris au premier plan.
+/// Celle-ci l'accepte dès qu'on clique dans son texte ou dans un champ, sans mettre Oculuris au premier plan.
 final class FenetreEncart: Flottante {
     var echappement: (() -> Void)?
     /// Vrai le temps de rendre le clavier : macOS le passerait sinon à un encart épinglé.
@@ -194,6 +194,8 @@ final class BoutonEncart: NSButton {
 /// Réagit au premier clic, même si l'encart n'a pas encore le clavier.
 final class TexteEncart: NSTextView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// Un clic dans le texte prend le clavier, pour que Cmd+C copie la sélection.
+    override var needsPanelToBecomeKey: Bool { true }
 
     /// Les renvois n'ouvrent un encart qu'ici : collés ailleurs, ce seraient des liens morts.
     override func copy(_ sender: Any?) {
@@ -750,6 +752,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
         super.init()
         fenetre.styleMask.insert(.resizable)
+        // Déplacer l'encart, l'étirer ou cliquer sur une icône laisse le clavier au texte que l'utilisateur écrit.
+        fenetre.becomesKeyOnlyIfNeeded = true
         fenetre.contentMinSize = NSSize(width: 300, height: 96)
         fenetre.delegate = self
         fenetre.level = .encart
