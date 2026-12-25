@@ -1255,6 +1255,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             let m = NSMenuItem(title: x.phrase, action: #selector(choisirCorrespondance), keyEquivalent: "")
             m.target = self
             m.tag = i
+            m.toolTip = reference.map { x.explication($0.numeroLisible) }
             menu.addItem(m)
         }
         _ = menu.popUp(positioning: nil, at: NSPoint(x: 0, y: horloge.isFlipped ? horloge.bounds.maxY + 4 : -4), in: horloge)
@@ -1464,9 +1465,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         comparer(avec: premieres(c))
     }
 
+    /// Les articles qui portent la même règle : les autres, liés au seul numéro, n'ont rien à y faire.
+    private static func comparables(_ c: Contenu) -> [Correspondance] { (c.correspondances ?? []).filter { $0.croisee != true } }
+
     /// Les anciens articles, sinon les nouveaux ; vide sans correspondance.
     private func premieres(_ c: Contenu) -> [Correspondance] {
-        let l = c.correspondances ?? [], anciens = l.filter(\.ancien)
+        let l = Self.comparables(c), anciens = l.filter(\.ancien)
         return anciens.isEmpty ? l : anciens
     }
 
@@ -1543,7 +1547,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             choixComparaison.lastItem?.state = coche ? .on : .off
             choixComparaison.lastItem?.tag = tag
         }
-        let l = c.correspondances ?? [], anciens = l.filter(\.ancien)
+        let l = Self.comparables(c), anciens = l.filter(\.ancien)
         // Dans un menu déroulant, le premier élément sert de titre au bouton.
         ajouter(a.choisis.isEmpty ? "Comparé à l'article \(r.numeroLisible)" : "Comparé à " + (a.choisis.count == 1 ? "l'article " : "\(a.choisis.count) articles : ") + a.choisis.map(\.numero).joined(separator: ", "), false, -9)
         if (c.versions?.count ?? 0) > 1 { ajouter("Article \(r.numeroLisible), même numéro", a.choisis.isEmpty, -1) }
@@ -1553,7 +1557,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func choisirComparaison() {
-        guard let l = contenu?.correspondances, let a = ancienne, let tag = choixComparaison.selectedItem?.tag else { return }
+        guard let l = contenu.map(Self.comparables), let a = ancienne, let tag = choixComparaison.selectedItem?.tag else { return }
         switch tag {
         case -1: comparer(avec: [])
         case -2: comparer(avec: l.filter(\.ancien))
@@ -1594,18 +1598,18 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         montrerPlace(c, r)
         periode.stringValue = c.periode ?? ""
         lignePeriode.isHidden = c.periode == nil && ancienne == nil
-        let liens = c.correspondances ?? []
-        choixComparaison.isHidden = ancienne == nil || liens.isEmpty
+        let liens = c.correspondances ?? [], comparables = Self.comparables(c)
+        choixComparaison.isHidden = ancienne == nil || comparables.isEmpty
         periode.isHidden = !choixComparaison.isHidden
         let nombre = c.versions?.count ?? 0, i = c.indice ?? 0
         for v in [avant, rang, apres] as [NSView] { v.isHidden = nombre < 2 }
         avant.isEnabled = i > 0
         apres.isEnabled = i < nombre - 1
         rang.stringValue = "\(i + 1) sur \(nombre)"
-        comparer.isHidden = (nombre < 2 && liens.isEmpty) || enQuestion
+        comparer.isHidden = (nombre < 2 && comparables.isEmpty) || enQuestion
         comparer.isEnabled = true
         horloge.isHidden = liens.isEmpty || enQuestion
-        horloge.toolTip = liens.map(\.phrase).joined(separator: "\n")
+        horloge.toolTip = liens.map { "\($0.phrase) : \($0.explication(r.numeroLisible).prefix(1).lowercased() + $0.explication(r.numeroLisible).dropFirst())" }.joined(separator: "\n")
         comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
         comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
         comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison\nEn rouge, ce qui a été supprimé ; en vert, ce qui a été ajouté"
