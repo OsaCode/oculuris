@@ -710,8 +710,7 @@ actor Bibliotheque {
     /// Retrouve l'arrêt par sa date et sa chambre, puis départage avec le texte des notes.
     private func arretSansNumero(_ r: Reference) async throws -> Contenu {
         if let n = ChoixArrets.lire(r) {
-            var precise = r
-            precise.pourvoi = n
+            let precise = preciser(r, n)
             var c = try await chercher(precise)
             c.details.insert("Arrêt que tu as choisi pour cette mention", at: 0)
             c.candidats = (try? await arretsPossibles(r))?.arrets.map(candidat).filter { $0.numero != n }
@@ -727,6 +726,14 @@ actor Bibliotheque {
             return c
         }
         let absent = Formation.normaliser(r.formation).map { "Aucun arrêt trouvé pour \(Formation.avecArticle($0)) ce jour-là" } ?? "Aucun arrêt trouvé pour cette formation ce jour-là"
+        if arrets.count == 1 || p.net, r.jugeInconnu == true, let n = arrets[0].number, Self.numeroDuCE(n) {
+            // Une décision du Conseil d'État a sa propre présentation.
+            var trouve = decision(preciser(r, n))
+            trouve.details.insert(p.net ? "Retrouvé d'après tes notes (\(p.mots.joined(separator: ", "))) : vérifie que c'est le bon" : "Retrouvé sans numéro : seul arrêt de cette date dans la base", at: 0)
+            trouve.aVerifier = true
+            trouve.candidats = arrets.dropFirst().prefix(40).map(candidat)
+            return trouve
+        }
         if arrets.count == 1 || p.net {
             var trouve = contenu(arrets[0], r)
             trouve.details.insert(arrets.count == 1 && elargie ? "Retrouvé sans numéro : seul arrêt de cette date dans la base"
@@ -737,9 +744,21 @@ actor Bibliotheque {
             return trouve
         }
         return Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
-                           : "Pas de numéro de pourvoi : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
+                           : (r.jugeInconnu == true ? "Ni juridiction ni numéro" : "Pas de numéro de pourvoi") + " : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
                        corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: arrets.prefix(40).map(candidat))
     }
+
+    /// La mention, une fois son numéro connu : « 439674 » vient du Conseil d'État, « 98-11.381 » de la Cour de cassation.
+    private func preciser(_ r: Reference, _ numero: String) -> Reference {
+        var p = r
+        p.pourvoi = numero
+        if r.jugeInconnu == true {
+            p.jugeInconnu = nil
+            if Self.numeroDuCE(numero) { p.juridiction = "CE" }
+        }
+        return p
+    }
+    private static func numeroDuCE(_ n: String) -> Bool { n.range(of: "^[0-9]{4,6}( |$)", options: .regularExpression) != nil }
 
     /// Arrêts possibles pour une mention sans numéro, déjà classés d'après les notes.
     private struct Possibles {
@@ -764,7 +783,10 @@ actor Bibliotheque {
     private func arretsPossibles(_ r: Reference) async throws -> Possibles {
         var toutes = r
         toutes.formation = nil
-        let exacts = classer(arretsDeLaBase(r), r, elargie: false)
+        // Juridiction inconnue : le Conseil d'État est une possibilité comme la Cour de cassation.
+        let administratifs = r.jugeInconnu == true ? r.date.flatMap(dateISO).map { BaseDecisions.pour("CE").0.decisions("CE", date: $0).map(decision) } ?? [] : []
+        let exacts = classer(arretsDeLaBase(r) + administratifs, r, elargie: false)
+        if r.jugeInconnu == true, !exacts.arrets.isEmpty { return exacts }
         // Un arrêt publié, ou que les notes confirment : c'est lui.
         if exacts.confirme || exacts.arrets.contains(where: { $0.summary != nil }) { return exacts }
         let autres = r.formation == nil ? Possibles() : classer(arretsDeLaBase(toutes), r, elargie: true)
@@ -811,8 +833,9 @@ actor Bibliotheque {
     }
 
     private func candidat(_ d: Decision) -> Candidat {
-        let s = texteBrut(d.summary ?? "").replacingOccurrences(of: "\n", with: " ")
-        return Candidat(numero: d.number ?? "", publication: [Formation.normaliser(d.chamber) ?? d.chamber, d.mentionPublication].compactMap { $0 }.joined(separator: ", "), themes: d.themes?.valeurs ?? [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
+        let ce = Self.numeroDuCE(d.number ?? "")
+        let s = texteBrut(d.summary ?? (ce ? String((d.text ?? "").prefix(400)) : "")).replacingOccurrences(of: "\n", with: " ")
+        return Candidat(numero: d.number ?? "", publication: [ce ? "Conseil d'État" : nil, ce ? d.chamber : Formation.normaliser(d.chamber) ?? d.chamber, d.mentionPublication].compactMap { $0 }.joined(separator: ", "), themes: d.themes?.valeurs ?? [], resume: s.count > 260 ? String(s.prefix(260)) + "…" : s)
     }
 
     private func filtreJour(_ r: Reference) -> String? {

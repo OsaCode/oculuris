@@ -1399,7 +1399,9 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let d = c.citation?.date ?? r.date {
             depuis.date = d.range(of: "^[0-9]{4}-[0-9]{2}-[0-9]{2}", options: .regularExpression).map { String(d[$0]) } ?? dateISO(d)
         }
-        let premier = renvois.count, cites = citer(t.string, depuis)
+        let premier = renvois.count
+        // Dans un arrêt, « l'arrêt du 21 janvier 2021 » sans autre précision est presque toujours celui des juges du fond.
+        let cites = citer(t.string, depuis).filter { r.estArticle || $0.jugeInconnu != true }
         renvois += cites
         t.beginEditing()
         for (i, x) in cites.enumerated() {

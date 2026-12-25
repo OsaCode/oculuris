@@ -112,6 +112,16 @@ for (const a of ["à", "a", "á", "â", "ä", "å", "ã", "À", "Â", "A", "à\n
   for (const mot of ["article", "articles", "Articles", "les articles", "art."]) assert.deepStrictEqual(D.detecter(`${mot} 1240 ${a} 1244${fin}`, {}).map((r) => [r.code, r.numero, r.jusqua]), [[code, "1240", "1244"]], a + fin);
 }
 for (const [t, n] of [["articles L. 123-1 et A. 123-2 du code de commerce", "L123-1,A123-2"], ["articles 1240, A. 1244 du code civil", "1240,A1244"], ["article A. 123-2 du code de commerce", "A123-2"]]) assert.strictEqual(D.detecter(t, {}).map((r) => r.numero + (r.jusqua || "")).join(), n, t);
+// « l'arrêt du … » : qui l'a rendu ?
+const D21 = "21 janvier 2021";
+for (const [t, attendu] of [
+  ["l'arrêt rendu le D, entre les parties, par la cour d'appel de Paris", ""], ["l'arrêt du D de la cour d'appel de Versailles", ""], ["l'arrêt rendu le D par le tribunal judiciaire", ""],
+  ["la cour d'appel de Paris, par arrêt du D, a jugé", ""], ["CASSE ET ANNULE l'arrêt rendu le D", ""], ["le pourvoi formé contre l'arrêt du D", ""],
+  ["arrêt du D de la chambre sociale de la cour d'appel de Rennes", ""], ["un arrêt du D du Conseil d'État", "CE"], ["Le Conseil d'État, par un arrêt du D, juge", "CE"],
+  ["un arrêt du D de la Cour de cassation", "CASS"], ["Dans un arrêt du D, la Cour de cassation", "CASS"], ["un arrêt rendu le D par la première chambre civile", "1re chambre civile"],
+  ["Voir l'arrêt du D.", "inconnu"], ["arrêt du D, pourvoi n° 19-20.001", "19-20.001"],
+]) assert.strictEqual(D.detecter(t.replace("D", (x, i) => t.indexOf("du D") + 3 === i || t.indexOf("le D") + 3 === i ? D21 : x).replace(/(du|le) D(?=[ ,.]|$)/, "$1 " + D21), {})
+  .map((r) => (assert.strictEqual(r.date, D21), r.pourvoi || r.juridiction || r.formation || (r.jugeInconnu ? "inconnu" : "CASS"))).join(), attendu, t);
 // Chambres de la Cour de cassation.
 const formations = (t) => D.detecter(t, {}).map((r) => r.type === "arret" ? `${r.formation || "?"} ${r.date || ""}` : `${r.code} ${r.numero}`).join(", ");
 for (const [t, f] of [["1CIV, 3 mai 2000", "1re"], ["2 Civ. 3 mai 2000", "2e"], ["3CIV 3 mai 2000", "3e"], ["2 Civ. 1re, 3 mai 2000", "1re"]]) assert.strictEqual(formations(t), f + " chambre civile 3 mai 2000", t);

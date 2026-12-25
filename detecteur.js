@@ -356,6 +356,32 @@
   const AUTRE_JUGE = /appel|conseil|\betat\b|\bca\b|\bce\b|\bcaa\b|\bcjue\b|\bcjce\b|\bcedh\b|tribunal|constitutionnel|\btc\b|\btj\b|\bcc\b|europeenne|justice|ministeriel|prefectoral/;
   const RE_ARRET_DATE = new RegExp("arrets?((?:\\s+[^\\s.,;()]+){0,5}?)\\s*,?\\s*(?:rendus?\\s+|en\\s+date\\s+)?(?:du|le)\\s+(" + DATE + ")", "g");
 
+  // Qui a rendu « l'arrêt du 21 janvier 2021 » ? C'est souvent écrit un peu avant ou après.
+  const RE_QUI = new RegExp("(cours?\\s+administratives?\\s+d'\\s*appel)|(tribunal\\s+des\\s+conflits)|(cours?\\s+d'\\s*(?:appel|assises)|cour\\s+de\\s+(?:renvoi|justice)|cour\\s+(?:europeenne|supreme)|cour\\s+des\\s+comptes|" +
+    "juridictions?\\s+de\\s+renvoi|tribuna(?:l|ux)(?![a-z])|conseils?\\s+de\\s+prud|juges?\\s+du\\s+fond|(?:cjue|cjce|cedh)(?![a-z]))|(conseil\\s+d'\\s*etat)|(conseil\\s+constitutionnel)|(cour\\s+de\\s+cassation)|(" + ENTIERE + ")(?![a-z])", "g");
+  const QUI = [null, "CAA", "TC", "autre", "CE", "CC", "CASS", "CASS"];
+  function lireQui(m, suite) {
+    const i = QUI.findIndex((_, k) => k > 0 && m[k] !== undefined);
+    // « la chambre sociale de la cour d'appel de Rennes ».
+    if (i === 7 && /^\s*(?:de\s+la\s+|,\s*)?cour\s+d'\s*appel/.test(suite)) return { juge: "autre" };
+    return { juge: QUI[i], formation: i === 7 ? nomFormation(m[7]) : undefined };
+  }
+  // `dedans` : ce qui sépare « arrêt » de sa date.
+  function quiARendu(t, debut, fin, dedans) {
+    const chercher = (s) => Array.from(s.matchAll(RE_QUI));
+    let l = chercher(dedans);
+    if (l.length) return lireQui(l[0], dedans.slice(l[0].index + l[0][0].length));
+    // Après la date, dans la même phrase et sans aller jusqu'à une autre décision.
+    const apres = t.slice(fin, fin + 170).split(/[;¤]|\.\s|(?:^|[^a-z])(?:arrets?|decisions?|jugements?)(?![a-z])/)[0];
+    for (const m of chercher(apres)) if (/(?:(?:^|[^a-z])(?:par|de|du|devant)\s+|,\s*|\(\s*)(?:la\s+|le\s+|l'\s*)?$/.test(apres.slice(0, m.index))) return lireQui(m, apres.slice(m.index + m[0].length));
+    const avant = t.slice(Math.max(0, debut - 140), debut).split(/[;¤]|\.\s+(?=[a-z]{3})|(?:^|[^a-z])(?:arrets?|decisions?|jugements?)(?![a-z])/).pop();
+    // « casse et annule l'arrêt », « pourvoi formé contre l'arrêt » : c'est celui des juges du fond.
+    if (/(?:^|[^a-z])(?:casse|annule|infirme|confirme|contre)(?![a-z])[^.]*$/.test(avant)) return { juge: "autre" };
+    l = chercher(avant);
+    const d = l[l.length - 1];
+    return d && avant.length - d.index - d[0].length < 70 ? lireQui(d, avant.slice(d.index + d[0].length)) : null;
+  }
+
   // Minuscules sans accents, longueur inchangée : les positions restent celles du texte d'origine.
   function plier(t) {
     let r = "";
@@ -586,9 +612,20 @@
     });
     // Date sans chambre : seulement après le mot « arrêt », et s'il ne s'agit pas d'une autre juridiction.
     parcourir(RE_ARRET_DATE, (m) => {
-      if (AUTRE_JUGE.test(m[1]) || AUTRE_JUGE.test(t.slice(Math.max(0, m.index - 45), m.index))) return false;
-      const fin = m.index + m[0].length;
-      refs.push({ type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), date: texte.substr(m.index + m[0].lastIndexOf(m[2]), m[2].length).replace(/\s+/g, " ") });
+      const fin = m.index + m[0].length, qui = quiARendu(t, m.index, fin, m[1]);
+      if (qui ? qui.juge === "autre" : AUTRE_JUGE.test(m[1]) || AUTRE_JUGE.test(t.slice(Math.max(0, m.index - 45), m.index))) return false;
+      const date = texte.substr(m.index + m[0].lastIndexOf(m[2]), m[2].length).replace(/\s+/g, " ");
+      // Un numéro de pourvoi juste après la date règle la question ; il a déjà sa mention, qui gagne la date.
+      const deja = refs.find((r) => r.type === "arret" && r.pourvoi && r.debut >= fin && /^\s*,?\s*\(?$/.test(t.slice(fin, r.debut)));
+      if (deja) {
+        deja.date = deja.date || date;
+        deja.debut = m.index;
+        deja.extrait = texte.slice(m.index, deja.fin);
+        occuper(m.index, fin);
+        return;
+      }
+      refs.push({ type: "arret", debut: m.index, fin, extrait: texte.slice(m.index, fin), date,
+        juridiction: qui && qui.juge !== "CASS" ? qui.juge : undefined, formation: qui ? qui.formation : undefined, jugeInconnu: !qui || undefined });
       occuper(m.index, fin);
     });
 

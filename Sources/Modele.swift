@@ -24,6 +24,8 @@ struct Reference: Codable, Hashable {
     var pourvoi: String?
     /// « CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation. `pourvoi` porte alors le numéro de la décision.
     var juridiction: String?
+    /// « l'arrêt du 21 janvier 2021 » : rien ne dit qui l'a rendu.
+    var jugeInconnu: Bool?
     /// « Paris », pour une cour administrative d'appel.
     var ville: String?
     /// « loi », « ordonnance », « decret », « constitution » ou « traite » pour l'article d'un texte non codifié, avec son numéro (« 91-647 »).
@@ -58,6 +60,7 @@ struct Reference: Codable, Hashable {
         if let nomSection { return nomSection + (nomCode.map { ", \($0)" } ?? "") }
         if estGroupe { return "Articles \(numeroLisible) " + (jusqua == nil ? "et suivants" : "à \(finLisible)") + (nomCode.map { ", \($0)" } ?? "") }
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
+        if jugeInconnu == true, let date { return "Arrêt du \(date)" }
         let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
         return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
     }
