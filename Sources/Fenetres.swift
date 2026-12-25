@@ -708,7 +708,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
         super.init()
         fenetre.styleMask.insert(.resizable)
-        fenetre.contentMinSize = NSSize(width: 370, height: 96)
+        fenetre.contentMinSize = NSSize(width: 300, height: 96)
         fenetre.delegate = self
         fenetre.level = .encart
         fenetre.echappement = { [weak self] in
@@ -902,24 +902,54 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         montrerEpingle()
     }
 
-    /// Dernière taille choisie en étirant l'encart, reprise à chaque ouverture.
-    private var tailleChoisie: (largeur: CGFloat, hauteurTexte: CGFloat) {
+    /// Un encart prend à l'ouverture la taille de son contenu, sans dépasser cette part de l'écran. Au-delà, le texte passe à la ligne, puis défile.
+    private static let partLargeur: CGFloat = 0.4, partHauteur: CGFloat = 0.3
+    /// Même sur un petit écran, quelques lignes de texte restent visibles.
+    private static let texteMinimum: CGFloat = 90
+    /// Taille donnée à la main à cet encart ; elle vaut tant qu'il reste ouvert.
+    private var etiree: (largeur: CGFloat, hauteurTexte: CGFloat)?
+    /// Bouton à garder sous la souris quand le contenu change, avec sa place à l'écran.
+    private var ancrage: (bouton: NSView, x: CGFloat, haut: CGFloat)?
+
+    /// Dernière taille choisie en étirant une comparaison, reprise à chaque fois : deux colonnes demandent plus de place.
+    private var tailleComparaison: (largeur: CGFloat, hauteurTexte: CGFloat) {
         let d = UserDefaults.standard
-        let l = d.double(forKey: cleLargeur), h = d.double(forKey: cleHauteur)
-        return (l > 0 ? l : ancienne == nil ? 420 : 780, h > 0 ? h : ancienne == nil ? 340 : 440)
+        let l = d.double(forKey: "largeurComparaison"), h = d.double(forKey: "hauteurComparaison")
+        return (l > 0 ? l : 780, h > 0 ? h : 440)
     }
 
-    /// Deux colonnes demandent plus de place : la comparaison a sa propre taille.
-    private var cleLargeur: String { ancienne == nil ? "largeurEncart" : "largeurComparaison" }
-    private var cleHauteur: String { ancienne == nil ? "hauteurTexteEncart2" : "hauteurComparaison" }
+    /// Largeur qui montre le titre, les icônes et le texte sans retour à la ligne, si possible.
+    private func largeurNaturelle(_ maximum: CGFloat) -> CGFloat {
+        var l = ceil(titre.attributedStringValue.size().width) + 6 + reserve
+        if !lignePeriode.isHidden { l = max(l, lignePeriode.fittingSize.width) }
+        if !ligneSource.isHidden { l = max(l, ligneSource.fittingSize.width) }
+        if !boutons.isHidden { l = max(l, boutons.fittingSize.width) }
+        if !sommaire.isHidden { l = max(l, numeros.fittingSize.width) }
+        // Une longue précision passe à la ligne plutôt que d'élargir un article court.
+        if !details.isHidden { l = max(l, min(420, ceil(details.attributedStringValue.size().width) + 6)) }
+        if let gestion = texte.layoutManager, let conteneur = texte.textContainer {
+            texte.setFrameSize(NSSize(width: maximum - 32, height: texte.frame.height))
+            gestion.ensureLayout(for: conteneur)
+            gestion.enumerateLineFragments(forGlyphRange: gestion.glyphRange(for: conteneur)) { _, utile, _, _, _ in l = max(l, ceil(utile.width) + 2) }
+        }
+        return min(maximum, max(fenetre.contentMinSize.width, l + 32))
+    }
+
+    private func hauteurDuTexte(_ largeur: CGFloat) -> CGFloat {
+        guard let gestion = texte.layoutManager, let conteneur = texte.textContainer else { return 24 }
+        texte.setFrameSize(NSSize(width: largeur, height: texte.frame.height))
+        gestion.ensureLayout(for: conteneur)
+        return max(24, gestion.usedRect(for: conteneur).height + 8)
+    }
 
     func windowDidResize(_ notification: Notification) {
         guard !ajustement else { return }
         adapterLargeur(cadre.width)
         fenetre.contentView?.layoutSubtreeIfNeeded()
         guard fenetre.inLiveResize || etirement != nil else { return }
-        UserDefaults.standard.set(Double(cadre.width), forKey: cleLargeur)
-        UserDefaults.standard.set(Double(defilement.frame.height), forKey: cleHauteur)
+        guard ancienne != nil else { return etiree = (cadre.width, defilement.frame.height) }
+        UserDefaults.standard.set(Double(cadre.width), forKey: "largeurComparaison")
+        UserDefaults.standard.set(Double(defilement.frame.height), forKey: "hauteurComparaison")
     }
 
     private func adapterLargeur(_ l: CGFloat) {
@@ -934,9 +964,17 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         ancre = cadre
         self.voisin = voisin
         deplacee = false
+        etiree = nil
+        ancrage = nil
         surveillerClics()
+        // Une réponse locale arrive presque aussitôt : l'encart attend un instant pour s'ouvrir directement à sa taille.
+        fenetre.alphaValue = 0
         charger(lue, verifier: verifier)
         fenetre.orderFrontRegardless()
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            self?.fenetre.alphaValue = 1
+        }
     }
 
     // MARK: Déplacement
@@ -1085,11 +1123,15 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
             // Un arrêt introuvable dans les bases l'est souvent aussi sur les sites officiels : le web a plus de chances.
             if !r.estArticle, !c.trouve, (c.candidats ?? []).isEmpty { (c.lien, c.nomLien) = (Bibliotheque.rechercheWeb(r), "Chercher sur Google") }
-            if numero == demande && fenetre.isVisible { remplir(c, r) }
+            if numero == demande && fenetre.isVisible {
+                remplir(c, r)
+                fenetre.alphaValue = 1
+            }
         }
     }
 
     private func demanderSource(_ r: Reference) {
+        fenetre.alphaValue = 1
         enQuestion = true
         remplir(Contenu(titre: r.titre, details: ["De quel texte vient cet article ?"], corps: ""), r)
         // La dernière réponse est proposée : dans un même cours, c'est souvent la même.
@@ -1282,17 +1324,22 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Ouvre une partie du code à la place de l'article, sans le perdre de vue ; nil ramène à l'article seul.
     private func ouvrirEtage(_ e: Int?) {
         guard let p = place else { return }
-        guard let e, p.etages.indices.contains(e) else { return charger(p.article) }
         demande += 1
         let numero = demande, voir = p.article.numero ?? ""
-        var r = p.article.seul(voir)
-        (r.section, r.nomSection) = (p.etages[e].chemin, p.etages[e].titre)
+        var r = p.article
+        if let e {
+            guard p.etages.indices.contains(e) else { return }
+            r = r.seul(voir)
+            (r.section, r.nomSection) = (p.etages[e].chemin, p.etages[e].titre)
+        }
         pyramide.isEnabled = false
         Task {
             do {
-                let c = try await bibliotheque.groupe(r, voir: voir)
+                let c = e == nil ? try await bibliotheque.chercher(r) : try await bibliotheque.groupe(r, voir: voir)
                 guard numero == demande, fenetre.isVisible else { return }
                 place?.etage = e
+                // La pyramide reste sous la souris : on peut cliquer plusieurs fois de suite.
+                ancrage = (pyramide, fenetre.frame.minX + pyramide.convert(NSPoint.zero, to: nil).x, cadre.maxY)
                 remplir(c, r)
                 if let i = c.groupe?.firstIndex(where: { $0.numero == voir || (CleArticle(voir) != nil && CleArticle($0.numero) == CleArticle(voir)) }), i > 0 { aller(i) }
             } catch {
@@ -1590,24 +1637,25 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Un encart déplacé ou épinglé vit sa vie : son écran et sa largeur sont les siens.
         let fixe = deplacee || epinglee
         let ecran = ((fixe ? fenetre.screen : nil) ?? NSScreen.screens.first { $0.frame.intersects(ancre) } ?? NSScreen.main)?.visibleFrame ?? .zero
-        let choix = tailleChoisie
+        let choix = tailleComparaison
+        let maximum = min(max(ecran.width * Self.partLargeur, 360), ecran.width - 16)
         // En comparaison, l'encart s'élargit ; il reprend sa largeur ensuite.
-        let largeur = min(ancienne != nil ? choix.largeur : fixe ? largeurSimple ?? cadre.width : choix.largeur, ecran.width - 16)
+        let largeur = min(ancienne != nil ? choix.largeur : etiree?.largeur ?? (fixe ? largeurSimple ?? cadre.width : largeurNaturelle(maximum)), ecran.width - 16)
         adapterLargeur(largeur)
-        if ancienne != nil {
-            colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0))
-            hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4))
-        } else { texte.setFrameSize(NSSize(width: largeur - 32, height: texte.frame.height)) }
-        if ancienne == nil, let gestion = texte.layoutManager, let conteneur = texte.textContainer {
-            gestion.ensureLayout(for: conteneur)
-            hauteurTexte.constant = min(choix.hauteurTexte, max(24, gestion.usedRect(for: conteneur).height + 8))
-        }
+        if ancienne != nil { colonnes.setFrameSize(NSSize(width: largeur - 32, height: 0)) }
         fenetre.contentView?.layoutSubtreeIfNeeded()
-        // Somme des éléments : un texte court garde un encart court, même après un long arrêt.
+        // Somme des éléments autour du texte.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
-        let voulue = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8) + hauteurTexte.constant + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
-        let taille = NSSize(width: largeur, height: min(max(voulue, enQuestion ? 120 : 96), ecran.height - 16))
+        let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
+            + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+        if ancienne != nil { hauteurTexte.constant = min(choix.hauteurTexte, max(24, colonnes.frame.height + 4)) } else {
+            let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * Self.partHauteur - autour)
+            hauteurTexte.constant = min(plafond, hauteurDuTexte(largeur - 32))
+        }
+        fenetre.contentView?.layoutSubtreeIfNeeded()
+        // Un texte court garde un encart court, même après un long arrêt.
+        let taille = NSSize(width: largeur, height: min(max(autour + hauteurTexte.constant, enQuestion ? 120 : 96), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }
@@ -1639,6 +1687,15 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
         }
         poser(NSRect(x: x, y: y, width: taille.width, height: taille.height))
+        if let g = ancrage {
+            ancrage = nil
+            if !fixe {
+                fenetre.contentView?.layoutSubtreeIfNeeded()
+                let decalage = g.x - fenetre.frame.minX - g.bouton.convert(NSPoint.zero, to: nil).x
+                poser(NSRect(x: max(ecran.minX + 8, min(x + decalage, ecran.maxX - taille.width - 8)), y: max(ecran.minY + 8, min(g.haut, ecran.maxY - 8) - taille.height),
+                             width: taille.width, height: taille.height))
+            }
+        }
         // En passant de deux colonnes à une, l'encart rétrécit : le texte reprend exactement la largeur visible.
         fenetre.contentView?.layoutSubtreeIfNeeded()
         let visible = defilement.contentSize.width
