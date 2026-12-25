@@ -120,7 +120,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Plusieurs articles à la fois.** « Articles 1833 à 1844 du code civil » n'a qu'une loupe, qui ouvre tous les articles de la plage dans un même encart. Les numéros en haut mènent à chaque article ; un clic sur son titre l'ouvre seul, à côté. « 1101 et suivants » montre les cinq premiers, puis la suite à la demande. Il faut que le texte soit installé sur votre Mac.
 
-**Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète ; une recherche Google si l'arrêt est introuvable) et copient le texte (les deux carrés).
+**Comparer deux versions.** Pour un article qui a changé, l'icône aux deux colonnes affiche la version précédente à gauche et la version ouverte à droite, ou l'ancien article s'il a changé de numéro : en rouge ce qui a été supprimé, en vert ce qui a été ajouté. Les flèches font défiler les versions de gauche ; pour changer celle de droite, choisissez-la avec les flèches avant de comparer. Les autres icônes ouvrent la source en ligne (la planète ; une recherche Google si l'arrêt est introuvable) et copient le texte (les deux carrés).
 
 **Titres du code.** Quand plusieurs articles sont affichés, les titres, chapitres et sections apparaissent là où ils commencent. Il faut avoir téléchargé « Codes et lois ».
 
@@ -128,7 +128,7 @@ Cliquez sur une loupe pour ouvrir l'encart, et n'importe où ailleurs pour le fe
 
 **Remonter dans le code.** La pyramide, en haut de l'encart d'un article, ouvre la plus petite partie du code où il se trouve, avec tous ses articles ; un nouveau clic ouvre la partie au-dessus, et ainsi de suite jusqu'au livre, puis ramène à l'article. La souris posée dessus affiche le titre de la partie. Un clic droit montre tout le plan. Il faut avoir téléchargé « Codes et lois ».
 
-**Anciens numéros.** Quand un article a changé de numéro, une horloge apparaît en haut de l'encart : le 1240 du Code civil est l'ancien 1382. Un clic ouvre l'ancien article à côté ; s'il y en a plusieurs, un menu les propose. En comparaison, un menu permet de remplacer les versions du même numéro par l'ancien article, ou par plusieurs à la fois. Il faut la source « Anciens numéros », dans les réglages, onglet Textes et sources ; si les codes sont déjà installés, l'ajouter les retélécharge une fois (1,2 Go).
+**Anciens numéros.** Quand un article a changé de numéro, une horloge apparaît en haut de l'encart : le 1240 du Code civil est l'ancien 1382. Un clic ouvre l'ancien article à côté ; s'il y en a plusieurs, un menu les propose. La comparaison s'ouvre directement avec l'ancien article ; un menu permet d'en choisir plusieurs, ou de revenir aux versions du même numéro. Il faut la source « Anciens numéros », dans les réglages, onglet Textes et sources ; si les codes sont déjà installés, l'ajouter les retélécharge une fois (1,2 Go).
 
 Les réglages ont cinq onglets : **Général** (ouverture au démarrage, autorisation, mises à jour), **Apparence** (loupe et encart), **Détection** (vos abréviations), **Textes et sources** (article cité sans code, sources locales, durée de conservation, accès PISTE) et **Copiage**.
 

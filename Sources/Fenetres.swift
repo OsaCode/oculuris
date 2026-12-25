@@ -1425,7 +1425,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: Comparaison
 
-    /// Compare d'abord avec le même numéro, à la version précédente ; le menu propose ensuite les anciens et nouveaux numéros.
+    /// Compare d'abord avec l'article correspondant, s'il y en a un, sinon avec la version précédente du même numéro ; le menu propose le reste.
     @objc private func basculerComparaison() {
         guard let c = contenu, let r = reference else { return }
         if ancienne != nil {
@@ -1436,10 +1436,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             return
         }
         largeurSimple = cadre.width
-        comparer(avec: (c.versions?.count ?? 0) > 1 ? [] : premieres(c))
+        comparer(avec: premieres(c))
     }
 
-    /// Sans version précédente du même numéro, les anciens articles, sinon les nouveaux.
+    /// Les anciens articles, sinon les nouveaux ; vide sans correspondance.
     private func premieres(_ c: Contenu) -> [Correspondance] {
         let l = c.correspondances ?? [], anciens = l.filter(\.ancien)
         return anciens.isEmpty ? l : anciens
@@ -1593,7 +1593,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 apres.isEnabled = g.indice < g.dernier
                 rang.stringValue = "\(g.indice + 1) sur \(g.dernier + 1)"
             }
-            d = [a.ecarts.identique ? (a.choisis.isEmpty ? "Le texte n'a pas changé entre ces deux versions." : "Le texte est le même : seul le numéro a changé.") : ""].filter { !$0.isEmpty }
+            d = a.ecarts.identique && a.choisis.isEmpty ? ["Le texte n'a pas changé entre ces deux versions."] : []
             // Les colonnes portent déjà leurs dates : la ligne ne sert qu'au menu et aux flèches.
             periode.isHidden = true
             lignePeriode.isHidden = choixComparaison.isHidden && avant.isHidden
