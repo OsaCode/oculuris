@@ -33,6 +33,11 @@ Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes e
 
 ## Installation
 
+Cliquez sur votre système pour afficher les étapes.
+
+<details>
+<summary><b>macOS</b></summary>
+
 Comptez quelques minutes. **Avant de commencer**, vérifiez votre version de macOS : menu Pomme (en haut à gauche de l'écran), puis **À propos de ce Mac**. Il faut macOS 14 (Sonoma) ou plus récent.
 
 ### 1. Télécharger Oculuris
@@ -108,7 +113,10 @@ bash oculuris/installer.sh
 
 Si la compilation échoue, [signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`.
 
-## Installation sur Windows
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
 
 Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11, sur un PC 64 bits classique (Intel ou AMD).
 
@@ -121,6 +129,8 @@ Son icône apparaît dans la zone de notification, en bas à droite (parfois der
 La lecture de l'écran passe par la reconnaissance de texte intégrée à Windows, en français : si elle manque, Windows l'installe avec le module de langue française (**Paramètres**, **Heure et langue**, **Langue et région**). Les identifiants PISTE sont gardés dans le gestionnaire d'identifiants de Windows.
 
 Pour désinstaller : **Paramètres**, **Applications**, **Applications installées**, puis **Oculuris** et **Désinstaller**. Oculuris demande s'il faut aussi effacer les textes téléchargés.
+
+</details>
 
 ## Utilisation
 
