@@ -135,6 +135,7 @@ actor Bibliotheque {
            let a = base.article(code: code, numero: numero, jour: r.ancien == true && code == "civ" ? "2016-09-30" : aujourdhui()) {
             return contenuBase(a, r)
         }
+        if let c = sansLettre(r) { return c }
         let jours = Reserve.jours
         // Une application ouverte longtemps ne doit pas garder un vieux texte en mémoire.
         if let f = cache[r.cle], Reserve.valable(f, max(jours, 1), Date()) { return f.contenu }
@@ -157,6 +158,21 @@ actor Bibliotheque {
             c.details.append("Copie gardée sur ce Mac : la recherche en ligne a échoué")
             return c
         }
+    }
+
+    /// « 1235-3 du code du travail », écrit sans sa lettre : l'article L. d'abord, puis R. et D. L'encart le précise.
+    private func sansLettre(_ r: Reference) -> Contenu? {
+        guard r.estArticle, r.ancien != true, base.installee, let code = r.code, let numero = r.numero, numero.first?.isNumber == true, numero.contains("-") else { return nil }
+        let jour = aujourdhui()
+        let trouves = ["L", "R", "D"].compactMap { l in base.article(code: code, numero: l + numero, jour: jour).map { (l, $0) } }
+        let actuels = trouves.filter { $0.1.fin > jour }
+        guard let (lettre, a) = actuels.first ?? trouves.first else { return nil }
+        var r = r
+        r.numero = lettre + numero
+        var c = contenuBase(a, r)
+        let autres = (actuels.isEmpty ? trouves : actuels).dropFirst().map { "\($0.0). \(numero)" }
+        c.details.insert("Numéro écrit sans lettre : article \(lettre). supposé" + (autres.isEmpty ? "" : " (il existe aussi un article \(autres.joined(separator: " et un article ")))"), at: 0)
+        return c
     }
 
     /// Une autre version de l'article affiché.
