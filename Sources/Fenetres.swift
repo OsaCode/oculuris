@@ -977,6 +977,14 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         return max(fenetre.contentMinSize.width, min(maximum, l + 32), entete)
     }
 
+    private static func aUnTableau(_ t: NSAttributedString) -> Bool {
+        var oui = false
+        t.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: t.length)) { v, _, stop in
+            if (v as? NSParagraphStyle)?.textBlocks.isEmpty == false { oui = true; stop.pointee = true }
+        }
+        return oui
+    }
+
     /// Place que prend le texte dans cette largeur : sa ligne la plus longue et sa hauteur. Mesuré à part : dans l'encart, macOS ramène
     /// le texte à la largeur du moment, qui n'est pas encore la bonne.
     private func mesurer(_ largeur: CGFloat) -> (largeur: CGFloat, hauteur: CGFloat) {
@@ -988,6 +996,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         gestion.ensureLayout(for: conteneur)
         var longue: CGFloat = 0
         gestion.enumerateLineFragments(forGlyphRange: gestion.glyphRange(for: conteneur)) { _, utile, _, _, _ in longue = max(longue, utile.width) }
+        // Un tableau prend toute la largeur permise.
+        if Self.aUnTableau(contenu) { longue = largeur - 2 }
         // Le contenu doit rester en vie jusqu'ici : la mise en page ne le retient pas.
         return withExtendedLifetime(contenu) { (ceil(longue) + 2, max(24, ceil(gestion.usedRect(for: conteneur).height) + 8)) }
     }
@@ -1258,7 +1268,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             titresGroupe.append(NSRange(location: depart, length: t.length - depart + (nom as NSString).length))
             t.append(NSAttributedString(string: nom, attributes: [.font: NSFont.boldSystemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .link: "renvoi:\(i)",
                                                                   .toolTip: "Ouvrir seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
-            t.append(NSAttributedString(string: "\n" + a.texte, attributes: Self.normal))
+            t.append(Tableaux.misEnForme("\n" + a.texte, Self.normal))
         }
         if let suite { t.append(NSAttributedString(string: "\n\n" + suite, attributes: [.font: NSFont.systemFont(ofSize: 12), .link: "suite", .foregroundColor: NSColor.linkColor])) }
         return t
@@ -1532,7 +1542,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     private func confronter(_ c: Contenu, _ r: Reference, _ choisis: [Correspondance], _ indice: Int?) async throws -> Confrontation {
-        func corps(_ x: Contenu) -> String { x.trouve ? x.corps : "" }
+        func corps(_ x: Contenu) -> String { x.trouve ? Tableaux.enLigne(x.corps) : "" }
         func calculer(_ a: String, _ b: String, _ titres: Set<String> = []) async -> Comparaison {
             await Task.detached(priority: .userInitiated) {
                 var e = Comparaison.calculer(ancien: a, nouveau: b)
@@ -1676,7 +1686,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let a = ancienne {
             colonnes.montrer(a.ecarts, police: Self.police, titres: a.titres)
         } else if let g = c.groupe { texte.textStorage?.setAttributedString(avecGroupe(g, c.suite, r)) } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
-            texte.textStorage?.setAttributedString(NSAttributedString(string: c.corps, attributes: Self.normal))
+            texte.textStorage?.setAttributedString(Tableaux.misEnForme(c.corps, Self.normal))
         }
         renvois = (c.groupe ?? []).map { r.seul($0.numero) }
         remplirSommaire(c.groupe ?? [], r)

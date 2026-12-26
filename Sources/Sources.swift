@@ -170,7 +170,7 @@ actor Bibliotheque {
 
     private func contenuBase(_ a: ArticleLegi, _ r: Reference) -> Contenu {
         // Dans le XML, un retour à la ligne n'est qu'une espace : seules les balises séparent les paragraphes.
-        let corps = texteBrut(a.texte.replacingOccurrences(of: "\n", with: " "))
+        let corps = Tableaux.texte(a.texte.replacingOccurrences(of: "\n", with: " "))
         let loi = a.code.contains("TEXT") ? base.texte(id: a.code) : nil
         var r = r
         // « loi du 10 juillet 1965 » devient « loi n° 65-557 du 10 juillet 1965 ».
@@ -553,7 +553,7 @@ actor Bibliotheque {
         var details: [String] = []
         let periode = a.dateDebut.map { "Version en vigueur depuis le " + (dateLisible(jourISO($0)) ?? "?") }
         if (a.etat ?? "").hasPrefix("ABROGE") { details = ["Article abrogé"] }
-        let corps = texteBrut(a.texteHtml ?? a.texte ?? "")
+        let corps = Tableaux.texte(a.texteHtml ?? a.texte ?? "")
         return Contenu(titre: r.titre, details: details, corps: corps.isEmpty ? "Texte vide dans la base." : corps,
                        lien: a.id.flatMap { URL(string: "https://www.legifrance.gouv.fr/codes/article_lc/\($0)") } ?? Self.rechercheLegifrance(r),
                        trouve: !corps.isEmpty,

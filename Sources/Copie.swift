@@ -295,14 +295,18 @@ func nom(arret: Bool) -> String {
         let m = morceaux(c)
         if format == .simple {
             let brut = m.map(\.texte).joined()
-            guard m.contains(where: \.enrichi) else { return Depot(texte: brut) }
+            guard m.contains(where: \.enrichi) || brut.contains("\t") else { return Depot(texte: brut) }
             let html = Self.rendre(m) { t, x in
                 var h = Self.echapper(t)
                 if let l = x.lien { h = "<a href=\"\(Self.echapper(l))\">\(h)</a>" }
                 if x.italique { h = "<i>\(h)</i>" }
                 return x.gras ? "<b>\(h)</b>" : h
             }
-            return Depot(texte: brut, html: "<meta charset=\"utf-8\">" + html.map { "<p>\($0)</p>" }.joined())
+            var corps = ""
+            for p in Tableaux.parties(html.joined(separator: "\n")) {
+                if p.tableau { corps += Tableaux.html(p.lignes) } else { for l in p.lignes { corps += "<p>\(l)</p>" } }
+            }
+            return Depot(texte: brut, html: "<meta charset=\"utf-8\">" + corps)
         }
         // Notion lit le Markdown au collage : « > » y devient un bloc citation.
         let markdown = Self.rendre(m) { t, x in
@@ -316,14 +320,17 @@ func nom(arret: Bool) -> String {
             return t[..<ou.lowerBound] + h + t[ou.upperBound...]
         }
         // Deux espaces en fin de ligne : un retour à la ligne en Markdown, sans quoi les alinéas se colleraient.
-        let citation = markdown.map { "> " + $0 }.joined(separator: "  \n")
+        let citation = markdown.map { "> " + Tableaux.enLigne($0) }.joined(separator: "  \n")
         // Le bloc Notion garde les alinéas dans une seule citation ; s'il était refusé, il resterait le Markdown.
         return Depot(texte: citation, notion: Notion.bloc(m, format == .encadre ? encadre : nil))
     }
 
     /// Applique `f` à chaque bout, sans jamais faire courir une balise d'un paragraphe à l'autre.
     private static func rendre(_ m: [Morceau], _ f: (String, Morceau) -> String) -> [String] {
-        m.map { x in x.texte.components(separatedBy: "\n").map { $0.isEmpty ? "" : f($0, x) }.joined(separator: "\n") }.joined()
+        m.map { x in x.texte.components(separatedBy: "\n").map { ligne in
+            // Case par case : une balise ne peut pas courir sur deux cases.
+            ligne.components(separatedBy: "\t").map { $0.isEmpty ? "" : f($0, x) }.joined(separator: "\t")
+        }.joined(separator: "\n") }.joined()
             .components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
 
@@ -394,11 +401,12 @@ enum Notion {
         }
         let id = UUID().uuidString.lowercased(), parent = UUID().uuidString.lowercased(), espace = UUID().uuidString.lowercased(), auteur = UUID().uuidString.lowercased()
         let titre: [[Any]] = m.map { x in
+            let texte = Tableaux.enLigne(x.texte)
             var styles: [[String]] = []
             if x.gras { styles.append(["b"]) }
             if x.italique { styles.append(["i"]) }
             if let l = x.lien { styles.append(["a", l]) }
-            return styles.isEmpty ? [x.texte] : [x.texte, styles]
+            return styles.isEmpty ? [texte] : [texte, styles]
         }
         let maintenant = Int(Date().timeIntervalSince1970 * 1000)
         let bloc: [String: Any] = [
