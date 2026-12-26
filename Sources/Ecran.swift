@@ -260,15 +260,21 @@ final class Guetteur {
     }
 
     /// La reconnaissance se fait sur ce Mac, hors du fil principal pour ne pas bloquer le menu.
-    private static func reconnaitre(_ image: CGImage) async throws -> [VNRecognizedTextObservation] {
-        try await Task.detached(priority: .userInitiated) { () -> [VNRecognizedTextObservation] in
-            let demande = VNRecognizeTextRequest()
-            demande.recognitionLevel = .accurate
-            demande.recognitionLanguages = ["fr-FR"]
-            demande.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: image, options: [:]).perform([demande])
-            return demande.results ?? []
-        }.value
+    /// `presse` : quelqu'un attend le résultat. Sinon, la priorité basse confie le travail aux cœurs économes : environ quatre fois moins
+    /// d'énergie, pour une durée à peu près doublée. Une file, et non une tâche : attendre une tâche remonterait sa priorité.
+    private static func reconnaitre(_ image: CGImage, presse: Bool) async throws -> [VNRecognizedTextObservation] {
+        try await withCheckedThrowingContinuation { suite in
+            DispatchQueue.global(qos: presse ? .userInitiated : .background).async { suite.resume(with: Result { try lireTexte(image) }) }
+        }
+    }
+
+    private nonisolated static func lireTexte(_ image: CGImage) throws -> [VNRecognizedTextObservation] {
+        let demande = VNRecognizeTextRequest()
+        demande.recognitionLevel = .accurate
+        demande.recognitionLanguages = ["fr-FR"]
+        demande.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([demande])
+        return demande.results ?? []
     }
 
     /// Relit la mention deux fois en l'agrandissant, pour rattraper un chiffre mal lu.
@@ -277,7 +283,7 @@ final class Guetteur {
         var relectures: [[Reference]] = []
         for zoom in [2, 3] {
             let l = image.width * zoom, h = image.height * zoom
-            guard let grande = Self.dessiner(image, l, h), let lus = try? await Self.reconnaitre(grande) else { continue }
+            guard let grande = Self.dessiner(image, l, h), let lus = try? await Self.reconnaitre(grande, presse: true) else { continue }
             let lignes = lus.compactMap { o in o.topCandidates(1).first.map { Ligne(texte: $0.string, cadre: o.boundingBox) } }
             let texte = ordonner(lignes, rapport: CGFloat(l) / CGFloat(h)).map { $0.separateur + lignes[$0.indice].texte }.joined()
             relectures.append(detecteur.detecter(texte, codeParDefaut: codeParDefaut))
@@ -378,7 +384,7 @@ final class Guetteur {
             // Vision refuse les images minuscules.
             guard pixels.width > 8, pixels.height > 8, let morceau = zones == nil ? image : image.cropping(to: pixels) else { continue }
             let zone = CGRect(x: pixels.minX / l, y: 1 - pixels.maxY / h, width: pixels.width / l, height: pixels.height / h)
-            for o in try await Self.reconnaitre(morceau) {
+            for o in try await Self.reconnaitre(morceau, presse: false) {
                 guard let t = o.topCandidates(1).first else { continue }
                 let lue = LigneLue(t, o.boundingBox, zone: zone)
                 // Un bout de ligne voisine aperçu au bord : elle est déjà connue en entier.
