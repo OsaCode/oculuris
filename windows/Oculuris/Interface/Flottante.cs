@@ -337,7 +337,8 @@ public static class CaptureUtilisateur
             if (enCours) return;
             enCours = true;
             fenetres.RemoveAll(h => !Natif.IsWindow(h));
-            foreach (var h in fenetres) Natif.SetWindowDisplayAffinity(h, 0);
+            // Seulement les fenêtres affichées : l'outil Capture d'écran montre aussi les fenêtres masquées qu'on lui rend visibles.
+            foreach (var h in fenetres.Where(Natif.IsWindowVisible)) Natif.SetWindowDisplayAffinity(h, 0);
         }
     }
 

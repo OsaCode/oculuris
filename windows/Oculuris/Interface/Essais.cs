@@ -445,10 +445,29 @@ public static class EssaiEncart
             double appel = chrono.Elapsed.TotalMilliseconds;
             var f = (FenetreVerre)Champ((Encart)Champ(encarts, "courant")!, "fenetre")!;
             while (!f.IsVisible && chrono.ElapsedMilliseconds < 2000) await Task.Delay(1);
-            w.WriteLine($"{(i % 2 == 1 ? "épinglé" : "simple "),-8} fenêtres : ouvert {depart}, fermé {fermees} ; réouverture : appel {appel:0} ms, affichée après {chrono.Elapsed.TotalMilliseconds:0} ms");
+            w.WriteLine($"{(i % 2 == 1 ? "épinglé" : "simple "),-8} fenêtres : ouvert {depart}, fermé {fermees} ; réouverture : appel {appel:0} ms, affichée après {chrono.Elapsed.TotalMilliseconds:0} ms, cadre {f.Cadre}");
+            await Task.Delay(400);
+            w.WriteLine($"         400 ms après : cadre {f.Cadre}, visible {f.IsVisible}");
             await Task.Delay(1500);
             depart = Fenetres();
         }
+        File.WriteAllText(fichier, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Pendant une capture par l'utilisateur, seules les fenêtres affichées redeviennent visibles des captures ; les masquées restent exclues.</summary>
+    private static async Task Outil(Encarts encarts, string fichier)
+    {
+        await Task.Delay(2500);
+        CaptureUtilisateur.Commencer();
+        var w = new StringWriter();
+        EnumThreadWindows(GetCurrentThreadId(), (h, _) =>
+        {
+            if (!Natif.GetWindowRect(h, out var rc)) return true;
+            GetWindowDisplayAffinity(h, out var a);
+            w.WriteLine($"{(Natif.IsWindowVisible(h) ? "affichée" : "masquée "),-8} {rc.Width}x{rc.Height} : {(a == 0 ? "visible des captures" : "exclue")}");
+            return true;
+        }, IntPtr.Zero);
         File.WriteAllText(fichier, w.ToString());
         System.Windows.Application.Current.Shutdown();
     }
@@ -589,6 +608,7 @@ public static class EssaiEncart
             if (Environment.GetEnvironmentVariable("OCULURIS_PHOTO") is { } photo) _ = Photo(encarts, photo);
             if (Environment.GetEnvironmentVariable("OCULURIS_OMBRE") is { } ombre) _ = MesurerOmbre(encarts, ombre);
             if (Environment.GetEnvironmentVariable("OCULURIS_ROUVRIR") is { } rouvrir) _ = Rouvrir(encarts, r, x, y, rouvrir);
+            if (Environment.GetEnvironmentVariable("OCULURIS_OUTIL") is { } outil) _ = Outil(encarts, outil);
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             t.Tick += (_, _) => app.Shutdown();
             t.Start();
