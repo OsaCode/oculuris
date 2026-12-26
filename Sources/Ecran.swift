@@ -92,7 +92,8 @@ final class Guetteur {
             while !Task.isCancelled {
                 guard let self else { return }
                 // Tout ce qui serait lu pendant un défilement serait déjà faux : les loupes sont cachées, il suffit d'attendre.
-                if Reactivite.actif, Self.depuis([.scrollWheel]) < 0.25 {
+                // L'heure vient des défilements reçus : sur macOS 27, le compteur du système ne descend pas sous 0,55 s (voir `depuis`).
+                if Reactivite.actif, Date() < self.masqueJusqua {
                     try? await Task.sleep(nanoseconds: 150_000_000)
                     continue
                 }
@@ -114,7 +115,7 @@ final class Guetteur {
         }
     }
 
-    /// Secondes depuis le dernier de ces gestes.
+    /// Secondes depuis le dernier de ces gestes. Sur macOS 27, jamais moins de 0,55 environ : ne pas s'en servir pour des délais plus courts.
     static func depuis(_ gestes: [CGEventType]) -> Double {
         gestes.map { CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) }.min() ?? 0
     }
@@ -135,6 +136,9 @@ final class Guetteur {
     private var zoneMasquee: NSRect?
     private var dernierMouvement = Date.distantPast
     private var aReafficher = false
+
+    /// Un défilement vient d'avoir lieu, et ses loupes sont encore cachées.
+    var masquageEnCours: Bool { aReafficher && Date() < masqueJusqua }
 
     /// Cache les loupes de cette zone, ou toutes, jusqu'à ce que le mouvement s'arrête.
     func masquer(_ zone: NSRect?) {

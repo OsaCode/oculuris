@@ -6,7 +6,7 @@ import AppKit
 final class Reactivite {
     private let guetteur: Guetteur
     private var moniteur: Any?
-    /// En cours tant que dure le défilement.
+    /// Courte pause de l'écoute après chaque défilement reçu.
     private var suivi: Task<Void, Never>?
     private var observateurs: [NSObjectProtocol] = []
 
@@ -56,17 +56,14 @@ final class Reactivite {
     }
 
     /// Une souris rapide envoie des centaines de crans par seconde, et chacun réveillerait Oculuris, ce qui coûte de l'énergie.
-    /// Seul le premier est écouté ; ensuite, on demande de temps en temps à macOS de quand date le dernier.
+    /// Un seul est donc écouté tous les 120 ms : assez pour savoir que le défilement continue.
     private func defilement() {
         guard suivi == nil else { return }
         // La fenêtre sous la souris n'est cherchée qu'au début du geste.
-        guetteur.masquer(fenetreSousLaSouris())
+        if guetteur.masquageEnCours { guetteur.prolongerMasquage() } else { guetteur.masquer(fenetreSousLaSouris()) }
         suivi = Task { [weak self] in
             self?.cesserDEcouter()
-            repeat {
-                self?.guetteur.prolongerMasquage()
-                try? await Task.sleep(nanoseconds: 120_000_000)
-            } while !Task.isCancelled && Guetteur.depuis([.scrollWheel]) < 0.2
+            try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled, let self else { return }
             self.suivi = nil
             self.ecouter()
