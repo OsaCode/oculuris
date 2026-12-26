@@ -1,11 +1,19 @@
-# Fabrique Oculuris pour Windows et joint son .exe à chaque version publiée. Peut aussi être lancé à la main, pour un essai, dans l'onglet Actions.
+# Fabrique Oculuris pour Windows et joint son .exe à chaque version publiée.
+# Peut aussi être lancé à la main dans l'onglet Actions : sans étiquette, pour un essai ; avec une étiquette (v1.2.3), pour joindre l'exe à cette version déjà publiée.
 name: Application Windows
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      etiquette:
+        description: "Version à laquelle joindre l'exe (v1.2.3), ou vide pour un simple essai"
+        required: false
+        default: ""
 permissions:
   contents: read
+env:
+  ETIQUETTE: ${{ github.event.release.tag_name || inputs.etiquette }}
 jobs:
   fabriquer:
     runs-on: windows-latest
@@ -16,11 +24,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Vérifier le numéro de version
-        if: github.event_name == 'release'
-        env:
-          ETIQUETTE: ${{ github.event.release.tag_name }}
+        if: env.ETIQUETTE != ''
         run: |
-          VERSION=$(grep -A1 CFBundleShortVersionString Info.plist | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')
+          # Clé et valeur peuvent être sur la même ligne : le fichier est lu d'un bloc.
+          VERSION=$(tr -d '\r\n' < Info.plist | grep -o 'CFBundleShortVersionString</key>[[:space:]]*<string>[0-9.]*' | grep -o '[0-9.]*$')
+          echo "Info.plist : $VERSION, étiquette : $ETIQUETTE"
           test "$ETIQUETTE" = "v$VERSION"
       - name: Essais du détecteur
         run: node tests/detecteur.test.js
@@ -45,7 +53,7 @@ jobs:
           path: sortie/Oculuris.exe
           retention-days: 14
   joindre:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || inputs.etiquette != ''
     needs: fabriquer
     runs-on: ubuntu-latest
     permissions:
@@ -58,5 +66,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          ETIQUETTE: ${{ github.event.release.tag_name }}
         run: gh release upload "$ETIQUETTE" Oculuris.exe --clobber
