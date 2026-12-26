@@ -129,7 +129,8 @@ public sealed class TexteRiche
             }
         }
         // Un paragraphe vide garde la hauteur d'une ligne, comme une ligne blanche sur Mac.
-        foreach (var p in d.Blocks.OfType<Paragraph>().Where(p => p.Inlines.Count == 0)) p.Inlines.Add(new Run("​"));
+        // La liste est figée avant : ajouter au document pendant qu'on le parcourt lève « la collection a été modifiée ».
+        foreach (var p in d.Blocks.OfType<Paragraph>().Where(p => p.Inlines.Count == 0).ToList()) p.Inlines.Add(new Run("​"));
         return d;
     }
 
@@ -194,5 +195,44 @@ public sealed class TexteRiche
             }
         }
         return Math.Ceiling(Math.Max(max, ligne)) + 2;
+    }
+}
+
+/// <summary>Texte en lecture seule qu'on peut sélectionner, sans le fond que le thème de Windows 11 donne aux champs de saisie :
+/// celui-ci devient blanc dès qu'on clique dedans, ce qui jure avec le verre de l'encart.</summary>
+public static class TexteLibre
+{
+    private static System.Windows.Controls.ControlTemplate? modele;
+
+    public static System.Windows.Controls.ControlTemplate Modele
+    {
+        get
+        {
+            if (modele != null) return modele;
+            var t = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Primitives.TextBoxBase));
+            var defil = new FrameworkElementFactory(typeof(System.Windows.Controls.ScrollViewer), "PART_ContentHost");
+            defil.SetValue(System.Windows.Controls.ScrollViewer.FocusableProperty, false);
+            defil.SetValue(System.Windows.Controls.ScrollViewer.BackgroundProperty, Brushes.Transparent);
+            defil.SetValue(System.Windows.Controls.ScrollViewer.PaddingProperty, new TemplateBindingExtension(System.Windows.Controls.Control.PaddingProperty));
+            defil.SetValue(System.Windows.Controls.ScrollViewer.VerticalScrollBarVisibilityProperty, new TemplateBindingExtension(System.Windows.Controls.ScrollViewer.VerticalScrollBarVisibilityProperty));
+            defil.SetValue(System.Windows.Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty, new TemplateBindingExtension(System.Windows.Controls.ScrollViewer.HorizontalScrollBarVisibilityProperty));
+            t.VisualTree = defil;
+            t.Seal();
+            return modele = t;
+        }
+    }
+
+    /// <summary>Un paragraphe sélectionnable, à la hauteur de son contenu.</summary>
+    public static System.Windows.Controls.RichTextBox Paragraphe(IEnumerable<Inline> morceaux, FontFamily police, double taille, Brush couleur, Thickness marge)
+    {
+        var p = new Paragraph { Margin = new Thickness(0) };
+        p.Inlines.AddRange(morceaux);
+        return new System.Windows.Controls.RichTextBox(new FlowDocument(p) { PagePadding = new Thickness(0), FontFamily = police, FontSize = taille, Foreground = couleur })
+        {
+            Template = Modele, IsReadOnly = true, IsUndoEnabled = false, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            Padding = new Thickness(0), Margin = marge, FocusVisualStyle = null, CaretBrush = Brushes.Transparent,
+            VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+            HorizontalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Disabled,
+        };
     }
 }

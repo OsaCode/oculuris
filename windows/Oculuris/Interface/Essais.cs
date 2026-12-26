@@ -199,6 +199,7 @@ public static class EssaiEncart
     private static object? Champ(object o, string nom) => o.GetType().GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(o);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetWindowDisplayAffinity(IntPtr h, out uint a);
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void mouse_event(uint f, int x, int y, uint d, IntPtr i);
 
     private static async Task Clic(System.Windows.Point p)
@@ -220,12 +221,66 @@ public static class EssaiEncart
     }
 
     /// <summary>Attrape l'encart par son titre, le déplace, le tient, puis le lâche ; note son cadre et le photographie au fil du geste.</summary>
+    /// <summary>Tient l'encart et le promène en rond pendant six secondes : temps de calcul du processus et plus longue attente du fil de l'interface.
+    /// Avec OCULURIS_CONCURRENCE=1, une lecture de l'écran simulée tourne à côté.</summary>
+    private static async Task MesurerGlisser(FenetreVerre f, System.Windows.Rect c0, string dossier)
+    {
+        var prise = new System.Windows.Point(c0.X + c0.Width / 2, c0.Y + 18);
+        SetCursorPos((int)prise.X, (int)prise.Y);
+        await Task.Delay(300);
+        var p = System.Diagnostics.Process.GetCurrentProcess();
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(300);
+        // Comme dans l'app : la lecture de l'écran tourne à côté et se sert du même miroir.
+        var arret = new System.Threading.CancellationTokenSource();
+        if (Environment.GetEnvironmentVariable("OCULURIS_CONCURRENCE") == "1")
+            _ = Task.Run(async () => { var b = System.Windows.Forms.Screen.PrimaryScreen!.Bounds; while (!arret.IsCancellationRequested) { Oculuris.Capture.Prendre(b, b.Width, b.Height); Oculuris.Capture.Grille(b, 320, 180); await Task.Delay(20); } });
+        double gel = 0; var tic = DateTime.UtcNow;
+        var veille = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(5) };
+        veille.Tick += (_, _) => { var m = DateTime.UtcNow; gel = Math.Max(gel, (m - tic).TotalMilliseconds); tic = m; };
+        veille.Start();
+        p.Refresh(); var cpu0 = p.TotalProcessorTime; var t0 = DateTime.UtcNow;
+        int pas = 0, retards = 0;
+        while ((DateTime.UtcNow - t0).TotalSeconds < 6)
+        {
+            double a = pas++ * 0.12;
+            SetCursorPos((int)(prise.X - 400 + 400 * Math.Cos(a)), (int)(prise.Y + 220 * Math.Sin(a)));
+            var avant = DateTime.UtcNow;
+            await Task.Delay(16);
+            if ((DateTime.UtcNow - avant).TotalMilliseconds > 50) retards++;
+        }
+        p.Refresh(); var cpu = (p.TotalProcessorTime - cpu0).TotalMilliseconds; var duree = (DateTime.UtcNow - t0).TotalMilliseconds;
+        veille.Stop(); arret.Cancel();
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(600);
+        System.IO.File.WriteAllText(Path.Combine(dossier, "mesure.txt"), $"calcul {cpu / duree * 100:0} % d'un cœur, pire attente du fil {gel:0} ms, pas en retard {retards}/{pas}\n");
+    }
+
     private static async Task Glisser(Encarts encarts, string dossier)
     {
         await Task.Delay(2500);
         var e = (Encart)Champ(encarts, "courant")!;
         var f = (FenetreVerre)Champ(e, "fenetre")!;
         var c0 = f.Cadre;
+        if (Environment.GetEnvironmentVariable("OCULURIS_MESURE") == "1") { await MesurerGlisser(f, c0, dossier); return; }
+        if (Environment.GetEnvironmentVariable("OCULURIS_ETIRER") == "1")
+        {
+            // Saisit le coin bas droit, le long du bord droit (la pointe est arrondie), et l'étire de 120 × 80 pixels.
+            SetCursorPos((int)c0.Right - 3, (int)c0.Bottom - 14);
+            await Task.Delay(200);
+            mouse_event(2, 0, 0, 0, IntPtr.Zero);
+            await Task.Delay(150);
+            for (int i = 1; i <= 20; i++) { SetCursorPos((int)c0.Right - 3 + i * 6, (int)c0.Bottom - 14 + i * 4); await Task.Delay(25); }
+            await Task.Delay(150);
+            mouse_event(4, 0, 0, 0, IntPtr.Zero);
+            await Task.Delay(1500);
+            var c1 = f.Cadre;
+            System.IO.File.WriteAllText(Path.Combine(dossier, "etirer.txt"), $"avant {c0.Width:0}x{c0.Height:0}, après {c1.Width:0}x{c1.Height:0}, visible {f.IsVisible}, à {c1.X:0},{c1.Y:0}\n");
+            var zone = new System.Drawing.Rectangle((int)c1.X - 40, (int)c1.Y - 40, (int)c1.Width + 80, (int)c1.Height + 80);
+            if (Oculuris.Capture.Prendre(zone, zone.Width, zone.Height) is { } im) Enregistrer(im, Path.Combine(dossier, "etire.png"));
+            System.Windows.Application.Current.Shutdown();
+            return;
+        }
         var w = new StringWriter();
         var debut = DateTime.UtcNow;
         int n = 0;
@@ -237,8 +292,8 @@ public static class EssaiEncart
                 w.WriteLine($"{(DateTime.UtcNow - debut).TotalMilliseconds,6:0} ms {quoi,-8} {c.X:0},{c.Y:0} {c.Width:0}x{c.Height:0}");
                 if (i % 3 == 0)
                 {
-                    var zone = new System.Drawing.Rectangle((int)c.X - 30, (int)c.Y - 30, (int)c.Width + 60, (int)c.Height + 60);
-                    var im = Oculuris.Capture.Prendre(zone, zone.Width / 2, zone.Height / 2);
+                    var zone = new System.Drawing.Rectangle((int)c.X - 80, (int)c.Y - 80, (int)c.Width + 160, (int)c.Height + 160);
+                    var im = Oculuris.Capture.Prendre(zone, zone.Width, zone.Height);
                     if (im != null) Enregistrer(im, Path.Combine(dossier, $"{n++:00}-{quoi}.png"));
                 }
                 await Task.Delay(40);
@@ -267,6 +322,66 @@ public static class EssaiEncart
     }
 
     /// <summary>Ce que fait une capture d'écran de l'utilisateur : l'encart paraît dans l'image, un clic dans l'outil ne le ferme pas, puis il se cache à nouveau.</summary>
+    /// <summary>Photo de l'encart et de ce qui l'entoure, pour comparer l'allure du verre.</summary>
+    private static async Task Photo(Encarts encarts, string fichier)
+    {
+        await Task.Delay(3000);
+        var f = (FenetreVerre)Champ((Encart)Champ(encarts, "courant")!, "fenetre")!;
+        // Visible des captures pendant la photo, malgré les retraits de l'encart pour photographier son fond.
+        var garde = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        garde.Tick += (_, _) => Natif.SetWindowDisplayAffinity(f.Poignee, 0);
+        garde.Start();
+        await Task.Delay(300);
+        var c = f.Cadre;
+        var zone = new System.Drawing.Rectangle((int)c.X - 40, (int)c.Y - 40, (int)c.Width + 80, (int)c.Height + 80);
+        if (Oculuris.Capture.Prendre(zone, zone.Width, zone.Height) is { } im) Enregistrer(im, fichier);
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Ombre de l'encart : écart moyen des pixels sur une bande de 24 pixels sous lui (et à droite), entre l'encart affiché et masqué.
+    /// L'encart reste visible des captures pendant la mesure.</summary>
+    private static async Task MesurerOmbre(Encarts encarts, string fichier)
+    {
+        await Task.Delay(2500);
+        var f = (FenetreVerre)Champ((Encart)Champ(encarts, "courant")!, "fenetre")!;
+        var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        t.Tick += (_, _) => Natif.SetWindowDisplayAffinity(f.Poignee, 0);
+        t.Start();
+        var w = new StringWriter();
+        async Task Mesurer(string etape)
+        {
+            var c = f.Cadre;
+            var bas = new System.Drawing.Rectangle((int)c.X + 20, (int)c.Bottom + 1, (int)c.Width - 40, 60);
+            var droite = new System.Drawing.Rectangle((int)c.Right + 1, (int)c.Y + 20, 40, (int)c.Height - 40);
+            await Task.Delay(400);
+            // Par GDI : la duplication du bureau ne voit presque pas les ombres.
+            var a = Oculuris.Capture.PrendreGdi(bas, bas.Width, bas.Height); var ad = Oculuris.Capture.PrendreGdi(droite, droite.Width, droite.Height);
+            f.Voilee = true;
+            await Task.Delay(400);
+            var b = Oculuris.Capture.PrendreGdi(bas, bas.Width, bas.Height); var bd = Oculuris.Capture.PrendreGdi(droite, droite.Width, droite.Height);
+            f.Voilee = false;
+            w.WriteLine($"{etape,-22} dessous {Ecart(a, b):0.00}, à droite {Ecart(ad, bd):0.00}");
+        }
+        await Mesurer("ouvert");
+        var c0 = f.Cadre;
+        // Un clic dans le corps de l'encart, puis un déplacement par son titre, comme à la main.
+        await Clic(new System.Windows.Point(c0.X + c0.Width / 2, c0.Bottom - 30));
+        await Mesurer("après un clic dedans");
+        SetCursorPos((int)(c0.X + c0.Width / 2), (int)c0.Y + 18);
+        await Task.Delay(150);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        for (int i = 1; i <= 15; i++) { SetCursorPos((int)(c0.X + c0.Width / 2) - i * 6, (int)c0.Y + 18 + i * 4); await Task.Delay(30); }
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(800);
+        await Mesurer("après un déplacement");
+        Natif.SetForegroundWindow(f.Poignee);
+        await Task.Delay(300);
+        await Mesurer("au premier plan");
+        t.Stop();
+        System.IO.File.WriteAllText(fichier, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
     private static async Task Capturer(Encarts encarts, string sortie)
     {
         await Task.Delay(2500);
@@ -308,6 +423,7 @@ public static class EssaiEncart
         var haut = enfant.PointToScreen(new System.Windows.Point(0, 0));
         var bas = enfant.PointToScreen(new System.Windows.Point(enfant.ActualWidth, enfant.ActualHeight));
         w.WriteLine($"liste {haut} -> {bas}");
+        if (System.Windows.PresentationSource.FromVisual(enfant) is System.Windows.Interop.HwndSource hs && GetWindowDisplayAffinity(hs.Handle, out var aff)) w.WriteLine($"liste cachée à la lecture de l'écran : {aff == 0x11}");
         // Un point de la liste sous l'encart, sinon le dernier de la liste.
         double y = Math.Max(f.Cadre.Bottom + 15, haut.Y + 15);
         if (y > bas.Y - 5) y = bas.Y - 10;
@@ -324,10 +440,15 @@ public static class EssaiEncart
     public static void Montrer(double x, double y)
     {
         var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+#pragma warning disable WPF0001
+        // Le même thème que l'app : il change l'allure des fenêtres.
+        app.ThemeMode = Environment.GetEnvironmentVariable("OCULURIS_SOMBRE") is { } force ? (force == "1" ? System.Windows.ThemeMode.Dark : System.Windows.ThemeMode.Light) : System.Windows.ThemeMode.System;
+#pragma warning restore WPF0001
         app.Startup += (_, _) =>
         {
             var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
             Souris.Demarrer();
+            CaptureUtilisateur.SurveillerSurgissantes();
             var encarts = new Encarts(new Bibliotheque(), d.Codes);
             encarts.Completer = (r, s) => d.Completer(r, s);
             var r = d.Detecter("Selon l'article 1240, tout fait quelconque", "").First();
@@ -335,6 +456,8 @@ public static class EssaiEncart
             if (Environment.GetEnvironmentVariable("OCULURIS_SORTIE") is { } sortie) _ = Cliquer(encarts, sortie);
             if (Environment.GetEnvironmentVariable("OCULURIS_CAPTURE") is { } fichier) _ = Capturer(encarts, fichier);
             if (Environment.GetEnvironmentVariable("OCULURIS_GLISSER") is { } dossier) _ = Glisser(encarts, dossier);
+            if (Environment.GetEnvironmentVariable("OCULURIS_PHOTO") is { } photo) _ = Photo(encarts, photo);
+            if (Environment.GetEnvironmentVariable("OCULURIS_OMBRE") is { } ombre) _ = MesurerOmbre(encarts, ombre);
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             t.Tick += (_, _) => app.Shutdown();
             t.Start();

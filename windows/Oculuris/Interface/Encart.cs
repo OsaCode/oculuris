@@ -97,6 +97,11 @@ public partial class FenetreVerre : Flottante
     /// <summary>Ce qu'il y a derrière la fenêtre, flouté : les fenêtres d'Oculuris échappent aux captures, elles ne se voient donc pas elles-mêmes.</summary>
     private readonly System.Windows.Controls.Image derriere = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
     private readonly Grid racineVerre = new();
+    /// <summary>Le filet autour du verre. Les coins arrondis par Windows 11 viennent avec une ombre : l'encart est arrondi par une découpe
+    /// de sa fenêtre (Arrondir), et ce filet est dessiné ici.</summary>
+    private readonly Border filet = new() { CornerRadius = new CornerRadius(RayonCoins), BorderThickness = new Thickness(1), IsHitTestVisible = false };
+    public const double RayonCoins = 8;
+    private (int l, int h) decoupe;
     private readonly DispatcherTimer rafraichir = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool aRafraichir;
     private bool enRetrait;
@@ -107,6 +112,7 @@ public partial class FenetreVerre : Flottante
         Background = new SolidColorBrush(Theme.Fond);
         racineVerre.Children.Add(derriere);
         racineVerre.Children.Add(Fond);
+        racineVerre.Children.Add(filet);
         Content = racineVerre;
         ChangerVerre();
         PreviewKeyDown += (_, e) =>
@@ -121,16 +127,19 @@ public partial class FenetreVerre : Flottante
         {
             if (IsVisible) { Photographier(); rafraichir.Interval = TimeSpan.FromSeconds(Rythme.EconomeChoisi ? 3 : 1); rafraichir.Start(); }
             else rafraichir.Stop();
+            if (!IsVisible) Deplacee = false;
             if (!IsVisible && phase != Phase.Repos) Terminer();
+            // La copie qui rebondit est préparée au calme : la créer au moment du lâcher ferait un à-coup.
+            if (IsVisible && fantome == null && !Sobre) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { fantome ??= new Fantome(); fantome.Creer(); });
         };
     }
 
     private const int WS_THICKFRAME = 0x40000, GWL_STYLE = -16, WM_NCCALCSIZE = 0x83, WM_NCHITTEST = 0x84, WM_NCACTIVATE = 0x86, WM_WINDOWPOSCHANGED = 0x47;
-    private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2, WM_MOVING = 0x216, WM_EXITSIZEMOVE = 0x232;
+    private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2, WM_MOVING = 0x216, WM_ENTERSIZEMOVE = 0x231, WM_EXITSIZEMOVE = 0x232;
 
     protected override void Preparer()
     {
-        // Le cadre épais donne l'ombre et les coins arrondis de Windows 11 ; sa place est rendue au contenu par WM_NCCALCSIZE.
+        // Le cadre épais laisse Windows étirer l'encart par ses bords ; sa place est rendue au contenu par WM_NCCALCSIZE.
         Natif.SetWindowLong(Poignee, GWL_STYLE, Natif.GetWindowLong(Poignee, GWL_STYLE) | WS_THICKFRAME);
         HwndSource.FromHwnd(Poignee)?.AddHook(Messages);
         Verre.Appliquer(Poignee);
@@ -145,9 +154,11 @@ public partial class FenetreVerre : Flottante
         if (msg == WM_NCHITTEST && ResizeMode == ResizeMode.NoResize) { traite = true; return new IntPtr(1); }
         // Saisi par le haut, l'encart se soulève ; il se repose quand on le lâche.
         if (msg == WM_NCLBUTTONDOWN && w == (IntPtr)HTCAPTION) Soulever();
+        if (msg == WM_ENTERSIZEMOVE) Deplacee = true;
         if (msg == WM_MOVING) AjusterDeplacement(l);
-        if (msg == WM_EXITSIZEMOVE) Reposer();
-        if (msg == WM_WINDOWPOSCHANGED && IsVisible && !aRafraichir && !Relief)
+        if (msg == WM_EXITSIZEMOVE) { Deplacee = false; Reposer(); }
+        if (msg == WM_WINDOWPOSCHANGED) Arrondir();
+        if (msg == WM_WINDOWPOSCHANGED && IsVisible && !aRafraichir)
         {
             // Déplacée ou étirée : le fond est refait juste après, une seule fois par image.
             aRafraichir = true;
@@ -155,6 +166,18 @@ public partial class FenetreVerre : Flottante
         }
         return IntPtr.Zero;
     }
+
+    /// <summary>Découpe la fenêtre en rectangle aux coins arrondis, à chaque changement de taille.</summary>
+    private void Arrondir()
+    {
+        if (Poignee == IntPtr.Zero || !Natif.GetWindowRect(Poignee, out var r) || (r.Width, r.Height) == decoupe) return;
+        decoupe = (r.Width, r.Height);
+        // Un pixel de moins que le filet : la découpe, sans lissage, laisse ainsi sa courbe entière.
+        int d = (int)Math.Round(2 * (RayonCoins * VisualTreeHelper.GetDpi(this).DpiScaleX - 1));
+        SetWindowRgn(Poignee, CreateRoundRectRgn(0, 0, r.Width + 1, r.Height + 1, d, d), true);
+    }
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int l, int h);
+    [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redessiner);
 
     /// <summary>Capture la zone sous la fenêtre. Pour le verre dépoli, en petit : le flou n'a pas besoin de détails, et c'est bien plus léger.</summary>
     private void Photographier()
@@ -169,23 +192,48 @@ public partial class FenetreVerre : Flottante
         if (Visible && !enRetrait)
         {
             enRetrait = true;
+            var copie = fantome?.Poignee ?? IntPtr.Zero;
             Natif.SetWindowDisplayAffinity(Poignee, Natif.WDA_EXCLUDEFROMCAPTURE);
+            if (copie != IntPtr.Zero) Natif.SetWindowDisplayAffinity(copie, Natif.WDA_EXCLUDEFROMCAPTURE);
             var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
-            t.Tick += (_, _) => { t.Stop(); Photographier(); enRetrait = false; Natif.SetWindowDisplayAffinity(Poignee, 0); };
+            t.Tick += (_, _) => { t.Stop(); Photographier(); enRetrait = false; Natif.SetWindowDisplayAffinity(Poignee, 0); if (copie != IntPtr.Zero) Natif.SetWindowDisplayAffinity(copie, 0); };
             t.Start();
             return;
         }
-        Image? i;
-        try { i = Capture.Prendre(new System.Drawing.Rectangle((int)c.X, (int)c.Y, (int)c.Width, (int)c.Height), l, h); }
-        catch { i = null; }
-        if (i == null) return;
-        var b = BitmapSource.Create(i.Largeur, i.Hauteur, 96, 96, PixelFormats.Bgr32, null, i.Pixels, i.Largeur * 4);
-        b.Freeze();
-        derriere.Source = b;
-        derriere.Effect = depoli ? new BlurEffect { Radius = 28, KernelType = KernelType.Gaussian, RenderingBias = RenderingBias.Performance } : null;
-        // Le flou s'estompe sur les bords : l'image déborde un peu pour garder des bords nets.
-        derriere.Margin = depoli ? new Thickness(-40) : new Thickness(0);
+        var zone = new System.Drawing.Rectangle((int)c.X, (int)c.Y, (int)c.Width, (int)c.Height);
+        BitmapSource? Prendre()
+        {
+            Image? i;
+            try { i = Capture.Prendre(zone, l, h); }
+            catch { i = null; }
+            if (i == null) return null;
+            // Le flou du verre, fait ici une fois sur la petite image : environ celui de l'ancien effet de rayon 28.
+            if (depoli) i.Flouter(1);
+            var b = BitmapSource.Create(i.Largeur, i.Hauteur, 96, 96, PixelFormats.Bgr32, null, i.Pixels, i.Largeur * 4);
+            b.Freeze();
+            return b;
+        }
+        void Appliquer(BitmapSource? b)
+        {
+            if (b == null) return;
+            // Pendant le geste, l'encart est caché : seule sa copie a besoin du fond. Il le reprend en se reposant.
+            if (phase == Phase.Repos) derriere.Source = b;
+            fantome?.Fond(b);
+        }
+        // En mode d'essai, la fenêtre ne s'est retirée des captures que pour cet instant.
+        if (Visible) { Appliquer(Prendre()); return; }
+        // Hors du fil de l'interface : la lecture de l'écran peut tenir l'accès à l'écran, et l'interface ne doit jamais l'attendre.
+        // Une seule capture à la fois ; les demandes faites entre-temps n'en font qu'une, à la fin.
+        if (captureEnCours) { captureARefaire = true; return; }
+        captureEnCours = true;
+        Task.Run(Prendre).ContinueWith(t => Dispatcher.BeginInvoke(() =>
+        {
+            captureEnCours = false;
+            Appliquer(t.IsCompletedSuccessfully ? t.Result : null);
+            if (captureARefaire) { captureARefaire = false; Photographier(); }
+        }));
     }
+    private bool captureEnCours, captureARefaire;
 
     /// <summary>Applique la translucidité choisie, et le mode clair ou sombre.</summary>
     public void ChangerVerre()
@@ -196,6 +244,7 @@ public partial class FenetreVerre : Flottante
         double socle = Theme.Sombre ? 0.7 : 0.55;
         double voile = Verre.Depoli ? socle + (1 - socle) * Verre.Voile : Verre.Voile;
         Fond.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(voile * 255), f.R, f.G, f.B));
+        filet.BorderBrush = new SolidColorBrush(Theme.Sombre ? Color.FromRgb(0x68, 0x68, 0x68) : Color.FromRgb(0xD2, 0xD2, 0xD2));
         if (Poignee != IntPtr.Zero) { Verre.Appliquer(Poignee); Photographier(); }
     }
 }
@@ -266,7 +315,7 @@ public sealed class Encart
     {
         IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0),
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsUndoEnabled = false,
-        FocusVisualStyle = null, CaretBrush = Brushes.Transparent,
+        FocusVisualStyle = null, CaretBrush = Brushes.Transparent, Template = TexteLibre.Modele,
     };
     private readonly ScrollViewer defilementColonnes = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid colonnes = new();
@@ -526,13 +575,13 @@ public sealed class Encart
         ancrage = null;
         SurveillerClics();
         // Une réponse locale arrive presque aussitôt : l'encart attend un instant pour s'ouvrir directement à sa taille.
-        fenetre.Opacity = 0;
         fenetre.Creer();
+        fenetre.Voilee = true;
         Charger(lue, verifier);
         fenetre.Montrer();
         var numero = demande;
         var minuterie = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-        minuterie.Tick += (_, _) => { minuterie.Stop(); fenetre.Opacity = 1; };
+        minuterie.Tick += (_, _) => { minuterie.Stop(); fenetre.Voilee = false; };
         minuterie.Start();
     }
 
@@ -622,18 +671,21 @@ public sealed class Encart
             if (numero == demande && fenetre.IsVisible)
             {
                 Remplir(c, r);
-                fenetre.Opacity = 1;
+                Devoiler();
             }
         }
     }
 
+    /// <summary>Montre l'encart rempli, une fois sa taille prise.</summary>
+    private void Devoiler() => fenetre.Dispatcher.BeginInvoke(DispatcherPriority.Render, () => fenetre.Voilee = false);
+
     private void DemanderSource(Reference r)
     {
-        fenetre.Opacity = 1;
         enQuestion = true;
         Remplir(new Contenu { Titre = r.Titre, Details = new() { "De quel texte vient cet article ?" }, Corps = "" }, r);
         // La dernière réponse est proposée : dans un même cours, c'est souvent la même.
         champSource.Text = Preferences.Texte("derniereSource") ?? "";
+        Devoiler();
         fenetre.PrendreClavier();
         fenetre.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
@@ -878,6 +930,8 @@ public sealed class Encart
         {
             if (numero != demande || !fenetre.IsVisible || contenu is not { } c || reference is not { } actuelle) return;
             c = c.Copie();
+            // Un nouvel échec remplace le précédent au lieu de s'y ajouter.
+            c.Details.RemoveAll(d => d.StartsWith("Partie inaccessible : "));
             c.Details.Add($"Partie inaccessible : {x.Message}");
             Remplir(c, actuelle);
         }
@@ -1115,6 +1169,7 @@ public sealed class Encart
         {
             if (contenu is not { } actuel) return;
             c = actuel.Copie();
+            c.Details.RemoveAll(d => d.StartsWith("Version inaccessible : "));
             c.Details.Add($"Version inaccessible : {e.Message}");
         }
         if (numero == demande && fenetre.IsVisible) Remplir(c, r);
@@ -1140,13 +1195,10 @@ public sealed class Encart
             for (int cote = 0; cote < 2; cote++)
             {
                 var morceaux = cote == 0 ? l.Gauche : l.Droite;
-                var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = Theme.Serif, FontSize = 15, Foreground = Theme.Texte, Margin = new Thickness(0, 0, 0, i + 1 < e.Lignes.Count ? 8 : 0) };
-                foreach (var m in morceaux ?? new())
-                {
-                    var run = new Run(m.Texte);
-                    if (m.Change) run.Foreground = cote == 0 ? Theme.Rouge : Theme.Vert;
-                    tb.Inlines.Add(run);
-                }
+                // Sélectionnable, comme le texte de l'article.
+                var runs = (morceaux ?? new()).Select(m => { var run = new Run(m.Texte); if (m.Change) run.Foreground = cote == 0 ? Theme.Rouge : Theme.Vert; return (Inline)run; }).ToList();
+                var tb = TexteLibre.Paragraphe(runs, Theme.Serif, 15, Theme.Texte, new Thickness(0, 0, 0, i + 1 < e.Lignes.Count ? 8 : 0));
+                tb.PreviewMouseLeftButtonDown += (_, _) => fenetre.PrendreClavier();
                 Case(tb, i + 1, cote * 2);
             }
         }

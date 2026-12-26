@@ -232,6 +232,8 @@ public static class Souris
 /// <summary>Fond translucide des encarts : un verre dépoli (flou acrylique) ou clair, avec un voile réglable.</summary>
 public static class Verre
 {
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)] private struct Marges { public int Gauche, Droite, Haut, Bas; }
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmExtendFrameIntoClientArea(IntPtr h, ref Marges m);
     public const double Rayon = 14;
 
     public static bool Depoli
@@ -251,16 +253,19 @@ public static class Verre
     /// <summary>Densité du voile. Le verre dépoli est lisible seul ; le clair en garde toujours un peu.</summary>
     public static double Voile => 1 - (Depoli ? 1 : 0.88) * Translucidite;
 
-    /// <summary>Mode sombre, coins arrondis. Le flou lui-même est dessiné par la fenêtre (voir FenetreVerre).</summary>
+    /// <summary>Mode sombre. Le flou, les coins arrondis et le filet sont dessinés par la fenêtre (voir FenetreVerre).</summary>
     public static void Appliquer(IntPtr hwnd)
     {
         int sombre = Theme.Sombre ? 1 : 0;
         Natif.DwmSetWindowAttribute(hwnd, Natif.DWMWA_USE_IMMERSIVE_DARK_MODE, ref sombre, sizeof(int));
-        int coins = 2;
+        // Ni coins arrondis ni bord de Windows : ses coins arrondis viennent avec une ombre.
+        int coins = 1 /* DWMWCP_DONOTROUND */;
         Natif.DwmSetWindowAttribute(hwnd, Natif.DWMWA_WINDOW_CORNER_PREFERENCE, ref coins, sizeof(int));
-        // Un filet clair autour du verre, comme sur Mac (couleur en 0x00BBGGRR).
-        int bord = Theme.Sombre ? 0x00686868 : 0x00D2D2D2;
+        int bord = unchecked((int)0xFFFFFFFE) /* DWMWA_COLOR_NONE */;
         Natif.DwmSetWindowAttribute(hwnd, Natif.DWMWA_BORDER_COLOR, ref bord, sizeof(int));
+        // Le thème Windows 11 de WPF étend le cadre de Windows dans la fenêtre : c'est ce qui lui vaut l'ombre. L'extension est remise à zéro.
+        var marges = new Marges();
+        DwmExtendFrameIntoClientArea(hwnd, ref marges);
     }
 }
 
@@ -278,8 +283,48 @@ public static class CaptureUtilisateur
 
     public static void Inscrire(IntPtr h)
     {
-        lock (verrou) fenetres.Add(h);
+        lock (verrou)
+        {
+            if (fenetres.Contains(h)) return;
+            if (fenetres.Count > 64) fenetres.RemoveAll(x => !Natif.IsWindow(x));
+            fenetres.Add(h);
+        }
         if (!Flottante.Visible && !enCours) Natif.HorsCapture(h);
+    }
+
+    private static Natif.WinEventProc? rappelApparition;
+
+    /// <summary>Menus, listes déroulantes et bulles d'aide d'Oculuris sont des fenêtres à part : cachées elles aussi à la lecture de l'écran,
+    /// pour que les articles qu'elles nomment ne soient pas pris pour du texte à l'écran. À appeler une fois, sur le fil de l'interface.</summary>
+    public static void SurveillerSurgissantes()
+    {
+        if (rappelApparition != null) return;
+        rappelApparition = (_, _, h, objet, enfant, _, _) =>
+        {
+            if (objet != 0 || enfant != 0 || h == IntPtr.Zero || Natif.GetAncestor(h, 2) != h) return;
+            int style = Natif.GetWindowLong(h, -16);
+            const int WS_POPUP = unchecked((int)0x80000000), WS_CAPTION = 0xC00000;
+            if ((style & WS_POPUP) == 0 || (style & WS_CAPTION) == WS_CAPTION) return;
+            Inscrire(h);
+        };
+        Natif.SetWinEventHook(0x8002, 0x8002, IntPtr.Zero, rappelApparition, (uint)Environment.ProcessId, 0, Natif.WINEVENT_OUTOFCONTEXT);
+    }
+
+    private static Natif.WinEventProc? rappelPremierPlan;
+
+    /// <summary>L'application Capture d'écran, ouverte puis lancée par son bouton « Nouveau » : aucune touche ne l'annonce. Dès qu'elle passe
+    /// au premier plan, les encarts redeviennent visibles des captures, et le restent tant qu'elle ou son voile de sélection est devant.
+    /// À appeler une fois, sur le fil de l'interface.</summary>
+    public static void SurveillerOutil()
+    {
+        if (rappelPremierPlan != null) return;
+        rappelPremierPlan = (_, _, _, _, _, _, _) =>
+        {
+            if (enCours || !OutilAuPremierPlan()) return;
+            Commencer();
+            Surveiller();
+        };
+        Natif.SetWinEventHook(0x0003 /* EVENT_SYSTEM_FOREGROUND */, 0x0003, IntPtr.Zero, rappelPremierPlan, 0, 0, Natif.WINEVENT_OUTOFCONTEXT);
     }
 
     /// <summary>Sur le fil du crochet : rend les fenêtres visibles des captures.</summary>

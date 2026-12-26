@@ -1,15 +1,22 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Oculuris;
 
 /// <summary>Comme sur Mac : attrapé, l'encart grossit un peu, comme s'il se rapprochait, et tremble tant qu'il est tenu ;
 /// lâché, il s'écrase en s'étalant, rebondit à peine, puis reprend sa forme.
-/// La fenêtre grandit avec lui (Windows ne laisse rien dépasser d'une fenêtre), et son contenu, de taille fixe, est agrandi d'autant.</summary>
+/// Le cadre que Windows dessine autour d'une fenêtre ne peut pas se déformer : pendant le geste, l'encart est caché (sans cesser d'exister,
+/// Windows continue de le déplacer) et une copie de lui, cadre et coins arrondis compris, bouge à sa place dans une fenêtre transparente.
+/// Elle reprend le fond flouté de l'encart à mesure qu'il se déplace. La lecture de l'écran est en pause pendant ce temps (voir Deplacee).</summary>
 public partial class FenetreVerre
 {
+    /// <summary>Un encart est en train d'être déplacé ou étiré : la lecture de l'écran se met en pause, pour laisser l'accès à l'écran à la capture de son fond.</summary>
+    public static volatile bool Deplacee;
+
     private const double Prise = 1.03;
     /// <summary>Le tremblement, suite irrégulière : un va-et-vient parfait aurait l'air mécanique. Angle relatif, décalages en points.</summary>
     private static readonly (double a, double x, double y)[] pas =
@@ -18,38 +25,41 @@ public partial class FenetreVerre
     private enum Phase { Repos, Soulevement, Tenu, Retombee }
     private Phase phase = Phase.Repos;
     private DateTime debutPhase;
-    /// <summary>Le cadre que la fenêtre aurait sans relief, en pixels du bureau ; elle est agrandie autour de son centre.</summary>
-    private Natif.RECT logique;
-    /// <summary>Le cadre sans relief et la souris au moment de la prise : la fenêtre suit la souris d'autant.</summary>
-    private Natif.RECT logiqueDepart;
-    private Natif.POINT sourisDepart;
     private double sx = 1, sy = 1, angle, dx, dy;
     private (double sx, double sy, double angle, double dx, double dy) depart;
-    private readonly ScaleTransform agrandi = new();
-    private readonly RotateTransform tourne = new();
-    private readonly TranslateTransform decale = new();
+    private Fantome? fantome;
     private bool abonneRendu;
-
-    /// <summary>Vrai pendant l'animation : la fenêtre change de taille sans que le fond flouté soit refait à chaque image.</summary>
-    private bool Relief => phase is Phase.Soulevement or Phase.Retombee;
+    private DateTime derniereImage;
 
     /// <summary>« Effets d'animation » coupés dans Windows : rien ne bouge.</summary>
     private static bool Sobre => !SystemParameters.ClientAreaAnimation;
+
+    private bool voilee;
+    /// <summary>Encart encore en chargement : caché par Windows jusqu'à ce qu'il soit rempli et à sa taille. L'opacité d'une fenêtre
+    /// sans transparence ne fait rien sous Windows : il paraissait un instant, petit et vide.</summary>
+    public bool Voilee
+    {
+        get => voilee;
+        set { voilee = value; if (Poignee != IntPtr.Zero) Cacher(phase != Phase.Repos); }
+    }
+
+    private void Cacher(bool cache)
+    {
+        int v = cache || voilee ? 1 : 0;
+        Natif.DwmSetWindowAttribute(Poignee, 13 /* DWMWA_CLOAK */, ref v, sizeof(int));
+    }
 
     private void Soulever()
     {
         if (Sobre || Poignee == IntPtr.Zero || !Natif.GetWindowRect(Poignee, out var r)) return;
         if (phase == Phase.Repos)
         {
-            logique = r;
-            // Le contenu garde sa taille : seul le dessin est agrandi.
-            racineVerre.Width = racineVerre.ActualWidth;
-            racineVerre.Height = racineVerre.ActualHeight;
-            racineVerre.RenderTransformOrigin = new Point(0.5, 0.5);
-            racineVerre.RenderTransform = new TransformGroup { Children = { agrandi, tourne, decale } };
+            fantome ??= new Fantome();
+            if (!fantome.Copier(this, Fond, derriere.Source as BitmapSource)) return;
+            fantome.Suivre(r);
+            fantome.Montrer();
+            Cacher(true);
         }
-        logiqueDepart = logique;
-        Natif.GetCursorPos(out sourisDepart);
         Commencer(Phase.Soulevement);
     }
 
@@ -58,21 +68,11 @@ public partial class FenetreVerre
         if (phase is Phase.Soulevement or Phase.Tenu) Commencer(Phase.Retombee);
     }
 
-    /// <summary>Pendant que Windows déplace la fenêtre, il part de sa taille agrandie : on remplace le cadre qu'il propose par celui
-    /// qui suit la souris depuis la prise, agrandi autour de son centre.</summary>
+    /// <summary>Windows déplace l'encart caché ; la copie le suit.</summary>
     private void AjusterDeplacement(IntPtr l)
     {
-        if (phase == Phase.Repos || !Natif.GetCursorPos(out var p)) return;
-        int x = p.X - sourisDepart.X, y = p.Y - sourisDepart.Y;
-        logique = new Natif.RECT { Left = logiqueDepart.Left + x, Top = logiqueDepart.Top + y, Right = logiqueDepart.Right + x, Bottom = logiqueDepart.Bottom + y };
-        Marshal.StructureToPtr(Agrandir(logique), l, false);
-    }
-
-    private Natif.RECT Agrandir(Natif.RECT r)
-    {
-        double cx = (r.Left + r.Right) / 2.0, cy = (r.Top + r.Bottom) / 2.0, w = r.Width * sx, h = r.Height * sy;
-        int g = (int)Math.Round(cx - w / 2), t = (int)Math.Round(cy - h / 2);
-        return new Natif.RECT { Left = g, Top = t, Right = g + (int)Math.Round(w), Bottom = t + (int)Math.Round(h) };
+        if (phase == Phase.Repos || fantome == null) return;
+        fantome.Suivre(Marshal.PtrToStructure<Natif.RECT>(l));
     }
 
     private void Commencer(Phase p)
@@ -91,8 +91,12 @@ public partial class FenetreVerre
 
     private void Animer(object? o, EventArgs e)
     {
-        double t = (DateTime.UtcNow - debutPhase).TotalSeconds;
-        double w = Math.Max(1, racineVerre.Width), h = Math.Max(1, racineVerre.Height);
+        if (fantome == null) { Terminer(); return; }
+        // Soixante images par seconde suffisent : un écran plus rapide redessinerait la copie bien plus souvent pour rien.
+        var maintenant = DateTime.UtcNow;
+        if ((maintenant - derniereImage).TotalMilliseconds < 15) return;
+        derniereImage = maintenant;
+        double t = (maintenant - debutPhase).TotalSeconds;
         switch (phase)
         {
             case Phase.Soulevement:
@@ -106,15 +110,15 @@ public partial class FenetreVerre
                 }
             case Phase.Tenu:
                 {
-                    // Même amplitude au bord, environ un point et demi, quelle que soit la taille de l'encart.
-                    double amplitude = Math.Min(0.009, 1.5 / Math.Max(1, Math.Max(w, h) / 2)) * 180 / Math.PI;
-                    double u = (t % 0.6) / 0.6 * (pas.Length - 1);
+                    // Même amplitude au bord, environ trois points, quelle que soit la taille de l'encart ; un cycle par seconde.
+                    double amplitude = Math.Min(0.018, 3 / Math.Max(1, Math.Max(fantome.Largeur, fantome.Hauteur) / 2)) * 180 / Math.PI;
+                    double u = (t % 1.0) / 1.0 * (pas.Length - 1);
                     int i = (int)u;
                     double f = u - i;
                     (double a, double x, double y) P(int n) => pas[Math.Clamp(n, 0, pas.Length - 1)];
                     angle = Courbe(P(i - 1).a, P(i).a, P(i + 1).a, P(i + 2).a, f) * amplitude;
-                    dx = Courbe(P(i - 1).x, P(i).x, P(i + 1).x, P(i + 2).x, f);
-                    dy = Courbe(P(i - 1).y, P(i).y, P(i + 1).y, P(i + 2).y, f);
+                    dx = 2 * Courbe(P(i - 1).x, P(i).x, P(i + 1).x, P(i + 2).x, f);
+                    dy = 2 * Courbe(P(i - 1).y, P(i).y, P(i + 1).y, P(i + 2).y, f);
                     break;
                 }
             case Phase.Retombee:
@@ -135,29 +139,108 @@ public partial class FenetreVerre
             default:
                 return;
         }
-        // Tourné ou décalé, le dessin couvre encore toute la fenêtre : on l'agrandit juste ce qu'il faut.
-        double rad = Math.Abs(angle) * Math.PI / 180;
-        double couvre = Math.Cos(rad) + Math.Sin(rad) * Math.Max(w / h, h / w) + 2 * Math.Max(Math.Abs(dx), Math.Abs(dy)) / Math.Min(w, h);
-        agrandi.ScaleX = sx * couvre;
-        agrandi.ScaleY = sy * couvre;
-        tourne.Angle = angle;
-        decale.X = dx;
-        decale.Y = dy;
-        if (phase != Phase.Tenu || t < 0.02) Placer(Agrandir(logique));
+        fantome.Deformer(sx, sy, angle, dx, dy);
     }
-
-    private void Placer(Natif.RECT r) =>
-        Natif.SetWindowPos(Poignee, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, Natif.SWP_NOZORDER | Natif.SWP_NOACTIVATE);
 
     private void Terminer()
     {
         phase = Phase.Repos;
         sx = sy = 1; angle = dx = dy = 0;
-        CompositionTarget.Rendering -= Animer;
-        abonneRendu = false;
-        Placer(logique);
-        racineVerre.RenderTransform = Transform.Identity;
-        racineVerre.Width = racineVerre.Height = double.NaN;
-        Photographier();
+        if (abonneRendu) { CompositionTarget.Rendering -= Animer; abonneRendu = false; }
+        if (Poignee != IntPtr.Zero)
+        {
+            // Pendant le geste, seul le fond de la copie suivait : l'encart le reprend tel quel avant de réapparaître, puis le rafraîchit.
+            if (fantome?.FondActuel is { } b) derriere.Source = b;
+            Cacher(false);
+            Photographier();
+        }
+        // L'encart réapparaît d'abord, la copie s'efface à l'image suivante : rien ne clignote.
+        var f = fantome;
+        if (f != null) _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () => { if (phase == Phase.Repos) f.Hide(); });
+    }
+}
+
+/// <summary>La copie de l'encart qui bouge pendant qu'on le tient : son image, sur le même fond flouté, avec le cadre, les coins arrondis
+/// d'une fenêtre de Windows 11, dans une fenêtre transparente un peu plus grande, où elle s'étale.</summary>
+public sealed class Fantome : Flottante
+{
+    /// <summary>Place autour de l'encart pour qu'il s'y étale en rebondissant, en points.</summary>
+    private const double Marge = 24, Rayon = 8;
+    private readonly Border carte = new() { CornerRadius = new CornerRadius(Rayon), BorderThickness = new Thickness(1) };
+    private readonly Grid interieur = new();
+    private readonly System.Windows.Controls.Image fond = new() { Stretch = Stretch.Fill };
+    private readonly System.Windows.Controls.Image contenu = new() { Stretch = Stretch.Fill };
+    private readonly ScaleTransform agrandi = new();
+    private readonly RotateTransform tourne = new();
+    private readonly TranslateTransform decale = new();
+    private double echelle = 1;
+    private readonly Grid ensemble = new();
+    public double Largeur { get; private set; }
+    public double Hauteur { get; private set; }
+
+    public Fantome()
+    {
+        AllowsTransparency = true;
+        Background = Brushes.Transparent;
+        interieur.Children.Add(fond);
+        interieur.Children.Add(contenu);
+        carte.Child = interieur;
+        ensemble.Children.Add(carte);
+        ensemble.RenderTransformOrigin = new Point(0.5, 0.5);
+        ensemble.RenderTransform = new TransformGroup { Children = { agrandi, tourne, decale } };
+        Content = new Grid { Children = { ensemble } };
+    }
+
+    /// <summary>Les clics traversent la copie : c'est l'encart caché qui reste tenu.</summary>
+    protected override void Preparer()
+    {
+        int ex = Natif.GetWindowLong(Poignee, Natif.GWL_EXSTYLE);
+        Natif.SetWindowLong(Poignee, Natif.GWL_EXSTYLE, ex | Natif.WS_EX_TRANSPARENT);
+    }
+
+    /// <summary>Photographie le contenu de l'encart (voile compris) à la résolution de l'écran.</summary>
+    public bool Copier(Visual fenetre, FrameworkElement source, BitmapSource? flou)
+    {
+        Largeur = source.ActualWidth;
+        Hauteur = source.ActualHeight;
+        if (Largeur < 2 || Hauteur < 2) return false;
+        echelle = VisualTreeHelper.GetDpi(fenetre).DpiScaleX;
+        var image = new RenderTargetBitmap((int)Math.Ceiling(Largeur * echelle), (int)Math.Ceiling(Hauteur * echelle), 96 * echelle, 96 * echelle, PixelFormats.Pbgra32);
+        image.Render(source);
+        image.Freeze();
+        contenu.Source = image;
+        carte.Width = ensemble.Width = Largeur;
+        carte.Height = ensemble.Height = Hauteur;
+        carte.Background = new SolidColorBrush(Theme.Fond);
+        carte.BorderBrush = new SolidColorBrush(Theme.Sombre ? Color.FromRgb(0x68, 0x68, 0x68) : Color.FromRgb(0xD2, 0xD2, 0xD2));
+        interieur.Clip = new RectangleGeometry(new Rect(0, 0, Largeur - 2, Hauteur - 2), Rayon - 1, Rayon - 1);
+        Width = Largeur + 2 * Marge;
+        Height = Hauteur + 2 * Marge;
+        if (flou != null) Fond(flou);
+        Deformer(1, 1, 0, 0, 0);
+        return true;
+    }
+
+    /// <summary>Le nouveau fond attend l'image suivante de l'animation : la copie n'est redessinée qu'une fois par image, pas deux.</summary>
+    private BitmapSource? fondEnAttente;
+    public BitmapSource? FondActuel => fondEnAttente ?? fond.Source as BitmapSource;
+    public void Fond(BitmapSource image) { if (IsVisible) fondEnAttente = image; else fond.Source = image; }
+
+
+    /// <summary>Se cale sur le cadre de l'encart, en pixels du bureau.</summary>
+    public void Suivre(Natif.RECT r)
+    {
+        double m = Marge * echelle;
+        Placer(new Rect(r.Left - m, r.Top - m, r.Width + 2 * m, r.Height + 2 * m));
+    }
+
+    public void Deformer(double sx, double sy, double angle, double dx, double dy)
+    {
+        if (fondEnAttente != null) { fond.Source = fondEnAttente; fondEnAttente = null; }
+        agrandi.ScaleX = sx;
+        agrandi.ScaleY = sy;
+        tourne.Angle = angle;
+        decale.X = dx;
+        decale.Y = dy;
     }
 }

@@ -56,6 +56,8 @@ public sealed class Application
         miseAJour.Redemarrer = Redemarrer;
         miseAJour.Surveiller();
         Souris.Demarrer();
+        CaptureUtilisateur.SurveillerSurgissantes();
+        CaptureUtilisateur.SurveillerOutil();
         encart = new Encarts(bibliotheque, d.Codes);
         encart.Completer = (r, s) => d.Completer(r, s);
         encart.Citer = (t, r) => t.Length > 200_000 ? new() : Renvois.Resoudre(d.Detecter(t, ""), t, r);

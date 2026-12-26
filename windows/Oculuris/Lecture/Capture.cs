@@ -13,6 +13,39 @@ public sealed class Image
     public readonly byte[] Pixels;
     public Image(int l, int h, byte[] p) { Largeur = l; Hauteur = h; Pixels = p; }
 
+    /// <summary>Floute l'image sur place : trois passes de moyenne glissante, proches d'un flou gaussien. Faite une fois sur la petite image du fond,
+    /// elle remplace un effet de flou que la carte graphique refaisait en plein format à chaque image.</summary>
+    public void Flouter(int rayon)
+    {
+        var tampon = new byte[Pixels.Length];
+        for (int passe = 0; passe < 3; passe++)
+        {
+            Ligne(Pixels, tampon, Largeur, Hauteur, 4, Largeur * 4, rayon);
+            Ligne(tampon, Pixels, Hauteur, Largeur, Largeur * 4, 4, rayon);
+        }
+    }
+
+    /// <summary>Moyenne sur 2 × rayon + 1 pixels le long de chaque ligne (pas : écart entre deux pixels d'une ligne, saut : entre deux lignes), bords prolongés.</summary>
+    private static void Ligne(byte[] de, byte[] vers, int longueur, int lignes, int pas, int saut, int rayon)
+    {
+        int n = 2 * rayon + 1;
+        for (int y = 0; y < lignes; y++)
+        {
+            int debut = y * saut;
+            for (int c = 0; c < 3; c++)
+            {
+                int somme = 0;
+                for (int k = -rayon; k <= rayon; k++) somme += de[debut + Math.Clamp(k, 0, longueur - 1) * pas + c];
+                for (int x = 0; x < longueur; x++)
+                {
+                    vers[debut + x * pas + c] = (byte)(somme / n);
+                    somme += de[debut + Math.Min(x + rayon + 1, longueur - 1) * pas + c] - de[debut + Math.Max(x - rayon, 0) * pas + c];
+                }
+            }
+            for (int x = 0; x < longueur; x++) vers[debut + x * pas + 3] = 255;
+        }
+    }
+
     /// <summary>Morceau de l'image, en pixels depuis le haut à gauche.</summary>
     public Image? Rogner(int x, int y, int l, int h)
     {

@@ -37,6 +37,9 @@ public sealed class Guetteur
         public byte[] Lue = Array.Empty<byte>();
         public DateTime DerniereLecture = DateTime.MinValue;
         public List<Trouvaille> Trouvailles = new();
+        /// <summary>Loupes retirées depuis peu parce que l'image a changé sous elles (un curseur qui clignote à côté, par exemple) :
+        /// relues au même endroit, elles reprennent leur place exacte au lieu de sautiller de quelques pixels.</summary>
+        public List<(Trouvaille t, DateTime quand)> Retirees = new();
         public List<LigneLue> Lignes = new();
         public DateTime LectureMouvante = DateTime.MinValue;
         public DateTime LectureEntiere = DateTime.MinValue;
@@ -161,7 +164,7 @@ public sealed class Guetteur
     /// <summary>Compare l'écran sans attendre le prochain tour, et retire les loupes dont le texte a bougé.</summary>
     public async void VerifierVite()
     {
-        if (!Actif || CaptureUtilisateur.EnCours) return;
+        if (!Actif || CaptureUtilisateur.EnCours || FenetreVerre.Deplacee) return;
         foreach (var pause in new[] { 60, 200 })
         {
             await Task.Delay(pause);
@@ -185,9 +188,16 @@ public sealed class Guetteur
         if (e.Lue.Length != grille.Length)
         {
             e.Trouvailles = new();
+            e.Retirees.Clear();
             return;
         }
-        e.Trouvailles.RemoveAll(t => t.Cases.Count(c => Math.Abs(grille[c] - e.Lue[c]) > 14) * 3 > t.Cases.Count);
+        var maintenant = DateTime.UtcNow;
+        e.Retirees.RemoveAll(r => (maintenant - r.quand).TotalSeconds > 10);
+        foreach (var t in e.Trouvailles.Where(t => t.Cases.Count(c => Math.Abs(grille[c] - e.Lue[c]) > 14) * 3 > t.Cases.Count).ToList())
+        {
+            e.Trouvailles.Remove(t);
+            e.Retirees.Add((t, maintenant));
+        }
     }
 
     /// <summary>Force une nouvelle lecture, par exemple après un changement de réglage.</summary>
@@ -203,7 +213,7 @@ public sealed class Guetteur
 
     private async Task Tour(double geste, Rythme rythme, CancellationToken jeton)
     {
-        if (CaptureUtilisateur.EnCours) return;
+        if (CaptureUtilisateur.EnCours || FenetreVerre.Deplacee) return;
         var debutTour = DateTime.UtcNow;
         if ((DateTime.UtcNow - ecransDu).TotalSeconds > 60) ActualiserEcrans();
         foreach (var ecran in ecrans.ToList())
@@ -251,7 +261,7 @@ public sealed class Guetteur
             if (dernierMouvement > debut) continue;
             static HashSet<string> Marques(List<Trouvaille> l) => l.Select(t => $"{t.Reference.Cle} {(t.Cases.Count > 0 ? t.Cases[0] : 0)}").ToHashSet();
             var avantLecture = Marques(e.Trouvailles);
-            e.Trouvailles = Stabiliser(Modele.Fusionner(e.Trouvailles, lues, t => t.Cases, t => t.Reference, t => t.Absences, (t, n) => t with { Absences = n }), e.Trouvailles);
+            e.Trouvailles = Stabiliser(Modele.Fusionner(e.Trouvailles, lues, t => t.Cases, t => t.Reference, t => t.Absences, (t, n) => t with { Absences = n }), e.Trouvailles.Concat(e.Retirees.Select(r => r.t)).ToList());
             e.Inutiles = Marques(e.Trouvailles).SetEquals(avantLecture) && geste >= 3 ? e.Inutiles + 1 : 0;
             e.Lignes = lignes;
             if (zones != null && carreaux is { } c3)
