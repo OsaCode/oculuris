@@ -281,6 +281,9 @@ public static class EssaiEncart
             System.Windows.Application.Current.Shutdown();
             return;
         }
+        if (Environment.GetEnvironmentVariable("OCULURIS_ANCIENNE") == "1") { await Ancienne(f, c0, dossier); return; }
+        if (Environment.GetEnvironmentVariable("OCULURIS_LACHER") == "1") { await Lacher(f, c0, dossier); return; }
+        if (Environment.GetEnvironmentVariable("OCULURIS_DOUBLE") is { } ecart) { await DoubleClic(f, c0, int.Parse(ecart), dossier); return; }
         var w = new StringWriter();
         var debut = DateTime.UtcNow;
         int n = 0;
@@ -323,6 +326,133 @@ public static class EssaiEncart
 
     /// <summary>Ce que fait une capture d'écran de l'utilisateur : l'encart paraît dans l'image, un clic dans l'outil ne le ferme pas, puis il se cache à nouveau.</summary>
     /// <summary>Photo de l'encart et de ce qui l'entoure, pour comparer l'allure du verre.</summary>
+    /// <summary>Double clic sur le haut de l'encart, les deux clics séparés de « ecart » ms : l'encart doit revenir au repos, visible.</summary>
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int t);
+    private static async Task DoubleClic(FenetreVerre f, System.Windows.Rect c0, int ecart, string dossier)
+    {
+        SetCursorPos((int)(c0.X + c0.Width / 2), (int)c0.Y + 18);
+        await Task.Delay(150);
+        for (int i = 0; i < 2; i++) { mouse_event(2, 0, 0, 0, IntPtr.Zero); mouse_event(4, 0, 0, 0, IntPtr.Zero); if (i == 0) Thread.Sleep(ecart); }
+        await Task.Delay(1500);
+        var fantome = Champ(f, "fantome") as Flottante;
+        DwmGetWindowAttribute(f.Poignee, 14 /* DWMWA_CLOAKED */, out int cape, 4);
+        File.WriteAllText(Path.Combine(dossier, "double.txt"), $"écart {ecart} ms : phase {Champ(f, "phase")}, encart voilé {cape != 0}, copie visible {fantome?.IsVisible}, état {f.WindowState}, cadre {f.Cadre}\n");
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Pose l'encart sur un fond rouge, l'en éloigne, puis le lâche : le rouge du point de départ ne doit pas reparaître sous l'encart.</summary>
+    /// <summary>Teinte rouge moyenne de l'image : rouge moins la moyenne du vert et du bleu.</summary>
+    private static double Rouge(Oculuris.Image? im)
+    {
+        if (im == null) return -1;
+        double r = 0;
+        for (int i = 0; i + 2 < im.Pixels.Length; i += 4) r += im.Pixels[i + 2] - (im.Pixels[i + 1] + im.Pixels[i]) / 2.0;
+        return r * 4 / im.Pixels.Length;
+    }
+
+    private static async Task Lacher(FenetreVerre f, System.Windows.Rect c0, string dossier)
+    {
+        double s0 = f.Echelle;
+        var rouge = new System.Windows.Window { WindowStyle = System.Windows.WindowStyle.None, ResizeMode = System.Windows.ResizeMode.NoResize, ShowActivated = false, ShowInTaskbar = false, Background = System.Windows.Media.Brushes.Red, Left = (c0.X - 40) / s0, Top = (c0.Y - 40) / s0, Width = (c0.Width + 80) / s0, Height = (c0.Height + 80) / s0 };
+        rouge.Show();
+        var garde = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        var hr = new System.Windows.Interop.WindowInteropHelper(rouge).Handle;
+        garde.Tick += (_, _) => Natif.SetWindowDisplayAffinity(hr, 0);
+        garde.Start();
+        await Task.Delay(1500);
+        f.Placer(new System.Windows.Rect(c0.X, c0.Y + 1, c0.Width, c0.Height));
+        await Task.Delay(1500);
+        var z0 = new System.Drawing.Rectangle((int)c0.X + 20, (int)c0.Y + 41, (int)c0.Width - 40, (int)c0.Height - 60);
+        double depart = Rouge(Oculuris.Capture.PrendreGdi(z0, z0.Width, z0.Height));
+        var prise = new System.Windows.Point(c0.X + c0.Width / 2, c0.Y + 18);
+        SetCursorPos((int)prise.X, (int)prise.Y);
+        await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(100);
+        int pas = (int)(c0.Width + 120) / 20;
+        for (int i = 1; i <= 20; i++) { SetCursorPos((int)prise.X + i * pas, (int)prise.Y); await Task.Delay(30); }
+        await Task.Delay(600);
+        var zone = new System.Drawing.Rectangle((int)prise.X + 20 * pas - (int)c0.Width / 2 + 20, (int)c0.Y + 40, (int)c0.Width - 40, (int)c0.Height - 60);
+        // Les vues sont prises à côté, le lâcher aussi : le fil de l'interface reste libre.
+        var (pire, vues) = await Task.Run(() =>
+        {
+            mouse_event(4, 0, 0, 0, IntPtr.Zero);
+            double p = 0; int n = 0;
+            var fin = DateTime.UtcNow.AddMilliseconds(600);
+            while (DateTime.UtcNow < fin)
+            {
+                p = Math.Max(p, Rouge(Oculuris.Capture.PrendreGdi(zone, zone.Width, zone.Height))); n++;
+            }
+            return (p, n);
+        });
+        await Task.Delay(500);
+        File.WriteAllText(Path.Combine(dossier, "lacher.txt"), $"rouge sous l'encart au départ {depart:0.0}, au lâcher {pire:0.0} au pire, ensuite {Rouge(Oculuris.Capture.PrendreGdi(zone, zone.Width, zone.Height)):0.0}, sur {vues} vues, cadre {f.Cadre}\n");
+        garde.Stop();
+        rouge.Close();
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Déplace l'encart, change son contenu, puis le saisit de nouveau : la copie ne doit jamais montrer l'ancien contenu.</summary>
+    private static async Task Ancienne(FenetreVerre f, System.Windows.Rect c0, string dossier)
+    {
+        var prise = new System.Windows.Point(c0.X + c0.Width / 2, c0.Y + 18);
+        async Task Tenir(int ms) { SetCursorPos((int)prise.X, (int)prise.Y); await Task.Delay(100); mouse_event(2, 0, 0, 0, IntPtr.Zero); await Task.Delay(ms); mouse_event(4, 0, 0, 0, IntPtr.Zero); await Task.Delay(800); }
+        await Tenir(600);
+        // Le contenu presque effacé : l'ancienne copie, elle, le montre en entier.
+        ((System.Windows.FrameworkElement)f.Fond.Child).Opacity = 0.05;
+        await Task.Delay(800);
+        var c = f.Cadre;
+        var zone = new System.Drawing.Rectangle((int)(c.X + c.Width * 0.25), (int)(c.Y + c.Height * 0.3), (int)(c.Width * 0.5), (int)(c.Height * 0.4));
+        double Clarte(Oculuris.Image? i) => i == null ? -1 : i.Pixels.Select(p => (double)p).Average();
+        double reference = Clarte(Oculuris.Capture.PrendreGdi(zone, zone.Width, zone.Height));
+        SetCursorPos((int)prise.X, (int)prise.Y);
+        await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        // Les vues sont prises à côté : pendant le geste, Windows tient le fil de l'interface.
+        var (pire, vues) = await Task.Run(() =>
+        {
+            double p = 0; int n = 0;
+            var fin = DateTime.UtcNow.AddMilliseconds(400);
+            while (DateTime.UtcNow < fin) { p = Math.Max(p, Math.Abs(Clarte(Oculuris.Capture.PrendreGdi(zone, zone.Width, zone.Height)) - reference)); n++; }
+            return (p, n);
+        });
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(800);
+        File.WriteAllText(Path.Combine(dossier, "ancienne.txt"), $"plus grand écart de clarté à la saisie {pire:0.0} sur {vues} vues\n");
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    private delegate bool Enumeration(IntPtr h, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumThreadWindows(uint fil, Enumeration e, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+
+    /// <summary>Ferme et rouvre l'encart, épinglé ou non : aucune fenêtre ne doit rester, et l'ouverture doit rester rapide.</summary>
+    private static async Task Rouvrir(Encarts encarts, Oculuris.Reference r, double x, double y, string fichier)
+    {
+        int Fenetres() { int n = 0; EnumThreadWindows(GetCurrentThreadId(), (_, _) => { n++; return true; }, IntPtr.Zero); return n; }
+        var w = new StringWriter();
+        await Task.Delay(2500);
+        int depart = Fenetres();
+        for (int i = 0; i < 6; i++)
+        {
+            var e = (Encart)Champ(encarts, "courant")!;
+            if (i % 2 == 1) e.GetType().GetMethod("Epingler", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(e, null);
+            if (i % 2 == 1) encarts.FermerEpingles(); else encarts.Cacher();
+            await Task.Delay(500);
+            int fermees = Fenetres();
+            var chrono = Stopwatch.StartNew();
+            encarts.Montrer(r, new System.Windows.Rect(x, y, 40, 40));
+            double appel = chrono.Elapsed.TotalMilliseconds;
+            var f = (FenetreVerre)Champ((Encart)Champ(encarts, "courant")!, "fenetre")!;
+            while (!f.IsVisible && chrono.ElapsedMilliseconds < 2000) await Task.Delay(1);
+            w.WriteLine($"{(i % 2 == 1 ? "épinglé" : "simple "),-8} fenêtres : ouvert {depart}, fermé {fermees} ; réouverture : appel {appel:0} ms, affichée après {chrono.Elapsed.TotalMilliseconds:0} ms");
+            await Task.Delay(1500);
+            depart = Fenetres();
+        }
+        File.WriteAllText(fichier, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
     private static async Task Photo(Encarts encarts, string fichier)
     {
         await Task.Delay(3000);
@@ -458,6 +588,7 @@ public static class EssaiEncart
             if (Environment.GetEnvironmentVariable("OCULURIS_GLISSER") is { } dossier) _ = Glisser(encarts, dossier);
             if (Environment.GetEnvironmentVariable("OCULURIS_PHOTO") is { } photo) _ = Photo(encarts, photo);
             if (Environment.GetEnvironmentVariable("OCULURIS_OMBRE") is { } ombre) _ = MesurerOmbre(encarts, ombre);
+            if (Environment.GetEnvironmentVariable("OCULURIS_ROUVRIR") is { } rouvrir) _ = Rouvrir(encarts, r, x, y, rouvrir);
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             t.Tick += (_, _) => app.Shutdown();
             t.Start();

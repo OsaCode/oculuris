@@ -57,15 +57,25 @@ public partial class FenetreVerre
             fantome ??= new Fantome();
             if (!fantome.Copier(this, Fond, derriere.Source as BitmapSource)) return;
             fantome.Suivre(r);
+            // Masquée, la copie garde l'image du geste précédent. Elle reparaît voilée et se redessine tout de suite :
+            // tant que la souris ne bouge pas, Windows, qui attend le geste, ne laisse plus rien se dessiner.
+            fantome.Voilee = true;
             fantome.Montrer();
+            Dispatcher.Invoke(System.Windows.Threading.DispatcherPriority.Loaded, () => { });
+            fantome.Voilee = false;
             Cacher(true);
         }
         Commencer(Phase.Soulevement);
     }
 
+    /// <summary>Au lâcher, l'encart encore caché reprend le fond de sa copie, puis en demande un frais à sa nouvelle place :
+    /// il les dessine pendant le rebond, et reparaît à la fin déjà à jour.</summary>
     private void Reposer()
     {
-        if (phase is Phase.Soulevement or Phase.Tenu) Commencer(Phase.Retombee);
+        if (phase is not (Phase.Soulevement or Phase.Tenu)) return;
+        Commencer(Phase.Retombee);
+        if (fantome?.FondActuel is { } b) derriere.Source = b;
+        Photographier();
     }
 
     /// <summary>Windows déplace l'encart caché ; la copie le suit.</summary>
@@ -149,8 +159,6 @@ public partial class FenetreVerre
         if (abonneRendu) { CompositionTarget.Rendering -= Animer; abonneRendu = false; }
         if (Poignee != IntPtr.Zero)
         {
-            // Pendant le geste, seul le fond de la copie suivait : l'encart le reprend tel quel avant de réapparaître, puis le rafraîchit.
-            if (fantome?.FondActuel is { } b) derriere.Source = b;
             Cacher(false);
             Photographier();
         }
@@ -176,6 +184,11 @@ public sealed class Fantome : Flottante
     private double echelle = 1;
     private readonly Grid ensemble = new();
     public double Largeur { get; private set; }
+    /// <summary>Voilée par Windows : présente, mais pas affichée.</summary>
+    public bool Voilee
+    {
+        set { Creer(); int v = value ? 1 : 0; Natif.DwmSetWindowAttribute(Poignee, 13 /* DWMWA_CLOAK */, ref v, sizeof(int)); }
+    }
     public double Hauteur { get; private set; }
 
     public Fantome()

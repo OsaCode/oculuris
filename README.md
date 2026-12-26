@@ -112,6 +112,8 @@ Pour désinstaller : **Paramètres**, **Applications**, **Applications installé
 
 </details>
 
+> ⚠️ **Installez des sources locales.** Sans elles, chaque texte est cherché en ligne à l'ouverture de l'encart : c'est plus lent, impossible hors connexion, et les versions antérieures des articles manquent. Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), ouvrez les réglages, onglet **Textes et sources**, cochez les sources voulues puis cliquez sur **Télécharger et mettre à jour**. Les sources cochées par défaut demandent environ 1,7 Go ; le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
+
 ## Place nécessaire
 
 Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, gardés deux semaines. Chaque source installée ajoute :

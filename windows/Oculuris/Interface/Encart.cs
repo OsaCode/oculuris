@@ -130,8 +130,10 @@ public partial class FenetreVerre : Flottante
             if (!IsVisible) Deplacee = false;
             if (!IsVisible && phase != Phase.Repos) Terminer();
             // La copie qui rebondit est préparée au calme : la créer au moment du lâcher ferait un à-coup.
-            if (IsVisible && fantome == null && !Sobre) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { fantome ??= new Fantome(); fantome.Creer(); });
+            if (IsVisible && fantome == null && !Sobre) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => { if (fermee) return; fantome ??= new Fantome(); fantome.Creer(); });
         };
+        // Fermé, l'encart emporte sa copie.
+        Closed += (_, _) => { fermee = true; fantome?.Close(); fantome = null; };
     }
 
     private const int WS_THICKFRAME = 0x40000, GWL_STYLE = -16, WM_NCCALCSIZE = 0x83, WM_NCHITTEST = 0x84, WM_NCACTIVATE = 0x86, WM_WINDOWPOSCHANGED = 0x47;
@@ -152,11 +154,19 @@ public partial class FenetreVerre : Flottante
         // Le bord reste celui d'une fenêtre active, quel que soit le premier plan.
         if (msg == WM_NCACTIVATE) { traite = true; return new IntPtr(1); }
         if (msg == WM_NCHITTEST && ResizeMode == ResizeMode.NoResize) { traite = true; return new IntPtr(1); }
-        // Saisi par le haut, l'encart se soulève ; il se repose quand on le lâche.
-        if (msg == WM_NCLBUTTONDOWN && w == (IntPtr)HTCAPTION) Soulever();
+        // Saisi par le haut, l'encart se soulève ; il se repose quand Windows rend la main, au lâcher, qu'il ait bougé ou non.
+        if (msg == WM_NCLBUTTONDOWN && w == (IntPtr)HTCAPTION)
+        {
+            Soulever();
+            DefWindowProc(hwnd, msg, w, l);
+            Deplacee = false;
+            Reposer();
+            traite = true;
+            return IntPtr.Zero;
+        }
         if (msg == WM_ENTERSIZEMOVE) Deplacee = true;
         if (msg == WM_MOVING) AjusterDeplacement(l);
-        if (msg == WM_EXITSIZEMOVE) { Deplacee = false; Reposer(); }
+        if (msg == WM_EXITSIZEMOVE) Deplacee = false;
         if (msg == WM_WINDOWPOSCHANGED) Arrondir();
         if (msg == WM_WINDOWPOSCHANGED && IsVisible && !aRafraichir)
         {
@@ -176,6 +186,7 @@ public partial class FenetreVerre : Flottante
         int d = (int)Math.Round(2 * (RayonCoins * VisualTreeHelper.GetDpi(this).DpiScaleX - 1));
         SetWindowRgn(Poignee, CreateRoundRectRgn(0, 0, r.Width + 1, r.Height + 1, d, d), true);
     }
+    [DllImport("user32.dll")] private static extern IntPtr DefWindowProc(IntPtr h, int m, IntPtr w, IntPtr l);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int l, int h);
     [DllImport("user32.dll")] private static extern int SetWindowRgn(IntPtr h, IntPtr rgn, bool redessiner);
 
@@ -217,7 +228,7 @@ public partial class FenetreVerre : Flottante
         {
             if (b == null) return;
             // Pendant le geste, l'encart est caché : seule sa copie a besoin du fond. Il le reprend en se reposant.
-            if (phase == Phase.Repos) derriere.Source = b;
+            if (phase is Phase.Repos or Phase.Retombee) derriere.Source = b;
             fantome?.Fond(b);
         }
         // En mode d'essai, la fenêtre ne s'est retirée des captures que pour cet instant.
@@ -234,6 +245,7 @@ public partial class FenetreVerre : Flottante
         }));
     }
     private bool captureEnCours, captureARefaire;
+    private bool fermee;
 
     /// <summary>Applique la translucidité choisie, et le mode clair ou sombre.</summary>
     public void ChangerVerre()
@@ -264,7 +276,24 @@ public sealed class Encarts
 
     public int NombreEpingles => epingles.Count;
 
+    /// <summary>Un encart neuf, jamais affiché, préparé au calme pour que le prochain s'ouvre sans attendre.</summary>
+    private Encart? reserve;
+
     private Encart Nouveau()
+    {
+        var pret = reserve;
+        reserve = null;
+        return pret ?? Fabriquer();
+    }
+
+    private void Preparer() => System.Windows.Application.Current.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () =>
+    {
+        if (reserve != null) return;
+        reserve = Fabriquer();
+        reserve.Preparer();
+    });
+
+    private Encart Fabriquer()
     {
         var e = new Encart(bibliotheque, codes);
         e.Completer = (r, s) => Completer?.Invoke(r, s);
@@ -284,16 +313,19 @@ public sealed class Encarts
     /// <summary><paramref name="pres"/> : la loupe ou le renvoi, en pixels du bureau.</summary>
     public void Montrer(Reference lue, Rect pres, Rect? voisin = null, Func<Task<Reference>>? verifier = null)
     {
-        var e = courant ?? Nouveau();
+        var e = courant is { Fermee: false } ? courant : Nouveau();
         courant = e;
         e.Montrer(lue, pres, voisin, verifier);
+        Preparer();
     }
 
     /// <summary>Les encarts épinglés restent.</summary>
-    public void Cacher() => courant?.Cacher();
+    public void Cacher() { courant?.Cacher(); courant = null; }
     public void FermerEpingles() { foreach (var e in epingles.ToList()) e.Cacher(); }
-    public void ChangerLimites() => courant?.ChangerLimites();
-    public void ChangerTranslucidite() { foreach (var e in epingles.Append(courant).OfType<Encart>()) e.ChangerTranslucidite(); }
+    public void ChangerLimites() { Oublier(); courant?.ChangerLimites(); }
+    public void ChangerTranslucidite() { Oublier(); foreach (var e in epingles.Append(courant).OfType<Encart>()) e.ChangerTranslucidite(); }
+    /// <summary>Un réglage a changé : l'encart préparé d'avance est refait au prochain.</summary>
+    private void Oublier() { reserve?.Cacher(); reserve = null; }
     /// <summary>Le point est-il sur un encart ? Un clic là ne doit rien fermer.</summary>
     public bool Contient(Point p) => epingles.Append(courant).OfType<Encart>().Any(e => e.Visible && e.CadreVisible.Contains(p));
 }
@@ -1459,17 +1491,22 @@ public sealed class Encart
 
     public void ChangerTranslucidite() => fenetre.ChangerVerre();
 
+    /// <summary>Crée la fenêtre sans l'afficher.</summary>
+    public void Preparer() => fenetre.Creer();
+
+    /// <summary>Vrai une fois l'encart fermé : sa fenêtre est détruite, le suivant en aura une neuve.</summary>
+    public bool Fermee { get; private set; }
+
+    /// <summary>Ferme l'encart pour de bon : rien n'en reste, ni pour l'écran ni pour les captures.</summary>
     public void Cacher()
     {
+        if (Fermee) return;
+        Fermee = true;
         demande++;
-        fenetre.Hide();
         ArreterClics();
         if (fenetre.AClavier) Flottante.RendreClavier();
-        if (!Epinglee) return;
-        Epinglee = false;
-        MontrerEpingle();
-        epingle.ToolTip = "Garder cet encart au premier plan";
-        QuandFermee?.Invoke();
+        fenetre.Close();
+        if (Epinglee) QuandFermee?.Invoke();
     }
 
     private void OuvrirLien()
