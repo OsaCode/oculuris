@@ -219,6 +219,53 @@ public static class EssaiEncart
         return s / (double)a.Pixels.Length;
     }
 
+    /// <summary>Attrape l'encart par son titre, le déplace, le tient, puis le lâche ; note son cadre et le photographie au fil du geste.</summary>
+    private static async Task Glisser(Encarts encarts, string dossier)
+    {
+        await Task.Delay(2500);
+        var e = (Encart)Champ(encarts, "courant")!;
+        var f = (FenetreVerre)Champ(e, "fenetre")!;
+        var c0 = f.Cadre;
+        var w = new StringWriter();
+        var debut = DateTime.UtcNow;
+        int n = 0;
+        async Task Noter(string quoi, int fois)
+        {
+            for (int i = 0; i < fois; i++)
+            {
+                var c = f.Cadre;
+                w.WriteLine($"{(DateTime.UtcNow - debut).TotalMilliseconds,6:0} ms {quoi,-8} {c.X:0},{c.Y:0} {c.Width:0}x{c.Height:0}");
+                if (i % 3 == 0)
+                {
+                    var zone = new System.Drawing.Rectangle((int)c.X - 30, (int)c.Y - 30, (int)c.Width + 60, (int)c.Height + 60);
+                    var im = Oculuris.Capture.Prendre(zone, zone.Width / 2, zone.Height / 2);
+                    if (im != null) Enregistrer(im, Path.Combine(dossier, $"{n++:00}-{quoi}.png"));
+                }
+                await Task.Delay(40);
+            }
+        }
+        var prise = new System.Windows.Point(c0.X + c0.Width / 2, c0.Y + 18);
+        SetCursorPos((int)prise.X, (int)prise.Y);
+        await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        await Noter("prise", 8);
+        for (int i = 1; i <= 20; i++) { SetCursorPos((int)prise.X + i * 10, (int)prise.Y + i * 5); await Task.Delay(30); }
+        await Noter("tenu", 12);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        await Noter("lache", 14);
+        File.WriteAllText(Path.Combine(dossier, "cadres.txt"), w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    private static void Enregistrer(Oculuris.Image im, string chemin)
+    {
+        var b = System.Windows.Media.Imaging.BitmapSource.Create(im.Largeur, im.Hauteur, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, im.Pixels, im.Largeur * 4);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b));
+        using var s = File.Create(chemin);
+        enc.Save(s);
+    }
+
     /// <summary>Ce que fait une capture d'écran de l'utilisateur : l'encart paraît dans l'image, un clic dans l'outil ne le ferme pas, puis il se cache à nouveau.</summary>
     private static async Task Capturer(Encarts encarts, string sortie)
     {
@@ -287,6 +334,7 @@ public static class EssaiEncart
             encarts.Montrer(r, new System.Windows.Rect(x, y, 40, 40));
             if (Environment.GetEnvironmentVariable("OCULURIS_SORTIE") is { } sortie) _ = Cliquer(encarts, sortie);
             if (Environment.GetEnvironmentVariable("OCULURIS_CAPTURE") is { } fichier) _ = Capturer(encarts, fichier);
+            if (Environment.GetEnvironmentVariable("OCULURIS_GLISSER") is { } dossier) _ = Glisser(encarts, dossier);
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             t.Tick += (_, _) => app.Shutdown();
             t.Start();

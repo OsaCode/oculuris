@@ -90,12 +90,13 @@ public static class LimitesEncart
 }
 
 /// <summary>Fenêtre translucide aux coins arrondis, qui flotte sans prendre la main.</summary>
-public class FenetreVerre : Flottante
+public partial class FenetreVerre : Flottante
 {
     public readonly Border Fond = new();
     public Action? Echappement;
     /// <summary>Ce qu'il y a derrière la fenêtre, flouté : les fenêtres d'Oculuris échappent aux captures, elles ne se voient donc pas elles-mêmes.</summary>
     private readonly System.Windows.Controls.Image derriere = new() { Stretch = Stretch.Fill, IsHitTestVisible = false };
+    private readonly Grid racineVerre = new();
     private readonly DispatcherTimer rafraichir = new() { Interval = TimeSpan.FromSeconds(1) };
     private bool aRafraichir;
     private bool enRetrait;
@@ -104,10 +105,9 @@ public class FenetreVerre : Flottante
     {
         AllowsTransparency = false;
         Background = new SolidColorBrush(Theme.Fond);
-        var racine = new Grid();
-        racine.Children.Add(derriere);
-        racine.Children.Add(Fond);
-        Content = racine;
+        racineVerre.Children.Add(derriere);
+        racineVerre.Children.Add(Fond);
+        Content = racineVerre;
         ChangerVerre();
         PreviewKeyDown += (_, e) =>
         {
@@ -121,10 +121,12 @@ public class FenetreVerre : Flottante
         {
             if (IsVisible) { Photographier(); rafraichir.Interval = TimeSpan.FromSeconds(Rythme.EconomeChoisi ? 3 : 1); rafraichir.Start(); }
             else rafraichir.Stop();
+            if (!IsVisible && phase != Phase.Repos) Terminer();
         };
     }
 
     private const int WS_THICKFRAME = 0x40000, GWL_STYLE = -16, WM_NCCALCSIZE = 0x83, WM_NCHITTEST = 0x84, WM_NCACTIVATE = 0x86, WM_WINDOWPOSCHANGED = 0x47;
+    private const int WM_NCLBUTTONDOWN = 0xA1, HTCAPTION = 2, WM_MOVING = 0x216, WM_EXITSIZEMOVE = 0x232;
 
     protected override void Preparer()
     {
@@ -141,7 +143,11 @@ public class FenetreVerre : Flottante
         // Le bord reste celui d'une fenêtre active, quel que soit le premier plan.
         if (msg == WM_NCACTIVATE) { traite = true; return new IntPtr(1); }
         if (msg == WM_NCHITTEST && ResizeMode == ResizeMode.NoResize) { traite = true; return new IntPtr(1); }
-        if (msg == WM_WINDOWPOSCHANGED && IsVisible && !aRafraichir)
+        // Saisi par le haut, l'encart se soulève ; il se repose quand on le lâche.
+        if (msg == WM_NCLBUTTONDOWN && w == (IntPtr)HTCAPTION) Soulever();
+        if (msg == WM_MOVING) AjusterDeplacement(l);
+        if (msg == WM_EXITSIZEMOVE) Reposer();
+        if (msg == WM_WINDOWPOSCHANGED && IsVisible && !aRafraichir && !Relief)
         {
             // Déplacée ou étirée : le fond est refait juste après, une seule fois par image.
             aRafraichir = true;
