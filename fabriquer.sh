@@ -23,7 +23,8 @@ if [ -e .git ]; then REV=$(git rev-parse HEAD 2>/dev/null | cut -c1-7); [ -n "$R
 else REV=$(cut -c1-7 revision 2>/dev/null); fi
 echo "$REV" | grep -qE '^[0-9a-f]{7}\+?$' && /usr/libexec/PlistBuddy -c "Add :OculurisRevision string $REV" "$APP/Contents/Info.plist" >> journal.txt 2>&1
 cp detecteur.js icone.icns barre.pdf kofi.pdf "$APP/Contents/Resources/"
+# droits.plist autorise la compilation du JavaScript : sans elle, le détecteur est environ dix fois plus lent.
 # Identité stable, pour que macOS retienne l'autorisation d'une version à l'autre.
-if ! codesign --force --sign - --identifier $ID -r="designated => identifier \"$ID\"" "$APP" >> journal.txt 2>&1; then
+if ! codesign --force --sign - --identifier $ID --entitlements droits.plist -r="designated => identifier \"$ID\"" "$APP" >> journal.txt 2>&1; then
   echo "La signature a échoué : le détail est dans journal.txt."; exit 1
 fi
