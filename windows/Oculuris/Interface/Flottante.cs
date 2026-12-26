@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -73,7 +75,7 @@ public class Flottante : Window
             Poignee = new WindowInteropHelper(this).Handle;
             int ex = Natif.GetWindowLong(Poignee, Natif.GWL_EXSTYLE);
             Natif.SetWindowLong(Poignee, Natif.GWL_EXSTYLE, ex | Natif.WS_EX_NOACTIVATE | Natif.WS_EX_TOOLWINDOW | Natif.WS_EX_TOPMOST);
-            if (!Visible) Natif.HorsCapture(Poignee);
+            CaptureUtilisateur.Inscrire(Poignee);
             Preparer();
         };
     }
@@ -158,6 +160,8 @@ public static class Souris
     private static Thread? fil;
     private static Natif.HookProc? rappel;
     private static IntPtr crochet;
+    private static Natif.HookProc? rappelClavier;
+    private static IntPtr crochetClavier;
     private static long prochainDefilement;
 
     public static void Demarrer()
@@ -168,10 +172,30 @@ public static class Souris
         {
             rappel = Recevoir;
             crochet = Natif.SetWindowsHookEx(Natif.WH_MOUSE_LL, rappel, Natif.GetModuleHandle(null), 0);
+            rappelClavier = Touche;
+            crochetClavier = Natif.SetWindowsHookEx(Natif.WH_KEYBOARD_LL, rappelClavier, Natif.GetModuleHandle(null), 0);
             while (GetMessage(out var m, IntPtr.Zero, 0, 0) > 0) { TranslateMessage(ref m); DispatchMessage(ref m); }
             if (crochet != IntPtr.Zero) Natif.UnhookWindowsHookEx(crochet);
+            if (crochetClavier != IntPtr.Zero) Natif.UnhookWindowsHookEx(crochetClavier);
         }) { IsBackground = true, Name = "Souris", Priority = ThreadPriority.AboveNormal };
         fil.Start();
+    }
+
+    /// <summary>Impr. écran, ou Windows + Maj + S : l'outil Capture d'écran va photographier l'écran. Les fenêtres d'Oculuris doivent
+    /// y paraître dès maintenant, avant que Windows ne fige l'image : c'est fait ici, sur le fil du crochet, sans attendre l'interface.</summary>
+    private static IntPtr Touche(int code, IntPtr w, IntPtr l)
+    {
+        if (code >= 0 && ((int)w == Natif.WM_KEYDOWN || (int)w == Natif.WM_SYSKEYDOWN))
+        {
+            int vk = Marshal.ReadInt32(l);
+            bool windows = Natif.GetAsyncKeyState(0x5B) < 0 || Natif.GetAsyncKeyState(0x5C) < 0;
+            if (vk == 0x2C || (vk == 0x53 && windows && Natif.GetAsyncKeyState(Natif.VK_SHIFT) < 0))
+            {
+                CaptureUtilisateur.Commencer();
+                ui?.BeginInvoke(CaptureUtilisateur.Surveiller);
+            }
+        }
+        return Natif.CallNextHookEx(crochetClavier, code, w, l);
     }
 
     private static IntPtr Recevoir(int code, IntPtr w, IntPtr l)
@@ -237,5 +261,79 @@ public static class Verre
         // Un filet clair autour du verre, comme sur Mac (couleur en 0x00BBGGRR).
         int bord = Theme.Sombre ? 0x00686868 : 0x00D2D2D2;
         Natif.DwmSetWindowAttribute(hwnd, Natif.DWMWA_BORDER_COLOR, ref bord, sizeof(int));
+    }
+}
+
+/// <summary>Les fenêtres d'Oculuris sont cachées à la lecture de l'écran, donc aussi aux captures d'écran de l'utilisateur. Quand il en prend une,
+/// elles redeviennent visibles le temps de l'outil de capture ; la lecture de l'écran attend, et cliquer dans l'outil ne ferme pas les encarts.</summary>
+public static class CaptureUtilisateur
+{
+    private static readonly object verrou = new();
+    private static readonly List<IntPtr> fenetres = new();
+    private static volatile bool enCours;
+    private static DateTime debut, outilVu, outilParti;
+    private static System.Windows.Threading.DispatcherTimer? minuterie;
+
+    public static bool EnCours => enCours;
+
+    public static void Inscrire(IntPtr h)
+    {
+        lock (verrou) fenetres.Add(h);
+        if (!Flottante.Visible && !enCours) Natif.HorsCapture(h);
+    }
+
+    /// <summary>Sur le fil du crochet : rend les fenêtres visibles des captures.</summary>
+    public static void Commencer()
+    {
+        lock (verrou)
+        {
+            debut = DateTime.UtcNow;
+            outilVu = outilParti = DateTime.MinValue;
+            if (enCours) return;
+            enCours = true;
+            fenetres.RemoveAll(h => !Natif.IsWindow(h));
+            foreach (var h in fenetres) Natif.SetWindowDisplayAffinity(h, 0);
+        }
+    }
+
+    /// <summary>Attend que l'outil de capture se ferme (ou ne s'ouvre pas), puis cache à nouveau les fenêtres.</summary>
+    public static void Surveiller()
+    {
+        if (minuterie != null) return;
+        minuterie = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        minuterie.Tick += (_, _) =>
+        {
+            var maintenant = DateTime.UtcNow;
+            bool outil = OutilAuPremierPlan();
+            if (outil) { outilVu = maintenant; outilParti = DateTime.MinValue; }
+            else if (outilVu != DateTime.MinValue && outilParti == DateTime.MinValue) outilParti = maintenant;
+            bool fini = outilVu == DateTime.MinValue ? (maintenant - debut).TotalSeconds > 3
+                : outilParti != DateTime.MinValue && (maintenant - outilParti).TotalSeconds > 0.6;
+            if (!fini && (maintenant - debut).TotalMinutes < 2) return;
+            minuterie!.Stop();
+            minuterie = null;
+            lock (verrou)
+            {
+                enCours = false;
+                fenetres.RemoveAll(h => !Natif.IsWindow(h));
+                if (!Flottante.Visible) foreach (var h in fenetres) Natif.HorsCapture(h);
+            }
+        };
+        minuterie.Start();
+    }
+
+    private static readonly string[] outils = { "ScreenClippingHost", "SnippingTool", "ScreenSketch" };
+
+    private static bool OutilAuPremierPlan()
+    {
+        var h = Natif.GetForegroundWindow();
+        if (h == IntPtr.Zero) return false;
+        Natif.GetWindowThreadProcessId(h, out var pid);
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById((int)pid);
+            return outils.Any(o => p.ProcessName.Equals(o, StringComparison.OrdinalIgnoreCase));
+        }
+        catch { return false; }
     }
 }

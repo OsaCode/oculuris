@@ -118,7 +118,11 @@ public sealed class Guetteur
     }
 
     /// <summary>Un écran a été branché, retiré ou redimensionné.</summary>
-    public void EcransChanges() => ecransDu = DateTime.MinValue;
+    public void EcransChanges()
+    {
+        ecransDu = DateTime.MinValue;
+        Miroir.Oublier();
+    }
 
     public void Arreter()
     {
@@ -157,16 +161,15 @@ public sealed class Guetteur
     /// <summary>Compare l'écran sans attendre le prochain tour, et retire les loupes dont le texte a bougé.</summary>
     public async void VerifierVite()
     {
-        if (!Actif) return;
+        if (!Actif || CaptureUtilisateur.EnCours) return;
         foreach (var pause in new[] { 60, 200 })
         {
             await Task.Delay(pause);
             foreach (var ecran in ecrans)
             {
                 int hauteur = Math.Max(1, largeur * ecran.Cadre.Height / Math.Max(1, ecran.Cadre.Width));
-                var petite = await Task.Run(() => Capture.Prendre(ecran.Cadre, largeur, hauteur));
-                if (petite == null || !Actif || !etats.TryGetValue(ecran.Id, out var e)) continue;
-                var grille = Capture.Gris(petite);
+                var grille = await Task.Run(() => Capture.Grille(ecran.Cadre, largeur, hauteur));
+                if (grille == null || !Actif || !etats.TryGetValue(ecran.Id, out var e)) continue;
                 if (e.Lue.Length != grille.Length) continue;
                 int avant = e.Trouvailles.Count;
                 Retirer(e, grille);
@@ -200,14 +203,14 @@ public sealed class Guetteur
 
     private async Task Tour(double geste, Rythme rythme, CancellationToken jeton)
     {
+        if (CaptureUtilisateur.EnCours) return;
         var debutTour = DateTime.UtcNow;
         if ((DateTime.UtcNow - ecransDu).TotalSeconds > 60) ActualiserEcrans();
         foreach (var ecran in ecrans.ToList())
         {
             int hauteur = Math.Max(1, largeur * ecran.Cadre.Height / Math.Max(1, ecran.Cadre.Width));
-            var petite = await Task.Run(() => Capture.Prendre(ecran.Cadre, largeur, hauteur)) ?? throw new Erreur("capture de l'écran impossible");
+            var grille = await Task.Run(() => Capture.Grille(ecran.Cadre, largeur, hauteur)) ?? throw new Erreur("capture de l'écran impossible");
             if (jeton.IsCancellationRequested) return;
-            var grille = Capture.Gris(petite);
             if (!etats.TryGetValue(ecran.Id, out var e)) etats[ecran.Id] = e = new Etat();
             int avant = e.Trouvailles.Count;
 
@@ -305,16 +308,15 @@ public sealed class Guetteur
     }
 
     /// <summary>Découpe les lignes de la mention, plus une au-dessus et une en dessous pour le contexte.</summary>
-    private static Image? Decouper(Image image, List<Rect> cadres)
+    private static Image? Decouper(double l, double h, Func<int, int, int, int, Image?> rogner, List<Rect> cadres)
     {
         if (cadres.Count == 0) return null;
         var u = cadres[0];
         foreach (var c in cadres.Skip(1)) u.Union(c);
         double marge = cadres[0].Height * 1.6;
-        double l = image.Largeur, h = image.Hauteur;
         int x = (int)Math.Floor(u.X * l - marge * h), y = (int)Math.Floor((1 - u.Bottom - marge) * h);
         int x1 = (int)Math.Ceiling(u.Right * l + marge * h), y1 = (int)Math.Ceiling((1 - u.Y + marge) * h);
-        return image.Rogner(x, y, x1 - x, y1 - y);
+        return rogner(x, y, x1 - x, y1 - y);
     }
 
     /// <summary>« ¤ » sépare les paragraphes dans le texte recomposé.</summary>
@@ -344,15 +346,30 @@ public sealed class Guetteur
         QuandChange?.Invoke(l);
     }
 
-    private async Task<(List<Trouvaille>, List<LigneLue>)> Lire(Ecran ecran, int hauteurGrille, List<Rect>? zones, List<LigneLue> connues)
+    /// <summary>Pour les essais : lit une image entière comme s'il s'agissait d'un écran à cette échelle.</summary>
+    public async Task<(List<Trouvaille>, List<LigneLue>)> LireImage(Image image, double echelle)
     {
-        var image = await Task.Run(() => Capture.Prendre(ecran.Cadre, ecran.Cadre.Width, ecran.Cadre.Height)) ?? throw new Erreur("capture de l'écran impossible");
+        var e = new Ecran("essai", new System.Drawing.Rectangle(0, 0, image.Largeur, image.Hauteur), echelle);
+        return await Lire(e, Math.Max(1, largeur * image.Hauteur / image.Largeur), null, new(), image);
+    }
+
+    private async Task<(List<Trouvaille>, List<LigneLue>)> Lire(Ecran ecran, int hauteurGrille, List<Rect>? zones, List<LigneLue> connues, Image? fournie = null)
+    {
+        var f = ecran.Cadre;
+        // Seules les zones à relire sont copiées : une image de tout l'écran pèse 33 Mo en 4K.
+        Image? Rogner(int x, int y, int l, int h)
+        {
+            int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(f.Width, x + l), y1 = Math.Min(f.Height, y + h);
+            if (x1 <= x0 || y1 <= y0) return null;
+            if (fournie != null) return fournie.Rogner(x0, y0, x1 - x0, y1 - y0);
+            return Capture.Prendre(new System.Drawing.Rectangle(f.Left + x0, f.Top + y0, x1 - x0, y1 - y0), x1 - x0, y1 - y0);
+        }
         double agrandir = Agrandissement(ecran.Echelle);
 
         // La reconnaissance du texte est de loin ce qui coûte le plus : elle ne porte que sur les zones changées.
         var candidats = zones == null ? new List<LigneLue>() : connues.Where(l => !zones.Any(z => z.Contains(new Point(l.Cadre.X + l.Cadre.Width / 2, l.Cadre.Y + l.Cadre.Height / 2)))).ToList();
         var gardees = candidats.ToList();
-        double L = image.Largeur, H = image.Hauteur;
+        double L = f.Width, H = f.Height;
         foreach (var z in zones ?? new List<Rect> { new(0, 0, 1, 1) })
         {
             int px = (int)Math.Floor(z.X * L), py = (int)Math.Floor((1 - z.Bottom) * H);
@@ -360,8 +377,8 @@ public sealed class Guetteur
             px = Math.Max(0, px); py = Math.Max(0, py); px1 = Math.Min((int)L, px1); py1 = Math.Min((int)H, py1);
             // Trop petit pour être lu.
             if (px1 - px <= 8 || py1 - py <= 8) continue;
-            var morceau = zones == null ? image : image.Rogner(px, py, px1 - px, py1 - py);
-            if (morceau == null) continue;
+            var morceau = await Task.Run(() => Rogner(px, py, px1 - px, py1 - py));
+            if (morceau == null) { if (zones == null) throw new Erreur("capture de l'écran impossible"); continue; }
             var zone = new Rect(px / L, 1 - py1 / H, (px1 - px) / L, (py1 - py) / H);
             foreach (var lue in await Reconnaitre(morceau, agrandir))
             {
@@ -391,7 +408,6 @@ public sealed class Guetteur
         var s = texte.ToString();
         var code = CodeParDefaut;
         var detectees = await Task.Run(() => detecteur.Detecter(s, code));
-        var f = ecran.Cadre;
         var trouvees = new List<Trouvaille>();
         foreach (var trouvee in detectees)
         {
@@ -418,7 +434,7 @@ public sealed class Guetteur
                 Echelle = ecran.Echelle,
                 HauteurLigne = candidat.Cadre.Height * f.Height,
                 Cases = cases,
-                Vignette = Decouper(image, debuts.Where(x => x.debut < r.Ancre && x.fin > r.Debut).Select(x => candidats[x.indice].Cadre).ToList()),
+                Vignette = Decouper(L, H, Rogner, debuts.Where(x => x.debut < r.Ancre && x.fin > r.Debut).Select(x => candidats[x.indice].Cadre).ToList()),
             });
         }
         return (trouvees, candidats);

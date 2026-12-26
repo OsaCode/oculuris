@@ -1,12 +1,42 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace Oculuris;
 
 /// <summary>Essais lancés à la main, hors de l'interface.</summary>
 public static class Essais
 {
+    /// <summary>Durée des captures par duplication du bureau et par GDI, et mémoire utilisée.</summary>
+    public static void Capture_(string sortie)
+    {
+        var w = new StringWriter();
+        var e = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        int h = 320 * e.Height / e.Width;
+        void Mesure(string nom, Func<object?> f, int fois)
+        {
+            var c = Stopwatch.StartNew();
+            object? r = null;
+            for (int i = 0; i < fois; i++) { r = f(); Thread.Sleep(200); }
+            w.WriteLine($"{nom} : {(c.Elapsed.TotalMilliseconds - 200 * fois) / fois:0.0} ms {(r == null ? "(null)" : "")}");
+        }
+        Mesure("grille, premiere", () => Oculuris.Capture.Grille(e, 320, h), 1);
+        Mesure("grille, suivantes", () => Oculuris.Capture.Grille(e, 320, h), 20);
+        Mesure("zone 1200x300", () => Oculuris.Capture.Prendre(new System.Drawing.Rectangle(e.Left + 200, e.Top + 200, 1200, 300), 1200, 300), 20);
+        Mesure("ecran entier", () => Oculuris.Capture.Prendre(e, e.Width, e.Height), 5);
+        Mesure("verre 800x300 /8", () => Oculuris.Capture.Prendre(new System.Drawing.Rectangle(e.Left + 300, e.Top + 300, 800, 300), 100, 37), 20);
+        var g = Oculuris.Capture.Grille(e, 320, h);
+        if (Oculuris.Capture.Prendre(new System.Drawing.Rectangle(e.Left + 1000, e.Top + 500, 4, 1), 4, 1) is { } px) w.WriteLine(string.Join(",", px.Pixels));
+        { var z = new System.Drawing.Rectangle(e.Left + 20, e.Top + 560, 600, 200); var a = Oculuris.Capture.Prendre(z, 600, 200)!; var b = Oculuris.Capture.PrendreGdi(z, 600, 200)!; int d = 0; for (int i = 0; i < a.Pixels.Length; i++) if ((i & 3) != 3 && Math.Abs(a.Pixels[i] - b.Pixels[i]) > 8) d++; w.WriteLine($"ecarts miroir/GDI : {d} sur {a.Pixels.Length * 3 / 4}"); foreach (var (im, n) in new[] { (a, "a"), (b, "b") }) try { var bs = System.Windows.Media.Imaging.BitmapSource.Create(600, 200, 96, 96, System.Windows.Media.PixelFormats.Bgr32, null, im.Pixels, 2400); var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bs)); using var fs = File.Create(sortie + n + ".png"); enc.Save(fs); } catch (Exception x) { w.WriteLine(x.Message); } var ga = Oculuris.Capture.Grille(e, 320, h)!; var gb = Oculuris.Capture.Gris(Oculuris.Capture.PrendreGdi(e, 320, h)!); w.WriteLine($"grille : ecart moyen {ga.Zip(gb, (x, y) => Math.Abs(x - y)).Average():0.00}, max {ga.Zip(gb, (x, y) => Math.Abs(x - y)).Max()}"); }
+        w.WriteLine($"miroir : {(Miroir.Pour(e) != null ? "oui" : "non")}, grille moyenne {(g == null ? -1 : g.Average(x => (double)x)):0.0}");
+        GC.Collect();
+        w.WriteLine($"memoire geree {GC.GetTotalMemory(true) / 1048576} Mo, privee {Process.GetCurrentProcess().PrivateMemorySize64 / 1048576} Mo");
+        File.WriteAllText(sortie, w.ToString());
+    }
+
     public static void Detecteur(string tests, string sortie)
     {
         var w = new StringWriter();
@@ -95,3 +125,173 @@ public static class EssaiVerre
         app.Run();
     }
 }
+
+/// <summary>Le texte d'essai rendu à toutes les tailles et dans plusieurs polices, lu comme un écran : ce que l'application en détecte.</summary>
+public static class EssaiTailles
+{
+    public static void Lancer(string sortie, string polices, double echelle)
+    {
+        var w = new StringWriter();
+        var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
+        var g = new Guetteur(d) { CodeParDefaut = Reglages.CodeParDefaut };
+        var phrase = Environment.GetEnvironmentVariable("OCULURIS_PHRASE") ?? "Selon l'article 1240 du code civil, tout fait quelconque de l'homme qui cause à autrui un dommage oblige celui par la faute duquel il est arrivé à le réparer.";
+        var attendu = Environment.GetEnvironmentVariable("OCULURIS_ATTENDU") ?? "1240";
+        int ok = 0, total = 0;
+        foreach (var police in polices.Split(','))
+        {
+            for (double taille = 7; taille <= 40; taille += 0.5)
+            {
+                // Une taille en points à 100 %, affichée sur un écran à cette échelle.
+                double px = taille * 96 / 72 * echelle;
+                var image = Rendre(phrase, police, px, 2400, 400);
+                var (trouvees, lignes) = g.LireImage(image, echelle).GetAwaiter().GetResult();
+                var noms = trouvees.Select(t => t.Reference.Titre).ToList();
+                bool bon = attendu.Split(',').All(a => noms.Any(n => n.Contains(a)));
+                total++;
+                if (bon) ok++;
+                else
+                {
+                    var lu = string.Join(" | ", lignes.Select(l => l.Texte));
+                    w.WriteLine($"ÉCHEC {police} {taille:0.0} pt ({px:0.0} px) : [{string.Join("; ", noms)}] lu : {(lu.Length > 140 ? lu[..140] : lu)}");
+                }
+            }
+        }
+        w.WriteLine($"{ok}/{total} bons, échelle {echelle}");
+        File.WriteAllText(sortie, w.ToString());
+    }
+
+    private static Image Rendre(string texte, string police, double px, int l, int h)
+    {
+        var v = new System.Windows.Media.DrawingVisual();
+        using (var c = v.RenderOpen())
+        {
+            c.DrawRectangle(System.Windows.Media.Brushes.White, null, new System.Windows.Rect(0, 0, l, h));
+            var t = new System.Windows.Media.FormattedText(texte, System.Globalization.CultureInfo.GetCultureInfo("fr-FR"), System.Windows.FlowDirection.LeftToRight,
+                new System.Windows.Media.Typeface(police), px, System.Windows.Media.Brushes.Black, 1) { MaxTextWidth = l - 80 };
+            c.DrawText(t, new System.Windows.Point(40, 40));
+        }
+        var r = new System.Windows.Media.Imaging.RenderTargetBitmap(l, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        r.Render(v);
+        var p = new byte[l * h * 4];
+        r.CopyPixels(p, l * 4, 0);
+        return new Image(l, h, p);
+    }
+}
+
+/// <summary>L'écran principal lu tel quel, comme le fait l'application : ce qu'elle en détecte.</summary>
+public static class EssaiEcran
+{
+    public static void Lancer(string sortie, string etiquette)
+    {
+        var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
+        var g = new Guetteur(d) { CodeParDefaut = Reglages.CodeParDefaut };
+        var e = System.Windows.Forms.Screen.PrimaryScreen!;
+        var image = Oculuris.Capture.Prendre(e.Bounds, e.Bounds.Width, e.Bounds.Height)!;
+        var (trouvees, lignes) = g.LireImage(image, Natif.Echelle(e)).GetAwaiter().GetResult();
+        var l = Environment.GetEnvironmentVariable("OCULURIS_LIGNES") != null ? "\n  " + string.Join("\n  ", lignes.Select(x => $"{x.Cadre.X:0.000},{1 - x.Cadre.Bottom:0.000} {x.Texte}")) : lignes.Where(x => x.Texte.Contains("124") || x.Texte.Contains("Selon")).Select(x => x.Texte).FirstOrDefault() ?? "";
+        File.AppendAllText(sortie, $"{etiquette} : {string.Join("; ", trouvees.Select(t => t.Reference.Titre))} || {(l.Length > 60 && !l.StartsWith("\n") ? l[..60] : l)}\n");
+    }
+}
+
+/// <summary>Un encart sans code, en bas de l'écran : sa liste de codes déborde sous lui.</summary>
+public static class EssaiEncart
+{
+    private static object? Champ(object o, string nom) => o.GetType().GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(o);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void mouse_event(uint f, int x, int y, uint d, IntPtr i);
+
+    private static async Task Clic(System.Windows.Point p)
+    {
+        SetCursorPos((int)p.X, (int)p.Y);
+        await Task.Delay(100);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(60);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        await Task.Delay(800);
+    }
+
+    private static double Ecart(Oculuris.Image? a, Oculuris.Image? b)
+    {
+        if (a == null || b == null) return -1;
+        long s = 0;
+        for (int i = 0; i < a.Pixels.Length; i++) s += Math.Abs(a.Pixels[i] - b.Pixels[i]);
+        return s / (double)a.Pixels.Length;
+    }
+
+    /// <summary>Ce que fait une capture d'écran de l'utilisateur : l'encart paraît dans l'image, un clic dans l'outil ne le ferme pas, puis il se cache à nouveau.</summary>
+    private static async Task Capturer(Encarts encarts, string sortie)
+    {
+        await Task.Delay(2500);
+        var e = (Encart)Champ(encarts, "courant")!;
+        var f = (FenetreVerre)Champ(e, "fenetre")!;
+        var c = f.Cadre;
+        var zone = new System.Drawing.Rectangle((int)c.X, (int)c.Y, (int)c.Width, (int)c.Height);
+        var w = new StringWriter();
+        var avant = Oculuris.Capture.Prendre(zone, zone.Width, zone.Height);
+        CaptureUtilisateur.Commencer();
+        CaptureUtilisateur.Surveiller();
+        await Task.Delay(300);
+        var pendant = Oculuris.Capture.Prendre(zone, zone.Width, zone.Height);
+        w.WriteLine($"en cours {CaptureUtilisateur.EnCours} ; l'encart change la capture de {Ecart(avant, pendant):0.0} (0 : invisible)");
+        await Clic(new System.Windows.Point(c.Left - 300, Math.Max(50, c.Top - 300)));
+        w.WriteLine($"clic ailleurs pendant la capture : encart visible {f.IsVisible}");
+        await Task.Delay(3500);
+        var apres = Oculuris.Capture.Prendre(zone, zone.Width, zone.Height);
+        w.WriteLine($"3,5 s plus tard, sans outil de capture : en cours {CaptureUtilisateur.EnCours} ; écart avec avant {Ecart(avant, apres):0.0}");
+        await Clic(new System.Windows.Point(c.Left - 300, Math.Max(50, c.Top - 300)));
+        w.WriteLine($"clic ailleurs ensuite : encart visible {f.IsVisible}");
+        File.WriteAllText(sortie, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>Ouvre la liste des codes, clique un code sous l'encart, puis clique ailleurs : l'encart doit rester, puis se fermer.</summary>
+    private static async Task Cliquer(Encarts encarts, string sortie)
+    {
+        await Task.Delay(2500);
+        var e = (Encart)Champ(encarts, "courant")!;
+        var f = (FenetreVerre)Champ(e, "fenetre")!;
+        var liste = (System.Windows.Controls.ComboBox)Champ(e, "champSource")!;
+        var w = new StringWriter();
+        w.WriteLine($"encart {f.Cadre}, visible {f.IsVisible}, liste visible {liste.IsVisible}");
+        liste.IsDropDownOpen = true;
+        await Task.Delay(800);
+        var popup = (System.Windows.Controls.Primitives.Popup)liste.Template.FindName("PART_Popup", liste);
+        var enfant = (System.Windows.FrameworkElement)popup.Child;
+        var haut = enfant.PointToScreen(new System.Windows.Point(0, 0));
+        var bas = enfant.PointToScreen(new System.Windows.Point(enfant.ActualWidth, enfant.ActualHeight));
+        w.WriteLine($"liste {haut} -> {bas}");
+        // Un point de la liste sous l'encart, sinon le dernier de la liste.
+        double y = Math.Max(f.Cadre.Bottom + 15, haut.Y + 15);
+        if (y > bas.Y - 5) y = bas.Y - 10;
+        var point = new System.Windows.Point((haut.X + bas.X) / 2, y);
+        w.WriteLine($"clic dans la liste en {point}, sous l'encart : {point.Y > f.Cadre.Bottom}");
+        await Clic(point);
+        w.WriteLine($"après le choix : encart visible {f.IsVisible}, liste ouverte {liste.IsDropDownOpen}, texte « {liste.Text} »");
+        await Clic(new System.Windows.Point(f.Cadre.Left - 300, Math.Max(50, f.Cadre.Top - 300)));
+        w.WriteLine($"après un clic ailleurs : encart visible {f.IsVisible}");
+        File.WriteAllText(sortie, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
+    public static void Montrer(double x, double y)
+    {
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+        app.Startup += (_, _) =>
+        {
+            var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
+            Souris.Demarrer();
+            var encarts = new Encarts(new Bibliotheque(), d.Codes);
+            encarts.Completer = (r, s) => d.Completer(r, s);
+            var r = d.Detecter("Selon l'article 1240, tout fait quelconque", "").First();
+            encarts.Montrer(r, new System.Windows.Rect(x, y, 40, 40));
+            if (Environment.GetEnvironmentVariable("OCULURIS_SORTIE") is { } sortie) _ = Cliquer(encarts, sortie);
+            if (Environment.GetEnvironmentVariable("OCULURIS_CAPTURE") is { } fichier) _ = Capturer(encarts, fichier);
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
+            t.Tick += (_, _) => app.Shutdown();
+            t.Start();
+        };
+        app.Run();
+    }
+}
+

@@ -346,11 +346,12 @@ public static class Unique
     /// <summary>Faux si une autre Oculuris tourne déjà (elle est alors prévenue).</summary>
     public static bool Prendre(bool attendre)
     {
-        verrou = new Mutex(false, @"Local\Oculuris.Instance");
+        var nom = Environment.GetEnvironmentVariable("OCULURIS_INSTANCE") ?? "";
+        verrou = new Mutex(false, @"Local\Oculuris.Instance" + nom);
         bool libre;
         try { libre = verrou.WaitOne(attendre ? TimeSpan.FromSeconds(10) : TimeSpan.Zero); }
         catch (AbandonedMutexException) { libre = true; }
-        signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Oculuris.Relance");
+        signal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Oculuris.Relance" + nom);
         if (!libre)
         {
             signal.Set();
@@ -384,6 +385,10 @@ public static class Programme
         if (args.Length > 0 && args[0] == "--essai-chercher") { EssaisRecherche.Chercher(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-verre") { EssaiVerre.Montrer(); return; }
         if (args.Length > 0 && args[0] == "--essai-detecteur") { Essais.Detecteur(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-capture") { Essais.Capture_(args[1]); return; }
+        if (args.Length > 0 && args[0] == "--essai-tailles") { EssaiTailles.Lancer(args[1], args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture)); return; }
+        if (args.Length > 0 && args[0] == "--essai-ecran") { EssaiEcran.Lancer(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-encart") { EssaiEncart.Montrer(double.Parse(args[1]), double.Parse(args[2])); return; }
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
 #pragma warning disable WPF0001
         // Boutons, listes, menus et barres de défilement de Windows 11, clairs ou sombres selon le système.

@@ -79,7 +79,7 @@ public sealed class Recherche
         };
         Souris.Clic += p =>
         {
-            if (!Ouverte || fenetre.Cadre.Contains(p) || Garder?.Invoke(p) == true || (p - depart).Length < 24) return;
+            if (!Ouverte || fenetre.Cadre.Contains(p) || CaptureUtilisateur.EnCours || Garder?.Invoke(p) == true || (p - depart).Length < 24) return;
             Fermer();
         };
     }

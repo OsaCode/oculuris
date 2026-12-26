@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -97,7 +97,7 @@ public static class Ocr
                 {
                     if (texte.Length > 0) texte.Append(' ');
                     int debut = texte.Length;
-                    texte.Append(mot.Text);
+                    texte.Append(Corriger(Zeros(mot.Text, morceau, mot.BoundingRect)));
                     var b = mot.BoundingRect;
                     // Pixels de la bande → pixels de l'image entière.
                     double x0 = b.X / reduction, y0 = b.Y / reduction + y, w = b.Width / reduction, hh = b.Height / reduction;
@@ -109,11 +109,146 @@ public static class Ocr
                 // Une ligne coupée par le bord d'une bande est lue en entier dans la bande voisine.
                 double milieu = (1 - (cadre.Y + cadre.Height / 2)) * image.Hauteur;
                 if (milieu < garde0 || milieu >= garde1) continue;
-                l.Texte = texte.ToString();
+                l.Texte = CorrigerLigne(texte.ToString());
                 l.Cadre = cadre;
                 r.Add(l);
             }
         }
         return r;
     }
+
+    /// <summary>Les trous du chiffre (le fond qu'il enferme) : un zéro pointé en a un seul, autour du point ; un zéro barré deux, l'un
+    /// en haut à gauche et en bas à droite de la barre ; un 8 deux, l'un au-dessus de l'autre ; un 2 aucun.</summary>
+    private static bool EstZero(int a, int b, int y0, int y1, Func<int, int, bool> encre)
+    {
+        int w = b - a, h = y1 - y0;
+        var vu = new bool[w * h];
+        var trous = new List<(double x, double y, int aire, bool point)>();
+        var pile = new Stack<int>();
+        for (int depart = 0; depart < w * h; depart++)
+        {
+            if (vu[depart] || encre(a + depart % w, y0 + depart / w)) continue;
+            bool bord = false;
+            long sx = 0, sy = 0;
+            int aire = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+            vu[depart] = true;
+            pile.Push(depart);
+            while (pile.Count > 0)
+            {
+                int k = pile.Pop(), x = k % w, y = k / w;
+                aire++; sx += x; sy += y;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+                if (x == 0 || y == 0 || x == w - 1 || y == h - 1) bord = true;
+                foreach (var (nx, ny) in new[] { (x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1) })
+                {
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    int q = ny * w + nx;
+                    if (vu[q] || encre(a + nx, y0 + ny)) continue;
+                    vu[q] = true;
+                    pile.Push(q);
+                }
+            }
+            if (bord || aire < 2 || aire * 30 < w * h) continue;
+            // Un point au centre du trou : de l'encre au milieu de son cadre.
+            int cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+            bool point = maxX - minX >= 2 && maxY - minY >= 2 && encre(a + cx, y0 + cy);
+            trous.Add((sx / (double)aire / w, sy / (double)aire / h, aire, point));
+        }
+        bool zero = trous.Count == 1 ? trous[0].point
+            : trous.Count == 2 && Barre(trous[0].y < trous[1].y ? (trous[0], trous[1]) : (trous[1], trous[0]));
+        // La barre d'un zéro monte vers la droite : le trou du haut est à gauche, celui du bas à droite. Les trous d'un 8 sont l'un sous l'autre,
+        // ou, en italique, celui du haut à droite.
+        static bool Barre(((double x, double y, int, bool) haut, (double x, double y, int, bool) bas) t) => t.bas.y - t.haut.y > 0.12 && t.bas.x - t.haut.x > 0.08;
+        return zero;
+    }
+
+    /// <summary>Le zéro pointé ou barré (Consolas, la police du Bloc-notes ; Cascadia) est souvent lu « 8 » ou « 2 » : « 1240 » devient « 1248 », « 2022 » « 2822 ».
+    /// Chaque signe du nombre est isolé d'après ses taches d'encre, puis on regarde les trous de ceux qui ont été lus 8 ou 2 (voir EstZero).</summary>
+    internal static string Zeros(string mot, Image image, Windows.Foundation.Rect cadre)
+    {
+        int n = mot.Length;
+        if (n < 2 || n > 12 || !mot.All(c => char.IsAsciiDigit(c) || c is '.' or ',' or '-' or '/') || !char.IsAsciiDigit(mot[0]) || !mot.Any(c => c is '8' or '2')) return mot;
+        int x0 = Math.Max(0, (int)cadre.X), y0 = Math.Max(0, (int)cadre.Y);
+        int x1 = Math.Min(image.Largeur, (int)Math.Ceiling(cadre.X + cadre.Width)), y1 = Math.Min(image.Hauteur, (int)Math.Ceiling(cadre.Y + cadre.Height));
+        int h = y1 - y0;
+        if (h < 7) return mot;
+        var p = image.Pixels;
+        int Gris(int x, int y) { int o = (y * image.Largeur + x) * 4; return (p[o] * 29 + p[o + 1] * 150 + p[o + 2] * 77) >> 8; }
+        // Le fond est la teinte du bord du cadre ; l'encre, ce qui s'en écarte franchement (texte sombre ou clair).
+        var bord = new List<int>();
+        for (int x = x0; x < x1; x++) { bord.Add(Gris(x, y0)); bord.Add(Gris(x, y1 - 1)); }
+        bord.Sort();
+        int fond = bord[bord.Count / 2], ecartMax = 0;
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) ecartMax = Math.Max(ecartMax, Math.Abs(Gris(x, y) - fond));
+        if (ecartMax < 60) return mot;
+        // Chaque signe est un ensemble de taches d'encre : on les étiquette, puis on regroupe celles qui se superposent (le point dans le zéro).
+        int w = x1 - x0;
+        var tache = new int[w * h];
+        var cadres = new List<(int minX, int maxX, int minY, int maxY)>();
+        var pile = new Stack<int>();
+        for (int k = 0; k < w * h; k++)
+        {
+            if (tache[k] != 0 || Math.Abs(Gris(x0 + k % w, y0 + k / w) - fond) <= ecartMax / 2) continue;
+            int id = cadres.Count + 1, minX = w, maxX = 0, minY = h, maxY = 0;
+            tache[k] = id;
+            pile.Push(k);
+            while (pile.Count > 0)
+            {
+                int q = pile.Pop(), x = q % w, y = q / w;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        int s = ny * w + nx;
+                        if (tache[s] != 0 || Math.Abs(Gris(x0 + nx, y0 + ny) - fond) <= ecartMax / 2) continue;
+                        tache[s] = id;
+                        pile.Push(s);
+                    }
+            }
+            cadres.Add((minX, maxX, minY, maxY));
+        }
+        var signes = new List<(int minX, int maxX, int minY, int maxY, HashSet<int> ids)>();
+        foreach (var id in Enumerable.Range(1, cadres.Count).OrderBy(i => cadres[i - 1].minX))
+        {
+            var c = cadres[id - 1];
+            int dernier = signes.Count - 1;
+            if (dernier >= 0)
+            {
+                var s = signes[dernier];
+                int commun = Math.Min(s.maxX, c.maxX) - Math.Max(s.minX, c.minX) + 1;
+                if (commun * 2 > Math.Min(s.maxX - s.minX, c.maxX - c.minX) + 1)
+                {
+                    s.ids.Add(id);
+                    signes[dernier] = (Math.Min(s.minX, c.minX), Math.Max(s.maxX, c.maxX), Math.Min(s.minY, c.minY), Math.Max(s.maxY, c.maxY), s.ids);
+                    continue;
+                }
+            }
+            signes.Add((c.minX, c.maxX, c.minY, c.maxY, new HashSet<int> { id }));
+        }
+        // Les signes ne correspondent pas un à un aux caractères lus : on ne touche à rien.
+        if (signes.Count != n) return mot;
+        var r = mot.ToCharArray();
+        for (int i = 0; i < n; i++)
+        {
+            if (r[i] is not ('8' or '2')) continue;
+            var s = signes[i];
+            if (s.maxY - s.minY < 6 || s.maxX - s.minX < 3) continue;
+            if (EstZero(s.minX, s.maxX + 1, s.minY, s.maxY + 1, (x, y) => s.ids.Contains(tache[y * w + x]))) r[i] = '0';
+        }
+        return new string(r);
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex zeroFinal = new(@"^(\d{2,})[aoOøØQD@](?=[,.;:)]?$)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Le zéro barré ou pointé de certaines polices (Consolas, celle du Bloc-notes) est parfois lu « a », « @ » ou « o » : « 124a » est « 1240 ».
+    /// Aucun numéro d'article ou de pourvoi ne s'écrit ainsi, collé à une lettre.</summary>
+    public static string Corriger(string mot) => zeroFinal.Replace(mot, "${1}0");
+
+    private static readonly System.Text.RegularExpressions.Regex zeroApresArticle = new(@"(?<=\b(?:[Aa]rt(?:icle)?s?\.?)\s+(?:[LRDA]\.?\s*)?\d[\d-]*\d)[eêéè](?=[\s,.;:)]|$)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Le même zéro lu « e » ou « ê », corrigé seulement juste après « article » ou « art. » : ailleurs, « 2e » est souvent voulu.
+    /// Le remplacement garde la longueur du texte, donc la place des mots.</summary>
+    public static string CorrigerLigne(string ligne) => zeroApresArticle.Replace(ligne, "0");
 }

@@ -54,11 +54,28 @@ public sealed class Image
     }
 }
 
-/// <summary>Capture des écrans par GDI. Les fenêtres d'Oculuris en sont exclues par Windows (voir Natif.HorsCapture).</summary>
+/// <summary>Capture des écrans : par la duplication du bureau (voir Miroir), sinon par GDI. Les fenêtres d'Oculuris en sont exclues par Windows (voir Natif.HorsCapture).</summary>
 public static class Capture
 {
+    private static readonly bool sansMiroir = Environment.GetEnvironmentVariable("OCULURIS_GDI") != null;
     /// <summary>Une partie du bureau, en pixels physiques, réduite ou non à la taille <paramref name="l"/> × <paramref name="h"/>.</summary>
     public static Image? Prendre(System.Drawing.Rectangle zone, int l, int h)
+    {
+        try { if (!sansMiroir && Miroir.Pour(zone)?.Prendre(zone, l, h) is { } i) return i; }
+        catch (Exception e) { Journal.Ecrire(e); Miroir.Oublier(); }
+        return PrendreGdi(zone, l, h);
+    }
+
+    /// <summary>L'écran entier en petit et en niveaux de gris.</summary>
+    public static byte[]? Grille(System.Drawing.Rectangle ecran, int l, int h)
+    {
+        try { if (!sansMiroir && Miroir.Pour(ecran) is { } m && m.Cadre == ecran && m.Grille(l, h) is { } g) return g; }
+        catch (Exception e) { Journal.Ecrire(e); Miroir.Oublier(); }
+        return PrendreGdi(ecran, l, h) is { } i ? Gris(i) : null;
+    }
+
+    /// <summary>Lecture GDI : elle fige l'affichage le temps de la copie (40 ms pour un écran 4K), d'où la duplication quand elle est possible.</summary>
+    internal static Image? PrendreGdi(System.Drawing.Rectangle zone, int l, int h)
     {
         var ecran = Natif.GetDC(IntPtr.Zero);
         if (ecran == IntPtr.Zero) return null;

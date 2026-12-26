@@ -10,6 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>latest</LangVersion>
     <RootNamespace>Oculuris</RootNamespace>
     <AssemblyName>Oculuris</AssemblyName>
@@ -42,10 +43,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Le ramasse-miettes passe plus souvent : sans cela, les images de chaque lecture s'entassent (plus de 600 Mo) avant d'être libérées. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.ClearScript.V8" Version="7.5.1.1" />
     <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.1" />
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <!-- Moteur SQLite plus récent que celui qu'apporte Microsoft.Data.Sqlite, dont une faille est corrigée. -->
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
   </ItemGroup>

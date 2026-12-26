@@ -153,7 +153,7 @@ public class FenetreVerre : Flottante
     /// <summary>Capture la zone sous la fenêtre. Pour le verre dépoli, en petit : le flou n'a pas besoin de détails, et c'est bien plus léger.</summary>
     private void Photographier()
     {
-        if (Poignee == IntPtr.Zero || !IsVisible) return;
+        if (Poignee == IntPtr.Zero || !IsVisible || CaptureUtilisateur.EnCours) return;
         var c = Cadre;
         if (c.IsEmpty || c.Width < 2 || c.Height < 2) return;
         bool depoli = Verre.Depoli;
@@ -549,9 +549,16 @@ public sealed class Encart
 
     private void ClicAilleurs(Point p)
     {
-        if (Epinglee || !fenetre.IsVisible || fenetre.Cadre.Contains(p)) return;
+        if (Epinglee || !fenetre.IsVisible || fenetre.Cadre.Contains(p) || CaptureUtilisateur.EnCours) return;
         // Un menu de l'encart est ouvert : le clic est pour lui.
         if (Menus.Ouvert) return;
+        // La liste des codes peut déborder sous l'encart : choisir un code n'est pas cliquer ailleurs.
+        if (champSource.IsDropDownOpen && champSource.Template.FindName("PART_Popup", champSource) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement liste } && liste.IsVisible)
+        {
+            var coin = liste.PointToScreen(new Point(0, 0));
+            var bout = liste.PointToScreen(new Point(liste.ActualWidth, liste.ActualHeight));
+            if (new Rect(coin, bout).Contains(p)) return;
+        }
         Cacher();
     }
 
