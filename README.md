@@ -11,26 +11,6 @@ Application pour macOS et Windows qui repère à l'écran les références à de
 
 Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`, `CE, ass., 20 oct. 1989, Nicolo`, `Cons. const., n° 71-44 DC`…
 
-## Place nécessaire
-
-Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, gardés deux semaines. Chaque source installée ajoute :
-
-| Source locale | Place sur le Mac | À télécharger |
-|---|---|---|
-| Conseil constitutionnel | 26,9 Mo | 13 Mo |
-| Constitution de 1958 | 106 ko | moins de 1 Mo |
-| Convention européenne des droits de l'homme | 102 ko | 1 Mo (estimation) |
-| Traités et Charte de l'Union | 688 ko | 2 Mo (estimation) |
-| Règlements et directives de l'Union | 8,8 Mo | 30 Mo (estimation) |
-| Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
-| Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
-| *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
-| *Jurisprudence administrative* : Conseil d'État, Tribunal des conflits et cours administratives d'appel | 2,65 Go (681,6 Mo sans les cours d'appel) | 1,2 Go |
-| **Sources cochées par défaut** (hors italique) | **1,7 Go** | **1,5 Go** |
-| **Toutes les sources** | **5,71 Go** | **3,4 Go** |
-
-Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
-
 ## Installation
 
 Cliquez sur votre système pour afficher les étapes.
@@ -131,6 +111,26 @@ La lecture de l'écran passe par la reconnaissance de texte intégrée à Window
 Pour désinstaller : **Paramètres**, **Applications**, **Applications installées**, puis **Oculuris** et **Désinstaller**. Oculuris demande s'il faut aussi effacer les textes téléchargés.
 
 </details>
+
+## Place nécessaire
+
+Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, gardés deux semaines. Chaque source installée ajoute :
+
+| Source locale | Place sur le Mac | À télécharger |
+|---|---|---|
+| Conseil constitutionnel | 26,9 Mo | 13 Mo |
+| Constitution de 1958 | 106 ko | moins de 1 Mo |
+| Convention européenne des droits de l'homme | 102 ko | 1 Mo (estimation) |
+| Traités et Charte de l'Union | 688 ko | 2 Mo (estimation) |
+| Règlements et directives de l'Union | 8,8 Mo | 30 Mo (estimation) |
+| Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
+| Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
+| *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
+| *Jurisprudence administrative* : Conseil d'État, Tribunal des conflits et cours administratives d'appel | 2,65 Go (681,6 Mo sans les cours d'appel) | 1,2 Go |
+| **Sources cochées par défaut** (hors italique) | **1,7 Go** | **1,5 Go** |
+| **Toutes les sources** | **5,71 Go** | **3,4 Go** |
+
+Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
 ## Utilisation
 
