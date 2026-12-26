@@ -1,0 +1,59 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Oculuris pour Windows. Le détecteur (detecteur.js) et le numéro de version (Info.plist) sont ceux de l'application Mac,
+       à la racine du dépôt : les deux versions restent toujours d'accord. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Oculuris</RootNamespace>
+    <AssemblyName>Oculuris</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Ressources\oculuris.ico</ApplicationIcon>
+    <Product>Oculuris</Product>
+    <Company>Oculuris</Company>
+    <Copyright>PolyForm Noncommercial 1.0.0</Copyright>
+    <Description>Oculuris : références juridiques à l'écran</Description>
+    <NeutralLanguage>fr-FR</NeutralLanguage>
+    <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- Un seul fichier .exe, qui contient tout ce qu'il faut : rien à installer à côté. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <NoWarn>$(NoWarn);CA1416;WFAC010;WFO0003</NoWarn>
+  </PropertyGroup>
+
+  <!-- Version lue dans l'Info.plist de l'application Mac. -->
+  <PropertyGroup>
+    <InfoPlist>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\..\Info.plist'))</InfoPlist>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($(InfoPlist), 'CFBundleShortVersionString&lt;/key&gt;\s*&lt;string&gt;([0-9.]+)').Groups[1].Value)</Version>
+    <FileVersion>$(Version)</FileVersion>
+    <InformationalVersion>$(Version)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ClearScript.V8" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.ClearScript.V8.Native.win-x64" Version="7.5.1.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- Moteur SQLite plus récent que celui qu'apporte Microsoft.Data.Sqlite, dont une faille est corrigée. -->
+    <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\detecteur.js" LogicalName="detecteur.js" />
+    <Resource Include="Ressources\*.png" />
+    <Resource Include="Ressources\oculuris.ico" />
+  </ItemGroup>
+
+</Project>

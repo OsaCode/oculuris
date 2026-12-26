@@ -7,7 +7,7 @@
 
 # Oculuris
 
-Application pour macOS qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, à la Convention européenne des droits de l'homme, aux traités, règlements et directives de l'Union européenne, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
+Application pour macOS et Windows qui repère à l'écran les références à des articles de code ou de loi, à des arrêts de la Cour de cassation, et à des décisions du Conseil constitutionnel et des juridictions administratives, à la Convention européenne des droits de l'homme, aux traités, règlements et directives de l'Union européenne, dans n'importe quelle application, et pose une petite loupe dessus. Un clic ouvre le texte dans un encart.
 
 Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`, `CE, ass., 20 oct. 1989, Nicolo`, `Cons. const., n° 71-44 DC`…
 
@@ -107,6 +107,20 @@ bash oculuris/installer.sh
 ```
 
 Si la compilation échoue, [signalez-le ici](https://github.com/OsaCode/oculuris/issues) en joignant le fichier `journal.txt`, créé à côté de `installer.sh`.
+
+## Installation sur Windows
+
+Il faut Windows 10 (version 2004 ou plus récente) ou Windows 11, sur un PC 64 bits classique (Intel ou AMD).
+
+1. Ouvrez la [page de la dernière version](https://github.com/OsaCode/oculuris/releases/latest) et cliquez sur **Oculuris.exe**, sous **Assets**. Il est joint à partir de la version 1.2.3.
+2. Ouvrez le fichier téléchargé. Oculuris n'étant pas signé par un éditeur payant, Windows peut afficher « Windows a protégé votre ordinateur » : cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+3. Oculuris propose de s'installer sur ce PC : cliquez sur **Installer**. Il se copie dans votre dossier personnel, sans droits d'administrateur, s'ajoute au menu Démarrer et s'ouvrira au démarrage de Windows (décochable dans les réglages).
+
+Son icône apparaît dans la zone de notification, en bas à droite (parfois derrière la flèche **^**). Un clic sur l'icône ouvre la recherche d'une référence ; un clic droit donne le menu, les réglages et **Quitter**. Tout le reste fonctionne comme sur Mac : loupes, encarts, copie, sources locales, mises à jour.
+
+La lecture de l'écran passe par la reconnaissance de texte intégrée à Windows, en français : si elle manque, Windows l'installe avec le module de langue française (**Paramètres**, **Heure et langue**, **Langue et région**). Les identifiants PISTE sont gardés dans le gestionnaire d'identifiants de Windows.
+
+Pour désinstaller : **Paramètres**, **Applications**, **Applications installées**, puis **Oculuris** et **Désinstaller**. Oculuris demande s'il faut aussi effacer les textes téléchargés.
 
 ## Utilisation
 
@@ -229,8 +243,9 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/MiseAJour.swift` | mises à jour depuis GitHub |
 | `Sources/Reserve.swift` | textes gardés sur le disque |
 | `Sources/Fenetres.swift`, `Reglages.swift`, `main.swift` | interface |
+| `windows/Oculuris` | version Windows (C#, .NET 10) : `Lecture` pour la capture et la lecture de l'écran, `Interface` pour les loupes, les encarts et les réglages, `Coeur` pour les sources ; elle reprend `detecteur.js` et le numéro de version d'`Info.plist` |
 
-Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée. GitHub fabrique alors `Oculuris.dmg` et le joint à la release (voir `.github/workflows/dmg.yml`) ; pour un essai sans publier, lancez « Application » à la main dans l'onglet Actions.
+Pour publier une version, augmentez `CFBundleShortVersionString` dans `Info.plist`, puis créez une release dont l'étiquette porte le même numéro (`v0.3` pour 0.3). Les applications installées refusent une release mal numérotée. GitHub fabrique alors `Oculuris.dmg` et `Oculuris.exe` et les joint à la release (voir `.github/workflows/dmg.yml` et `exe.yml`) ; pour un essai sans publier, lancez « Application » ou « Application Windows » à la main dans l'onglet Actions. Pour fabriquer l'exe sur un PC : `dotnet publish windows/Oculuris -c Release -o build/windows`.
 
 Tests du détecteur, avec Node.js :
 
