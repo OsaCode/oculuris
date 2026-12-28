@@ -3,6 +3,20 @@ const f = (r) => r.type === "arret"
   ? (r.juridiction || "ARRET") + " " + [r.formation, r.ville, r.date, r.pourvoi].filter(Boolean).join("|")
   : (r.code || "?") + " " + r.numero + (r.jusqua ? "→" + r.jusqua : "") + (r.alinea ? " al" + r.alinea : "") + (r.ancien ? " anc" : "") + (r.etSuivants ? " s" : "") + (r.codeSuppose ? " ?" : "");
 const cas = [
+  ["art. L. 211-4 CIBS", "cibs L211-4"], ["L211-4 cibs", "cibs L211-4"], ["article L. 312-1 du code des impositions sur les biens et services", "cibs L312-1"],
+  ["CIBS, art. L. 211-139 et L. 211-140", "cibs L211-139, cibs L211-140"], ["art. L. 421-70 C. imp. b. et serv.", "cibs L421-70"],
+  ["art. 256 du code général des impôts et art. L. 211-4 du code des impositions sur les biens et services", "cgi 256, cibs L211-4"],
+  ["article 256 du code général des impôts", "cgi 256"], ["article 39 A du code général des impôts", "cgi 39 A"],
+  // Deux codes pour un même sigle, et numéros propres aux textes fiscaux
+  ["art. L. 34-5 CPCE", "postes L34-5"], ["art. L. 111-1 CPCE", "cpce L111-1"], ["art. L. 34-5 du code des postes et des communications électroniques", "postes L34-5"], ["CPCE, art. R. 20-1", "postes R20-1"],
+  ["art. 199 undecies B du CGI", "cgi 199 undecies B"], ["art. 1609 nonies C CGI", "cgi 1609 nonies C"], ["art. 235 ter ZD du CGI", "cgi 235 ter ZD"], ["art. 44 du CGI et art. 5 de la loi", "cgi 44"], ["art. 414 du code des douanes", "douanes 414"], ["414 C. douanes", "douanes 414"],
+  ["art. 47 CDFUE", "traite:charte 47"], ["art. 47 ChDFUE", "traite:charte 47"], ["art. 8 CESDH", "traite:convedh 8"], ["art. 17 GDPR", "ue:32016R0679 17"],
+  ["CGI, art. 4 A", "cgi 4 A"], ["CGI, art. 150-0 F", "cgi 150-0 F"], ["LPF, art. L. 36 A", "lpf L36 A"], ["CSS, art. L. 172-1 A", "css L172-1 A"], ["art. L. 172-1 A CSS", "css L172-1 A"], ["C. douanes, art. 67 ter A", "douanes 67 ter A"], ["CGI, art. 4 Le texte", "cgi 4"], ["CGI, art. 4 A. Dupont", "cgi 4"], ["VU LES ARTICLES L 241 ET L 242 DU CODE DE LA SECURITE SOCIALE", "css L241, css L242"], ["DE L'ARTICLE 430 DU CODE DES DOUANES", "douanes 430"], ["CGI, ART. 209 DU TEXTE", "cgi 209"],
+  ["CGI ann. II, art. 371 AS", "? 371 ?"], ["C. com. loc., art. 142", "? 142 ?"], ["art. 142 C. com. loc.", "? 142 ?"], ["art. L. 011-1 C. trav. Mayotte", "? L011-1 ?"], ["art. 8 C. trav. mar.", "travmar 8"], ["art. 5 C. civ. Marie", "civ 5"], ["C. pens. retr. marins, art. L. 38", "marins L38"],
+  // Pièges : ni le Code civil, ni un autre code
+  ["art. 3-1 CIDE", ""], ["art. 14 PIDCP", ""], ["art. 5 de l'arrêté du 3 mai 2018", ""], ["art. 12 du code de déontologie des architectes", "archi 12"], ["art. 80 du code des marchés publics", "? 80 ?"], ["des articles L. 1226-9 et L. 1226-13 du code du travail. 2° ALORS QUE", "trav L1226-9, trav L1226-13"], ["art. 50 de l'annexe III au CGI", ""], ["article 5 du CCAG", ""], ["art. 7 de la CVIM", ""],
+  ["article 1240 du code", "? 1240 ?"], ["article 1240, notre analyse", "? 1240 ?"], ["la loi, notre bien commun, art. 5 C. civ.", "civ 5"], ["art. 5 du code du travail", "trav 5"], ["C. de la Tour, 3 rue", ""], ["12 c. de cuisine", ""], ["3 min", ""], ["l'art de la route 66", ""], ["en 2016 cdt Martin", ""],
+  ["6 C. min. dehors", ""], ["12 for ever", ""], ["art. 2 min", "? 2 ?"], ["loi du 17 août 2015, art. 3", "loi:17 août 2015 3"], ["lilas, art. 6", "? 6 ?"], ["C.C. 12", ""],
   ["(article 637 code civil)", "civ 637"], ["art. 637 cciv", "civ 637"], ["645 cciv.", "civ 645"], ["645 civ.", "civ 645"],
   ["645 C. civ.", "civ 645"], ["645 c.civ", "civ 645"], ["645 CC", "civ 645"], ["art 1240 du Code civil", "civ 1240"],
   ["l’article 1240 du code civil", "civ 1240"], ["art.1240 civ", "civ 1240"], ["ART. 1240 C.CIV.", "civ 1240"],
@@ -90,8 +104,53 @@ for (const [t] of cas) for (const r of detecter(t)) if (t.slice(r.debut, r.fin) 
 const gros = "Selon l'art. 1240 C. civ., 12 personnes et 3 com. ont, en 2022, 1 234 € ; 645 cciv ".repeat(1500);
 const d = Date.now(); detecter(gros); console.log(cas.length - ko + "/" + cas.length, gros.length + " car. en " + (Date.now() - d) + " ms");
 
-// Abréviations de l'utilisateur
 const assert = require("assert"), D = require("../detecteur.js");
+// Façons d'écrire chaque code. Chacune est essayée dans quatre tournures.
+const FACONS = {
+  civ: ["C. civ.", "cciv", "Code civ.", "CC", "C.C."], cpc: ["CPC", "C.P.C.", "NCPC", "C. pr. civ.", "C. proc. civ.", "C. de procédure civile"], cpp: ["CPP", "C.P.P.", "C. pr. pén.", "C. proc. pén.", "C. de procédure pénale"],
+  cpce: ["CPCE", "C.P.C.E.", "C. pr. exéc.", "C. pr. civ. exéc.", "C. proc. civ. exéc.", "CPC exéc."], ccp: ["CCP", "C.C.P.", "C. com. publ.", "C. de la commande publique"], com: ["C. com.", "Ccom", "C. de commerce", "Code com."],
+  cp: ["CP", "C.P.", "C. pén.", "NCP", "cpén"], trav: ["C. trav.", "ctrav", "CT", "C.T.", "CDT", "C. du travail", "Code trav."], cpi: ["CPI", "C.P.I.", "C. propr. intell.", "C. prop. intell."], conso: ["C. conso.", "C. consom.", "cconso", "C. de la consommation"],
+  assur: ["C. assur.", "C. ass.", "C. des assurances"], mut: ["C. mut.", "C. de la mutualité"], css: ["CSS", "C.S.S.", "C. séc. soc.", "C. sécurité sociale"], cmf: ["CMF", "COMOFI", "CoMoFi", "C. mon. fin.", "C. monét. fin.", "C. monétaire et financier"],
+  cgi: ["CGI", "C.G.I.", "C. G. I.", "C. gén. imp.", "C. général des impôts"], lpf: ["LPF", "L.P.F.", "Livre proc. fisc.", "L. pr. fisc.", "livre des procédures fiscales"], cibs: ["CIBS", "C.I.B.S.", "C. imp. b. et serv."],
+  csp: ["CSP", "C.S.P.", "C. santé publ.", "C. sant. pub.", "C. de la santé publique"], cch: ["CCH", "C.C.H.", "C. constr. et hab.", "C. constr.", "C. constr. habit."], urb: ["C. urb.", "curb", "C. de l'urbanisme"], env: ["C. env.", "C. envir.", "C. environ.", "C. de l'environnement"],
+  route: ["C. route", "C. rte", "C. de la route"], cja: ["CJA", "C.J.A.", "C. just. adm."], coj: ["COJ", "C.O.J.", "C. org. jud."], crpa: ["CRPA", "C.R.P.A.", "C. rel. publ. adm.", "C. rel. pub. et adm."], cgct: ["CGCT", "C.G.C.T.", "C. gén. coll. terr."],
+  cgppp: ["CG3P", "CGPPP", "C. gén. propr. pers. publ."], cgfp: ["CGFP", "C.G.F.P.", "C. gén. fonct. publ."], casf: ["CASF", "C.A.S.F.", "C. act. soc. fam.", "C. action sociale et familles"], ceseda: ["CESEDA", "C. étrangers", "C. étr."], csi: ["CSI", "C.S.I.", "C. séc. int."],
+  cjpm: ["CJPM", "C. just. pén. min.", "C. just. pén. mineurs"], rur: ["CRPM", "C. rur.", "C. rur. pêche marit.", "C. rural"], educ: ["C. éduc.", "C. de l'éducation"], patr: ["C. patr.", "C. patrim.", "C. du patrimoine"], transp: ["C. transp.", "C. des transports"],
+  energ: ["C. énergie", "C. énerg.", "C. de l'énergie"], sport: ["C. sport", "C. sports", "C. du sport"], elec: ["C. élect.", "C. élec.", "C. électoral"], defense: ["C. défense", "C. déf.", "C. de la défense"], douanes: ["C. douanes", "C. douan.", "C. des douanes"],
+  expro: ["C. expr.", "C. expro.", "C. expropriation", "Code de l'expropriation"], forest: ["C. for.", "C. forestier", "Code forestier"], cjf: ["CJF", "C.J.F.", "C. jur. fin."], cjm: ["CJM", "C. just. mil."], minier: ["C. minier", "Code minier"], penit: ["C. pénit.", "C. pénitentiaire"],
+  cpcmr: ["CPCMR", "C. pens. civ. et mil.", "C. pens. civ. mil. retr.", "C. pens. retr."], cpmivg: ["CPMIVG", "C. pens. mil. inval.", "C. pens. mil."], postes: ["CP et CE", "CP&CE", "C. postes", "C. postes et comm. électr."], rech: ["C. rech.", "C. de la recherche"], servnat: ["C. serv. nat."],
+  tour: ["C. tour.", "C. tourisme", "C. du tourisme"], voirie: ["CVR", "C. voirie rout.", "C. voirie routière"], artis: ["C. artisanat"], avia: ["C. aviation civile", "C. av. civ.", "C. aviation"], cine: ["C. cinéma", "C. cin.", "CCIA"],
+  legion: ["C. légion d'honneur", "C. Lég. hon."], ports: ["C. ports mar.", "C. ports maritimes"], dometat: ["C. dom. État"], domfluv: ["C. dom. publ. fluv."], marins: ["C. pens. retr. marins"], instmon: ["C. inst. mon."], archi: ["C. déont. arch."], cfas: ["CFAS", "C. fam. aide soc."],
+  cdpmm: ["CDPMM", "C. disc. pén. mar. march."], commnc: ["C. communes Nouvelle-Calédonie"], communes: ["C. communes", "C. des communes"], travmar: ["C. trav. mar.", "C. du travail maritime"],
+};
+let facons = 0;
+for (const k of D.CODES) {
+  assert.ok(FACONS[k.id], "aucune façon d'écrire essayée pour " + k.nom);
+  // Formes tirées du nom : « C. pénal », « Cpénal », « CPénal », « c penal », « code pénal », « CODE PENAL ».
+  const reste = k.nom.replace(/^Code (?:des |du |de la |de l'|de )?/, ""), nu = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const formes = /^Code/.test(k.nom) ? ["C. " + reste, "C." + reste, "C" + reste, "C" + reste[0].toUpperCase() + reste.slice(1), "c " + nu(reste), "c" + nu(reste), "code " + reste, nu(k.nom).toUpperCase()] : [];
+  for (const a of [k.nom].concat(formes, FACONS[k.id])) for (const t of [`art. L. 111-1 ${a}`, `art. L. 111-1 du ${a}`, `L. 111-1 ${a} et suite`, `${a}, art. L. 111-1`, `(${a} L. 111-1)`]) {
+    facons++;
+    const o = detecter(t).map(f).join(", ");
+    if (o !== k.id + " L111-1") { ko++; console.log("KO", JSON.stringify(t), "=>", o, "| attendu", k.id); }
+  }
+}
+// Surnoms des lois : aucun numéro en double, et chacun se lit dans les deux sens.
+for (const [t, a] of [["LIL", "78-17"], ["loi LCEN", "2004-575"], ["LCEN", "2004-575"], ["loi Le Pors", "83-634"], ["loi MOP", "85-704"], ["loi littoral", "86-2"], ["loi Gayssot", "90-615"], ["loi Sapin I", "93-122"], ["loi Sapin 2", "2016-1691"], ["loi Sapin II", "2016-1691"],
+  ["loi SRU", "2000-1208"], ["loi NRE", "2001-420"], ["loi Perben II", "2004-204"], ["loi Leonetti", "2005-370"], ["loi Claeys-Leonetti", "2016-87"], ["loi DALO", "2007-290"], ["loi LME", "2008-776"], ["loi Hamon", "2014-344"], ["loi NOTRe", "2015-991"], ["loi Travail", "2016-1088"],
+  ["loi El Khomri", "2016-1088"], ["loi pour une République numérique", "2016-1321"], ["loi J21", "2016-1547"], ["loi sur le devoir de vigilance", "2017-399"], ["loi EGalim", "2018-938"], ["loi AGEC", "2020-105"], ["loi ASAP", "2020-1525"], ["loi Climat et résilience", "2021-1104"], ["loi 3DS", "2022-217"], ["loi SREN", "2024-449"],
+  ["loi ALUR", "2014-366"], ["loi ELAN", "2018-1021"], ["loi Badinter", "85-677"], ["loi Pacte", "2019-486"]]) {
+  for (const x of [`art. 6 de la ${t}`, `art. 6 ${t}`, `${t}, art. 6`]) {
+    facons++;
+    const o = detecter(x).map(f).join(", ");
+    if (o !== "loi:" + a + " 6") { ko++; console.log("KO", JSON.stringify(x), "=>", o, "| attendu", a); }
+  }
+}
+assert.strictEqual(D.detecter("art. 12 du code des marchés publics", { codeParDefaut: "civ" })[0].code, undefined, "code inconnu");
+assert.strictEqual(D.detecter("art. 12 du code", { codeParDefaut: "civ" })[0].code, "civ", "code par défaut");
+console.log("façons d'écrire : " + facons + " essayées");
+
+// Abréviations de l'utilisateur
 const lu = (t) => D.detecter(t, {}).map((r) => (r.type === "arret" ? (r.juridiction || "CASS") + " " + (r.pourvoi || r.date) : (r.code || "?") + " " + r.numero)).join(", ");
 const v = D.configurer([{ abr: "C°", cible: "Constitution" }, { abr: "Cons.", cible: "Code de la consommation" }, { abr: "loi 85", cible: "loi n° 85-677" }, { abr: "arrêt Bérézina", cible: "Civ. 3e, 28 janvier 2015, n° 14-10.013" },
   { abr: "CdE", cible: "Conseil d'État" }, { abr: "CC", cible: "Code de commerce" }, { abr: "C.", cible: "Code civil" }, { abr: "zz", cible: "n'importe quoi" }]);

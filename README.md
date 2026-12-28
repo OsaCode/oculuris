@@ -112,7 +112,7 @@ Pour désinstaller : **Paramètres**, **Applications**, **Applications installé
 
 </details>
 
-> ⚠️ **Installez des sources locales.** Sans elles, chaque texte est cherché en ligne à l'ouverture de l'encart : c'est plus lent, impossible hors connexion, et les versions antérieures des articles manquent. Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), ouvrez les réglages, onglet **Textes et sources**, cochez les sources voulues puis cliquez sur **Télécharger et mettre à jour**. Les sources cochées par défaut demandent environ 1,7 Go ; le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
+> ⚠️ **Acceptez les textes officiels.** À la première ouverture, Oculuris propose de télécharger les codes, les lois et les arrêts publiés : répondez **Télécharger (recommandé)**. Les textes s'ouvrent ensuite aussitôt, même hors connexion, avec leurs versions antérieures. Sans eux, chaque texte est cherché en ligne. Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan ; s'il est interrompu, il reprend à l'ouverture suivante. Vous avez répondu « Plus tard » ? Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), puis **Télécharger les textes officiels…**. Le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
 
 ## Place nécessaire
 
@@ -166,7 +166,7 @@ L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez 
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, le texte est lu dans les sources locales. Si elles ne sont pas installées, ou si vous cliquez sur **Chercher sur internet**, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ### Arrêts sans numéro de pourvoi
 
@@ -180,13 +180,17 @@ Les bases officielles ne contiennent presque rien d'avant 1960. Pour quelques gr
 
 L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
 
+### Codes
+
+Oculuris connaît 69 codes, du Code civil au Code des impositions sur les biens et services. Chacun se reconnaît en toutes lettres, collé (« cpénal »), par son sigle (« CGI », « C.G.I. ») ou par les abréviations des éditeurs juridiques ([Ref-Lex](https://reflex.sne.fr/abreviations-codes-officiels)) : « C. pr. exéc. », « C. voirie routière », « CJF »… « CPCE » désigne le Code des postes si le numéro n'a que deux chiffres (L. 34-5), sinon celui des procédures civiles d'exécution.
+
 ### Lois, ordonnances et décrets
 
-Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et quelques surnoms, comme « loi Badinter ». Ces textes demandent la source locale « Lois ». La Constitution, elle, a sa propre source, très légère. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `LOIS` de `detecteur.js`.
+Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462, art. 15 », « art. 42 L. 10 juillet 1965 », « art. 49 de la Constitution » et une soixantaine de surnoms, comme « loi Badinter », « LCEN », « loi Sapin II » ou « loi Climat et résilience ». Ces textes demandent la source locale « Lois ». La Constitution, elle, a sa propre source, très légère. Avec une date sans numéro, une liste s'affiche si plusieurs textes portent cette date. Pour ajouter un surnom, complétez la liste `SURNOMS` de `detecteur.js`.
 
 Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et, pour la Constitution, du Conseil constitutionnel.
 
-Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac est téléchargé au premier clic, puis gardé. La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
+Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac se télécharge depuis l'encart, d'un clic sur **Chercher sur internet**, puis il est gardé (sans clic si aucune source de l'Union n'est installée). La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
 
 Pour un article cité sans code ni loi, Oculuris **demande la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…). Les réglages permettent aussi d'ignorer ces articles, ou de les rattacher toujours au même code.
 
@@ -214,6 +218,8 @@ Les sources locales apportent :
 - une consultation immédiate, même hors connexion ;
 - toutes les versions antérieures des articles, avec deux flèches pour passer de l'une à l'autre.
 
+**Internet seulement si vous le demandez.** Quand une source est installée, Oculuris ne cherche plus ses textes en ligne de lui-même. S'il ne trouve pas un article ou un arrêt, ou s'il propose plusieurs arrêts possibles, l'encart affiche la référence dans un champ que vous pouvez corriger. **Réessayer**, ou la touche Entrée, la cherche de nouveau sur votre ordinateur ; **Chercher sur internet** l'envoie aux sites nommés sur le bouton : rien ne part sans ce clic. Le texte autour de la mention reste toujours sur votre ordinateur ; il sert seulement à classer les résultats. Les sources non installées, elles, restent cherchées en ligne automatiquement.
+
 Un téléchargement interrompu reprend où il s'est arrêté. Décocher une source puis cliquer sur le même bouton la retire du Mac.
 
 Les flèches suivent l'article comme Légifrance : une version antérieure peut donc porter sur un tout autre sujet si l'article a été renuméroté. L'ancien article 1240 du Code civil, par exemple, traitait du paiement ; l'équivalent de l'actuel 1240 était l'article 1382.
@@ -229,7 +235,7 @@ Les flèches suivent l'article comme Légifrance : une version antérieure peut 
 
 Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres licences.
 
-**Les copies libres ont du retard**, parfois de plus d'un an. À côté du titre d'un article, l'encart indique la date à laquelle le texte était applicable, en rouge au-delà de 15 jours. Vérifiez sur Légifrance ou Judilibre avant de citer un texte.
+**Les copies libres ont du retard**, parfois de plus d'un an. À côté du titre d'un article, l'encart indique la date à laquelle le texte était applicable, plus foncée au-delà de 15 jours. Vérifiez sur Légifrance ou Judilibre avant de citer un texte.
 
 ## Limites connues
 

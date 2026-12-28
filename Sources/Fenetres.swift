@@ -60,7 +60,46 @@ extension NSWindow.Level {
     static let encart = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
 }
 
-/// Haut de l'encart : on le saisit pour déplacer la fenêtre.
+extension NSCursor {
+    /// macOS ignore le curseur demandé par une application en arrière-plan, ce qu'Oculuris est presque toujours (mesuré le 28/12/2026 avec `currentSystem`).
+    /// Ce réglage de la connexion au serveur d'affichage le permet. Il n'est pas documenté : s'il disparaît, la flèche reste, sans autre effet.
+    static let permettreEnArrierePlan: Void = {
+        typealias Connexion = @convention(c) () -> Int32
+        typealias Regler = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+        let ici = dlopen(nil, RTLD_NOW)
+        guard let a = dlsym(ici, "CGSMainConnectionID"), let b = dlsym(ici, "CGSSetConnectionProperty") else { return }
+        let c = unsafeBitCast(a, to: Connexion.self)()
+        _ = unsafeBitCast(b, to: Regler.self)(c, c, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+    }()
+
+    /// Croix à quatre flèches : « déplacer ». macOS n'en propose pas aux applications.
+    static let deplacer: NSCursor = {
+        let cote: CGFloat = 24, c = cote / 2
+        let image = NSImage(size: NSSize(width: cote, height: cote), flipped: false) { _ in
+            // Une branche, du centre vers le haut ; les trois autres s'en déduisent par rotation.
+            let branche: [(CGFloat, CGFloat)] = [(0.9, 0.9), (0.9, 5.8), (3.4, 5.8), (0, 9.8), (-3.4, 5.8), (-0.9, 5.8)]
+            let p = NSBezierPath()
+            for tour in 0..<4 {
+                for (x, y) in branche {
+                    let (u, v) = [(x, y), (-y, x), (-x, -y), (y, -x)][tour]
+                    let q = NSPoint(x: c + u, y: c + v)
+                    if p.isEmpty { p.move(to: q) } else { p.line(to: q) }
+                }
+            }
+            p.close()
+            p.lineJoinStyle = .round
+            p.lineWidth = 2.6
+            NSColor.white.setStroke()
+            p.stroke()
+            NSColor.black.setFill()
+            p.fill()
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: c, y: c))
+    }()
+}
+
+/// Haut de l'encart : on le saisit pour déplacer la fenêtre. Son curseur est choisi par `Bords`.
 final class Poignee: NSView {
     var saisir: (() -> Void)?
     /// Déplacement de la souris depuis la prise.
@@ -69,21 +108,18 @@ final class Poignee: NSView {
     private var depart = NSPoint.zero
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     // Position à l'écran, et non dans la fenêtre : celle-ci bouge sous la souris.
     override func mouseDown(with event: NSEvent) {
         depart = NSEvent.mouseLocation
-        NSCursor.closedHand.set()
+        NSCursor.deplacer.set()
         saisir?()
     }
     override func mouseDragged(with event: NSEvent) {
+        NSCursor.deplacer.set()
         let p = NSEvent.mouseLocation
         glisser?(CGSize(width: p.x - depart.x, height: p.y - depart.y))
     }
-    override func mouseUp(with event: NSEvent) {
-        NSCursor.openHand.set()
-        lacher?()
-    }
+    override func mouseUp(with event: NSEvent) { lacher?() }
 }
 
 /// Bords de l'encart : on les saisit pour l'étirer. Ceux de macOS ne font que quelques points sur une fenêtre sans cadre.
@@ -99,6 +135,9 @@ final class Bords: NSView {
     var saisir: (() -> Void)?
     var etirer: ((Cotes, CGSize) -> Void)?
     var lacher: (() -> Void)?
+    /// Zone qui déplace l'encart, et icônes posées dessus, qui gardent la flèche.
+    weak var poignee: NSView?
+    weak var icones: NSView?
     private var depart = NSPoint.zero
     private var pris: Cotes?
     private var survol = false
@@ -122,6 +161,15 @@ final class Bords: NSView {
         if c.contains(.bas) { y0 = min(max(y0 + d.height, ecran.minY), y1 - minimum.height) }
         if c.contains(.haut) { y1 = max(min(y1 + d.height, ecran.maxY), y0 + minimum.height) }
         return NSRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    /// Curseur des bords et du haut de l'encart ; rien ailleurs, où le texte et les boutons ont le leur.
+    /// Tout passe par ici : les zones de curseur de macOS ne valent que pour une fenêtre active, ce que l'encart est rarement.
+    private func curseur(en p: NSPoint) -> NSCursor? {
+        func dans(_ v: NSView?) -> Bool { v.map { $0.convert($0.bounds, to: self).contains(p) } ?? false }
+        let c = Self.cotes(p, bounds.size)
+        if !c.isEmpty { return curseur(c) }
+        return dans(poignee) && !dans(icones) ? .deplacer : nil
     }
 
     private func curseur(_ c: Cotes) -> NSCursor {
@@ -154,13 +202,14 @@ final class Bords: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         guard pris == nil else { return }
-        let c = Self.cotes(convert(event.locationInWindow, from: nil), bounds.size)
-        if !c.isEmpty { curseur(c).set() } else if survol { NSCursor.arrow.set() }
-        survol = !c.isEmpty
+        let c = curseur(en: convert(event.locationInWindow, from: nil))
+        if let c { c.set() } else if survol { NSCursor.arrow.set() }
+        survol = c != nil
     }
 
     override func mouseExited(with event: NSEvent) {
-        if survol, pris == nil { NSCursor.arrow.set() }
+        // Toujours : le curseur du texte ne doit pas suivre la souris hors de l'encart.
+        if pris == nil { NSCursor.arrow.set() }
         survol = false
     }
 
@@ -188,7 +237,90 @@ final class Bords: NSView {
 
 /// Épingle et croix : un seul clic suffit, même si l'encart n'a pas le clavier.
 final class BoutonEncart: NSButton {
+    private var survole = false { didSet { if survole != oldValue { needsDisplay = true } } }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for z in trackingAreas where z.owner === self { removeTrackingArea(z) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+        // Une icône peut glisser sous la souris, ou s'en éloigner, quand ses voisines changent.
+        survole = window.map { $0.isVisible && !isHiddenOrHasHiddenAncestor && bounds.contains(convert($0.mouseLocationOutsideOfEventStream, from: nil)) } ?? false
+    }
+    override func mouseEntered(with event: NSEvent) { survole = true }
+    override func mouseExited(with event: NSEvent) { survole = false }
+    override func viewDidHide() {
+        super.viewDidHide()
+        survole = false
+    }
+
+    /// Fond plus sombre sous la souris (plus clair en mode sombre), pour montrer ce qu'on va cliquer.
+    override func draw(_ dirtyRect: NSRect) {
+        if survole, isEnabled, title.isEmpty {
+            let sombre = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            (sombre ? NSColor.white.withAlphaComponent(0.18) : NSColor.black.withAlphaComponent(0.14)).setFill()
+            // Un carré, le même pour toutes : selon son dessin, une icône déborde plus ou moins de sa case.
+            NSBezierPath(roundedRect: NSRect(x: bounds.midX - 11, y: bounds.midY - 11, width: 22, height: 22), xRadius: 5, yRadius: 5).fill()
+        }
+        super.draw(dirtyRect)
+    }
+}
+
+/// Petit « i » dans un rond : son texte s'affiche dès le survol, sans le délai d'une bulle d'aide ordinaire.
+final class IconeInfo: NSImageView {
+    var lignes: [String] = [] { didSet { bulle.performClose(nil) } }
+    private(set) lazy var bulle: NSPopover = {
+        let b = NSPopover()
+        b.behavior = .applicationDefined
+        b.animates = false
+        return b
+    }()
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        for z in trackingAreas where z.owner === self { removeTrackingArea(z) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self, userInfo: nil))
+    }
+    override func mouseEntered(with event: NSEvent) { montrer() }
+    override func mouseExited(with event: NSEvent) { bulle.close() }
+    override func viewDidHide() {
+        super.viewDidHide()
+        bulle.close()
+    }
+
+    func montrer() {
+        guard !lignes.isEmpty, !bulle.isShown, window != nil else { return }
+        let t = NSTextField(wrappingLabelWithString: lignes.joined(separator: "\n\n"))
+        t.font = .systemFont(ofSize: 11)
+        t.isSelectable = false
+        t.preferredMaxLayoutWidth = 340
+        let taille = t.sizeThatFits(NSSize(width: 340, height: CGFloat.greatestFiniteMagnitude)), marge: CGFloat = 12
+        let vue = NSView(frame: NSRect(x: 0, y: 0, width: ceil(taille.width) + 2 * marge, height: ceil(taille.height) + 2 * marge))
+        t.frame = vue.bounds.insetBy(dx: marge, dy: marge)
+        vue.addSubview(t)
+        let c = NSViewController()
+        c.view = vue
+        bulle.contentViewController = c
+        bulle.contentSize = vue.frame.size
+        bulle.show(relativeTo: bounds, of: self, preferredEdge: .maxY)
+    }
+}
+
+/// Une ligne par nouveauté, suivie de son « i » : « • consulter 31 codes de plus (i) ».
+@MainActor
+func lignesInfo(_ l: [(texte: String, detail: [String])], avant: String = "• ", taille: CGFloat = NSFont.systemFontSize, couleur: NSColor = .labelColor) -> [NSView] {
+    l.map { x in
+        let t = NSTextField(labelWithString: avant + x.texte), i = IconeInfo()
+        t.font = .systemFont(ofSize: taille)
+        t.textColor = couleur
+        i.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Voir le détail")?.withSymbolConfiguration(.init(pointSize: taille, weight: .regular))
+        i.contentTintColor = .secondaryLabelColor
+        i.lignes = x.detail
+        let r = NSStackView(views: [t, i])
+        r.spacing = 4
+        return r
+    }
 }
 
 /// Réagit au premier clic, même si l'encart n'a pas encore le clavier.
@@ -603,6 +735,7 @@ final class Encarts {
     private var epingles: [Encart] = []
     var completer: ((Reference, String) -> Reference?)?
     var citer: ((String, Reference) -> [Reference])?
+    var relire: ((String) -> Reference?)?
     var quandEchappe: (() -> Void)?
 
     init(bibliotheque: Bibliotheque, codes: [CodeConnu]) { creer = { Encart(bibliotheque: bibliotheque, codes: codes) } }
@@ -613,6 +746,7 @@ final class Encarts {
         let e = creer()
         e.completer = { [weak self] in self?.completer?($0, $1) }
         e.citer = { [weak self] in self?.citer?($0, $1) ?? [] }
+        e.relire = { [weak self] in self?.relire?($0) }
         e.quandRenvoi = { [weak self] r, zone, voisin in self?.montrer(r, pres: zone, voisin: voisin) }
         e.quandEchappe = { [weak self] in self?.quandEchappe?() }
         e.occupes = { [weak self] in self?.epingles.map(\.cadre) ?? [] }
@@ -641,10 +775,13 @@ final class Encarts {
 
 /// L'encart qui montre le texte de l'article ou de l'arrêt.
 @MainActor
-final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
+final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldDelegate {
     private let fenetre: FenetreEncart
     private let titre = NSTextField(wrappingLabelWithString: "")
     private let details = NSTextField(wrappingLabelWithString: "")
+    private let phraseManques = NSTextField(labelWithString: "Certaines dispositions liées sont manquantes dans la base locale")
+    private let iconeManques = IconeInfo()
+    private lazy var ligneManques = NSStackView(views: [phraseManques, iconeManques])
     private let periode = NSTextField(labelWithString: "")
     private let avant = NSButton(title: "", target: nil, action: nil)
     private let apres = NSButton(title: "", target: nil, action: nil)
@@ -660,6 +797,18 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let boutonSource = NSButton(title: "Chercher", target: nil, action: nil)
     private let ligneSource = NSStackView()
     private var enQuestion = false
+    /// Quand la source locale ne suffit pas : la référence, à corriger au besoin, puis réessayer sur ce Mac ou chercher sur internet.
+    private let cadreInternet = NSStackView()
+    private let champInternet = NSTextField()
+    private let boutonReessayer = NSButton(title: "Réessayer", target: nil, action: nil)
+    private let boutonInternet = NSButton(title: "", target: nil, action: nil)
+    /// Vrai entre une recherche lancée depuis le champ et sa réponse : le clavier revient ensuite au champ, ou au document.
+    private var depuisChamp = false
+    /// Vrai pendant une recherche : rien à corriger tant que la réponse n'est pas là.
+    private var enRecherche = false
+    private var aEnvoyer: Reference?
+    /// Relit une référence tapée à la main.
+    var relire: ((String) -> Reference?)?
     var quandEchappe: (() -> Void)?
     private let poignee = Poignee()
     private let bordures = Bords()
@@ -739,6 +888,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var ancre = NSRect.zero
     private var moniteur: Any?
     private var demande = 0
+    private var internetPermis = false
     private let bibliotheque: Bibliotheque
 
     init(bibliotheque: Bibliotheque, codes: [CodeConnu]) {
@@ -798,6 +948,12 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         fenetre.initialFirstResponder = texte
         details.font = .systemFont(ofSize: 11)
         details.textColor = .secondaryLabelColor
+        phraseManques.font = .systemFont(ofSize: 11)
+        phraseManques.textColor = .secondaryLabelColor
+        iconeManques.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: "Voir les dispositions manquantes")?.withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        iconeManques.contentTintColor = .secondaryLabelColor
+        ligneManques.spacing = 4
+        ligneManques.isHidden = true
         periode.font = .systemFont(ofSize: 11)
         periode.textColor = .secondaryLabelColor
         periode.lineBreakMode = .byTruncatingTail
@@ -862,6 +1018,28 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         ligneSource.spacing = 8
         ligneSource.isHidden = true
         ligneSource.setHuggingPriority(.required, for: .vertical)
+        champInternet.placeholderString = "art. 1240 C. civ., Com., 8 mars 2017…"
+        champInternet.toolTip = "Corrige la référence avant de l'envoyer"
+        champInternet.delegate = self
+        // Le cadre du champ actif prendrait la couleur du système.
+        champInternet.focusRingType = .none
+        champSource.focusRingType = .none
+        champInternet.cell?.sendsActionOnEndEditing = false
+        champInternet.cell?.isScrollable = true
+        for (c, action) in [(champInternet, #selector(reessayer)), (boutonReessayer, #selector(reessayer)), (boutonInternet, #selector(chercherSurInternet))] as [(NSControl, Selector)] {
+            c.target = self
+            c.action = action
+        }
+        for b in [boutonReessayer, boutonInternet] { b.bezelStyle = .rounded }
+        let actionsInternet = NSStackView(views: [boutonReessayer, boutonInternet])
+        actionsInternet.spacing = 8
+        for v in [champInternet, actionsInternet] as [NSView] { cadreInternet.addArrangedSubview(v) }
+        cadreInternet.orientation = .vertical
+        cadreInternet.alignment = .leading
+        cadreInternet.spacing = 8
+        cadreInternet.isHidden = true
+        cadreInternet.setHuggingPriority(.required, for: .vertical)
+        champInternet.widthAnchor.constraint(equalTo: cadreInternet.widthAnchor).isActive = true
         numeros.spacing = 4
         numeros.translatesAutoresizingMaskIntoConstraints = false
         sommaire.documentView = numeros
@@ -871,7 +1049,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             numeros.leadingAnchor.constraint(equalTo: sommaire.contentView.leadingAnchor), numeros.topAnchor.constraint(equalTo: sommaire.contentView.topAnchor),
             sommaire.heightAnchor.constraint(equalToConstant: Self.hautSommaire),
         ])
-        let pile = NSStackView(views: [titre, lignePeriode, details, sommaire, ligneSource, defilement, boutons])
+        let pile = NSStackView(views: [titre, lignePeriode, details, ligneManques, sommaire, ligneSource, defilement, cadreInternet, boutons])
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -890,7 +1068,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             pile.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -16),
             pile.topAnchor.constraint(equalTo: fond.topAnchor, constant: 14),
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
-            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
+            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), cadreInternet.widthAnchor.constraint(equalTo: pile.widthAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
@@ -905,7 +1083,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         horloge.image = NSImage(systemSymbolName: "clock", accessibilityDescription: "Ancien numéro")
         horloge.contentTintColor = .secondaryLabelColor
         horloge.isHidden = true
-        pyramide.image = Self.dessinPyramide
+        pyramide.image = Self.dessinPyramide(0)
         pyramide.isHidden = true
         for b in [pyramide, horloge, comparer, ouvrir, copier, epingle] { outils.addArrangedSubview(b) }
         outils.spacing = 0
@@ -925,6 +1103,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // En dernier, donc au-dessus de tout : seul le bord réagit.
         bordures.translatesAutoresizingMaskIntoConstraints = false
         fond.addSubview(bordures)
+        (bordures.poignee, bordures.icones) = (poignee, outils)
+        _ = NSCursor.permettreEnArrierePlan
         NSLayoutConstraint.activate([
             bordures.leadingAnchor.constraint(equalTo: fond.leadingAnchor), bordures.trailingAnchor.constraint(equalTo: fond.trailingAnchor),
             bordures.topAnchor.constraint(equalTo: fond.topAnchor), bordures.bottomAnchor.constraint(equalTo: fond.bottomAnchor),
@@ -967,6 +1147,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         var l: CGFloat = 0
         if !lignePeriode.isHidden { l = max(l, lignePeriode.fittingSize.width) }
         if !ligneSource.isHidden { l = max(l, ligneSource.fittingSize.width) }
+        if !ligneManques.isHidden { l = max(l, ligneManques.fittingSize.width) }
+        if !cadreInternet.isHidden { l = max(l, min(420, maximum - 32), cadreInternet.fittingSize.width) }
         if !boutons.isHidden { l = max(l, boutons.fittingSize.width) }
         if !sommaire.isHidden { l = max(l, numeros.fittingSize.width) }
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.
@@ -1146,7 +1328,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     private func montrerCopie(_ faite: Bool) {
         copier.image = NSImage(systemSymbolName: faite ? "checkmark" : "square.on.square", accessibilityDescription: faite ? "Copié" : "Copier")
-        copier.contentTintColor = faite ? .systemGreen : .secondaryLabelColor
+        copier.contentTintColor = .secondaryLabelColor
     }
 
     private func epingler() {
@@ -1163,32 +1345,84 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
     /// Déplacé à la main, ou par l'application quand `ajustement` est vrai.
     func windowDidMove(_ notification: Notification) { if !ajustement { deplacee = true } }
 
-    private func charger(_ lue: Reference, verifier: (() async -> Reference)? = nil) {
+    /// `internet` : l'utilisateur a cliqué sur « Chercher sur internet ». L'accord vaut pour cette référence, pas pour les suivantes.
+    private func charger(_ lue: Reference, internet: Bool = false, verifier: (() async -> Reference)? = nil) {
         demande += 1
+        internetPermis = internet
+        enRecherche = true
+        depuisChamp = false
         let numero = demande
         enQuestion = false
         ancienne = nil
         largeurSimple = nil
-        remplir(Contenu(titre: lue.titre, corps: "Recherche en cours…"), lue)
+        remplir(Contenu(titre: lue.titre, corps: internet ? "Recherche sur internet en cours… (30 secondes au plus)" : "Recherche en cours…"), lue)
         Task {
             let r = await verifier?() ?? lue
             if r.estArticle, r.code == nil {
-                if numero == demande && fenetre.isVisible { demanderSource(r) }
+                if numero == demande && fenetre.isVisible {
+                    enRecherche = false
+                    demanderSource(r)
+                }
                 return
             }
             var c: Contenu
-            do { c = try await bibliotheque.chercher(r) } catch {
+            do { c = try await bibliotheque.chercher(r, internet: internet) } catch {
                 c = Contenu(titre: r.titre, corps: "La recherche a échoué : \(error.localizedDescription).",
                             lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r),
                             nomLien: r.estArticle || r.juridiction != nil ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
+                // Réseau coupé après un clic : le cadre reste, pour réessayer.
+                c.internet = internet
             }
             // Un arrêt introuvable dans les bases l'est souvent aussi sur les sites officiels : le web a plus de chances.
             if !r.estArticle, !c.trouve, (c.candidats ?? []).isEmpty { (c.lien, c.nomLien) = (Bibliotheque.rechercheWeb(r), "Chercher sur Google") }
             if numero == demande && fenetre.isVisible {
+                enRecherche = false
                 remplir(c, r)
                 fenetre.alphaValue = 1
+                if depuisChamp {
+                    depuisChamp = false
+                    // Toujours introuvable : on peut corriger encore. Trouvé : le clavier revient au document.
+                    if cadreInternet.isHidden || c.trouve || !(c.candidats ?? []).isEmpty { fenetre.rendreClavier() } else if fenetre.isKeyWindow { champInternet.selectText(nil) }
+                }
             }
         }
+    }
+
+    /// Texte introuvable, liste d'arrêts possibles ou résultat peu sûr : la référence peut avoir été mal lue, on doit pouvoir la corriger.
+    private func montrerInternet(_ c: Contenu, _ r: Reference) {
+        cadreInternet.isHidden = c.trouve && c.internet != true || !(c.groupe ?? []).isEmpty || enRecherche || ancienne != nil || enQuestion
+        guard !cadreInternet.isHidden else { return }
+        champInternet.stringValue = r.titre
+        lireChamp()
+    }
+
+    private func lireChamp() {
+        guard let r = reference else { return }
+        let saisie = champInternet.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        var lue = saisie == r.titre ? r : relire?(saisie)
+        // Corrigée, la référence garde le texte qui l'entoure : il départage les résultats, sur ce Mac.
+        if lue?.estArticle == false { lue?.voisinage = r.voisinage }
+        aEnvoyer = lue
+        let sources = lue.map(Bibliotheque.sourcesInternet) ?? []
+        // Une référence illisible se voit à son texte grisé et aux boutons éteints.
+        champInternet.textColor = lue == nil ? .secondaryLabelColor : .labelColor
+        boutonReessayer.isEnabled = lue != nil
+        boutonInternet.isEnabled = !sources.isEmpty
+        boutonInternet.title = "Chercher sur internet" + (sources.isEmpty ? "" : " (\(sources.joined(separator: ", ")))")
+        boutonInternet.toolTip = "Seule la référence est envoyée, jamais le texte de ton document"
+    }
+
+    func controlTextDidChange(_ n: Notification) { if n.object as? NSTextField === champInternet { lireChamp() } }
+
+    /// Entrée dans le champ ou « Réessayer » : la référence corrigée, sur ce Mac seulement.
+    @objc private func reessayer() { relancer(internet: false) }
+
+    @objc private func chercherSurInternet() { relancer(internet: true) }
+
+    private func relancer(internet: Bool) {
+        guard !cadreInternet.isHidden, let lue = aEnvoyer else { return NSSound.beep() }
+        charger(lue, internet: internet)
+        depuisChamp = true
     }
 
     private func demanderSource(_ r: Reference) {
@@ -1229,13 +1463,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let t = NSMutableAttributedString(string: "")
         func ajouter(_ s: String, _ a: [NSAttributedString.Key: Any]) { t.append(NSAttributedString(string: s, attributes: a)) }
         if c.trouve {
-            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres", .foregroundColor: NSColor.linkColor])
+            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
             ajouter("\n\n" + c.corps, Self.normal)
             return t
         }
         for (i, x) in l.enumerated() {
             ajouter((i > 0 ? "\n\n" : ""), Self.normal)
-            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)", .foregroundColor: NSColor.linkColor])
+            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
             ajouter("  \(x.publication)\n", Self.petit)
             if !x.themes.isEmpty { ajouter(x.themes.prefix(5).joined(separator: ", ") + "\n", Self.petit) }
             ajouter(x.resume.isEmpty ? "Pas de résumé." : x.resume, Self.normal)
@@ -1270,7 +1504,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                                                                   .toolTip: "Ouvrir seul", .underlineStyle: NSUnderlineStyle.single.rawValue]))
             t.append(Tableaux.misEnForme("\n" + a.texte, Self.normal))
         }
-        if let suite { t.append(NSAttributedString(string: "\n\n" + suite, attributes: [.font: NSFont.systemFont(ofSize: 12), .link: "suite", .foregroundColor: NSColor.linkColor])) }
+        if let suite { t.append(NSAttributedString(string: "\n\n" + suite, attributes: [.font: NSFont.systemFont(ofSize: 12), .link: "suite", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])) }
         return t
     }
 
@@ -1327,7 +1561,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     // MARK: Plan du code
 
-    private static let dessinPyramide: NSImage = {
+    /// `rempli` : de 0, sur l'article, à 1, tout en haut du plan. La pyramide se remplit par le bas à mesure qu'on remonte.
+    private static func dessinPyramide(_ rempli: CGFloat) -> NSImage {
         let i = NSImage(size: NSSize(width: 16, height: 14), flipped: false) { _ in
             let p = NSBezierPath()
             p.lineWidth = 1.2
@@ -1340,14 +1575,25 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
                 p.move(to: NSPoint(x: x, y: y))
                 p.line(to: NSPoint(x: 16 - x, y: y))
             }
-            NSColor.black.setStroke()
+            // Image modèle : la teinte du bouton fait le gris, l'opacité distingue le trait du remplissage.
+            NSColor.black.withAlphaComponent(rempli > 0 ? 0.5 : 1).setStroke()
             p.stroke()
+            if rempli > 0 {
+                NSBezierPath(rect: NSRect(x: 0, y: 0, width: 16, height: 1.5 + 11.5 * rempli)).addClip()
+                let plein = NSBezierPath()
+                plein.move(to: NSPoint(x: 8, y: 13))
+                plein.line(to: NSPoint(x: 1, y: 1.5))
+                plein.line(to: NSPoint(x: 15, y: 1.5))
+                plein.close()
+                NSColor.black.withAlphaComponent(0.6).setFill()
+                plein.fill()
+            }
             return true
         }
         i.isTemplate = true
         i.accessibilityDescription = "Ouvrir la partie du code où se trouve cet article"
         return i
-    }()
+    }
 
     private func montrerPlace(_ c: Contenu, _ r: Reference) {
         if r.section == nil {
@@ -1360,7 +1606,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         pyramide.isHidden = place == nil || ancienne != nil || enQuestion
         pyramide.isEnabled = true
         guard let p = place else { return }
-        pyramide.contentTintColor = p.etage == nil ? .secondaryLabelColor : .controlAccentColor
+        pyramide.image = Self.dessinPyramide(p.etage.map { CGFloat($0 + 1) / CGFloat(p.etages.count) } ?? 0)
+        pyramide.contentTintColor = p.etage == nil ? .secondaryLabelColor : .labelColor
         let nom = "l'article \(p.article.numeroLisible)"
         if let e = p.etage {
             pyramide.toolTip = p.etages[e].titre + "\n" + (e + 1 < p.etages.count ? "Cliquer pour remonter à : \(p.etages[e + 1].titre)" : "Cliquer pour revenir à \(nom)")
@@ -1468,7 +1715,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
             quandRenvoi?(renvois[i], zone, cadre)
         } else if l.hasPrefix("choix:") {
             ChoixArrets.garder(String(l.dropFirst(6)), r)
-            charger(r)
+            charger(r, internet: internetPermis)
         }
         return true
     }
@@ -1650,7 +1897,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         horloge.isHidden = liens.isEmpty || enQuestion
         horloge.toolTip = liens.map { "\($0.phrase) : \($0.explication(r.numeroLisible).prefix(1).lowercased() + $0.explication(r.numeroLisible).dropFirst())" }.joined(separator: "\n")
         comparer.image = NSImage(systemSymbolName: ancienne == nil ? "rectangle.split.2x1" : "rectangle.split.2x1.fill", accessibilityDescription: "Comparer les versions")
-        comparer.contentTintColor = ancienne == nil ? .secondaryLabelColor : .controlAccentColor
+        comparer.contentTintColor = .secondaryLabelColor
         comparer.toolTip = ancienne == nil ? liens.isEmpty ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro" : "Quitter la comparaison\nEn rouge, ce qui a été supprimé ; en vert, ce qui a été ajouté"
         var d = c.details
         if let a = ancienne {
@@ -1670,11 +1917,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
         let t = NSMutableAttributedString(string: c.titre.replacingOccurrences(of: "n° ", with: "n°\u{a0}"), attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
-        // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
+        // Date inconnue ou trop ancienne : plus foncée, puisqu'on ne peut pas garantir le texte.
         let date = c.fraicheur() ?? (r.estArticle && c.trouve && r.ancien != true && r.nature != "traite" ? ("(date inconnue)", true) : nil)
         if let (texteDate, perimee) = date {
             t.append(NSAttributedString(string: "  " + texteDate, attributes: [.font: NSFont.systemFont(ofSize: 11),
-                                                                              .foregroundColor: perimee ? NSColor.systemRed : NSColor.secondaryLabelColor]))
+                                                                              .foregroundColor: perimee ? NSColor.labelColor : NSColor.secondaryLabelColor]))
         }
         titre.attributedStringValue = t
         titre.toolTip = date?.1 == true ? (c.horsVigueur == true ? "Version consultée pour mémoire : les flèches ramènent à la version en vigueur."
@@ -1683,6 +1930,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         poignee.toolTip = titre.toolTip
         details.stringValue = d.joined(separator: "\n")
         details.isHidden = d.isEmpty
+        iconeManques.lignes = c.manquantes ?? []
+        ligneManques.isHidden = iconeManques.lignes.isEmpty || ancienne != nil || enQuestion
         if let a = ancienne {
             colonnes.montrer(a.ecarts, police: Self.police, titres: a.titres)
         } else if let g = c.groupe { texte.textStorage?.setAttributedString(avecGroupe(g, c.suite, r)) } else if let l = c.candidats, !l.isEmpty { texte.textStorage?.setAttributedString(avecCandidats(c, l)) } else {
@@ -1696,6 +1945,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if defilement.documentView !== page { defilement.documentView = page }
         lien = c.lien
         contenu = c
+        montrerInternet(c, r)
         montrerCopie(false)
         copier.isEnabled = c.trouve
         // Un arrêt sans résumé : seule sa référence peut être copiée.
@@ -1721,8 +1971,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
         // Somme des éléments autour du texte.
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
-        let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
-            + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+        let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (ligneManques.isHidden ? 0 : ligneManques.fittingSize.height + 8) + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
+            + (cadreInternet.isHidden ? 0 : cadreInternet.fittingSize.height + 8) + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
         var limite: CGFloat = 0
         if ancienne != nil {
             defilement.hasVerticalScroller = true
@@ -1818,6 +2068,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     @objc func cacher() {
         demande += 1
+        iconeManques.bulle.close()
         fenetre.orderOut(nil)
         retirerMarge()
         arreterClics()

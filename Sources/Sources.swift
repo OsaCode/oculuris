@@ -29,8 +29,12 @@ struct Contenu: Codable {
     var groupe: [ArticleGroupe]?
     /// « Voir la suite (24 articles) », quand la plage n'est pas montrée en entier.
     var suite: String?
+    /// Vrai si la source locale n'a pas suffi : l'encart propose de chercher sur internet, ce qui n'arrive jamais sans un clic.
+    var internet: Bool?
     /// Articles qui portaient, ou portent maintenant, ce texte sous un autre numéro.
     var correspondances: [Correspondance]?
+    /// Textes liés que la base de ce Mac n'a pas, montrés au survol d'une icône.
+    var manquantes: [String]?
 
     /// « (applicable au 21/09/2025) », et vrai si ce texte date de plus de 15 jours.
     func fraicheur(maintenant: Date = Date()) -> (texte: String, perimee: Bool)? {
@@ -47,8 +51,13 @@ struct Contenu: Codable {
 
 struct Erreur: LocalizedError {
     var errorDescription: String?
-    init(_ message: String) { errorDescription = message }
+    /// Réponse HTTP du serveur, s'il a répondu par une erreur.
+    var statut: Int?
+    init(_ message: String, statut: Int? = nil) { (errorDescription, self.statut) = (message, statut) }
 }
+
+/// La source locale est installée et n'a pas le texte : internet attend un clic.
+struct SansInternet: Error {}
 
 struct Rangs<T: Decodable>: Decodable {
     struct Rang: Decodable { var row: T }
@@ -97,6 +106,16 @@ actor Bibliotheque {
         "cp": "code-penal", "trav": "code-travail", "cpi": "code-propriete-intellectuelle",
         "conso": "code-consommation", "assur": "code-assurances", "mut": "code-mutualite",
         "css": "code-securite-sociale", "cmf": "code-monetaire-financier", "cgi": "code-impots",
+        "lpf": "livre-procedures-fiscales", "cibs": "code-impositions-biens-services",
+        "defense": "code-defense", "douanes": "code-douanes", "expro": "code-expropriation-utilite-publique", "forest": "code-forestier-nouveau",
+        "cjf": "code-juridictions-financieres", "cjm": "code-justice-militaire-nouveau", "minier": "code-minier-nouveau", "penit": "code-penitentiaire",
+        "cpcmr": "code-pensions-civiles-militaires-retraite", "cpmivg": "code-pensions-militaires-invalidite-victimes-guerre",
+        "postes": "code-postes-communications-electroniques", "rech": "code-recherche", "servnat": "code-service-national", "tour": "code-tourisme",
+        "voirie": "code-voirie-routiere", "artis": "code-artisanat", "avia": "code-aviation-civile", "cine": "code-cinema-image-animee",
+        "legion": "code-legion-honneur-medaille-militaire-ordre-national-merite", "ports": "code-ports-maritimes", "dometat": "code-domaine-etat",
+        "domfluv": "code-domaine-public-fluvial-navigation-interieure", "marins": "code-pensions-retraite-marins-francais-commerce-peche-plaisance",
+        "instmon": "code-instruments-monetaires-medailles", "archi": "code-deontologie-architectes", "cfas": "code-famille-aide-sociale",
+        "cdpmm": "code-disciplinaire-penal-marine-marchande", "commnc": "code-communes-nouvelle-caledonie", "communes": "code-communes", "travmar": "code-travail-maritime",
         "csp": "code-sante-publique", "cch": "code-construction-habitation", "urb": "code-urbanisme",
         "env": "code-environnement", "route": "code-route", "cja": "code-justice-administrative",
         "coj": "code-organisation-judiciaire", "crpa": "code-relations-public-administration",
@@ -120,7 +139,35 @@ actor Bibliotheque {
         jeton = nil
     }
 
-    func chercher(_ r: Reference) async throws -> Contenu {
+    /// Fin de l'attente des copies ouvertes, pour toute une recherche : leur serveur est parfois endormi, et mieux vaut inviter à réessayer que faire attendre (30 secondes, choix de l'utilisateur).
+    @TaskLocal private static var limite: Date?
+    private static let attenteMaximale: TimeInterval = 30
+    /// Vrai le temps d'une recherche demandée par un clic sur « Chercher sur internet ».
+    @TaskLocal static var internetPermis = false
+
+    /// Avec la source locale installée, rien ne part sur internet sans `internet`. Sans elle, la recherche en ligne reste automatique.
+    func chercher(_ r: Reference, internet: Bool = false) async throws -> Contenu {
+        try await Self.$limite.withValue(Self.limite ?? Date().addingTimeInterval(Self.attenteMaximale)) {
+            try await Self.$internetPermis.withValue(internet || Self.internetPermis) {
+                do { return try await trouver(r) } catch is SansInternet { return Self.absent(r) }
+            }
+        }
+    }
+
+    private func exigerInternet(_ sourceInstallee: Bool) throws {
+        if sourceInstallee, !Self.internetPermis { throw SansInternet() }
+    }
+
+    private static func absent(_ r: Reference) -> Contenu {
+        // Code ajouté à Oculuris après l'installation de la base : le numéro n'y est pour rien.
+        let tropRecent = r.code.map(BaseLegi.habituelle.codesAbsents.contains) ?? false
+        return Contenu(titre: r.titre, corps: tropRecent ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce Mac, retélécharge les codes dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.",
+                lien: r.estArticle ? rechercheLegifrance(r) : rechercheJudilibre(r), nomLien: r.estArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre", internet: true)
+    }
+
+    private var arretsInstalles: Bool { BaseDecisions.cassation.installee || BaseDecisions.inedits.installee }
+
+    private func trouver(_ r: Reference) async throws -> Contenu {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
         if r.estGroupe { return try await groupe(r) }
         if let v = r.version, let a = base.article(id: v) { return contenuBase(a, r) }
@@ -155,7 +202,10 @@ actor Bibliotheque {
             return c
         } catch {
             guard var c = gardee?.contenu else { throw error }
-            c.details.append("Copie gardée sur ce Mac : la recherche en ligne a échoué")
+            if error is SansInternet {
+                c.internet = true
+                c.details.append("Copie gardée sur ce Mac")
+            } else { c.details.append("Copie gardée sur ce Mac : la recherche en ligne a échoué") }
             return c
         }
     }
@@ -205,7 +255,7 @@ actor Bibliotheque {
         if a.etat.hasPrefix("ABROGE"), a.fin <= aujourdhui(), let d = dateLisible(a.fin) { c.details.append("Article abrogé depuis le \(d)") }
         let (liens, absents) = base.correspondances(a)
         if !liens.isEmpty { c.correspondances = liens }
-        if !absents.isEmpty { c.details.append("Correspondance, absente de ta base : " + absents.joined(separator: " ; ")) }
+        if !absents.isEmpty { c.manquantes = absents }
         return c
     }
 
@@ -247,6 +297,11 @@ actor Bibliotheque {
         let base = BaseActes.habituelle, lu = r.numero ?? "", page = URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:\(celex)")
         var acte = base.acte(celex) ?? actesLus[celex]
         if acte == nil {
+            if base.installee, !Self.internetPermis {
+                var c = Self.absent(r)
+                (c.lien, c.nomLien) = (page, "Ouvrir sur EUR-Lex")
+                return c
+            }
             do {
                 acte = try await Task.detached {
                     guard let f = try OfficeUE.trouver([celex], aujourdhui: aujourdhui())[celex] else { throw Erreur("ce numéro n'existe pas, ou l'acte n'a pas de texte français en ligne") }
@@ -503,6 +558,7 @@ actor Bibliotheque {
     // MARK: Articles
 
     private func article(_ r: Reference) async throws -> Contenu {
+        try exigerInternet(base.parties.contains(.codes))
         var erreurPiste: Error?
         if pisteConfigure {
             do { return try await articleLegifrance(r) } catch { erreurPiste = error }
@@ -645,6 +701,7 @@ actor Bibliotheque {
     }
 
     private func arret(_ r: Reference) async throws -> Contenu {
+        try exigerInternet(arretsInstalles)
         var erreurPiste: Error?
         if pisteConfigure {
             do { return try await arretJudilibre(r) } catch { erreurPiste = error }
@@ -660,17 +717,23 @@ actor Bibliotheque {
     /// Copie ouverte de Judilibre sur Hugging Face (antoinejeannot/jurisprudence).
     private func arretOuvert(_ r: Reference) async throws -> Contenu {
         let filtre: String
-        if let p = r.pourvoi {
-            filtre = "\"number\"='\(p.filter { $0.isNumber || "-.".contains($0) })'"
+        // Numéro inconnu mais date connue : la fin ou le début du numéro suffit souvent à retrouver l'arrêt.
+        // Tout part en une demande, car chacune peut attendre le réveil du serveur ; il refuse les parenthèses autour d'un OU.
+        let exact = r.pourvoi.map { p in p.filter { $0.isNumber || "-.".contains($0) } }
+        let fragments = exact.map { ["-\($0.suffix(6))", String($0.prefix(5))] } ?? []
+        if let exact {
+            filtre = (["\"number\"='\(exact)'"] + (r.date.flatMap(dateISO).map { jour in
+                ["%\(fragments[0])", "\(fragments[1])%"].map { "\"decision_date\"='\(jour)' AND \"number\" LIKE '\($0)'" }
+            } ?? [])).joined(separator: " OR ")
         } else if let f = filtreJour(r) {
             filtre = f
         } else { throw Erreur("référence incomplète") }
-        var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, r.pourvoi == nil ? 2 : 6)
-        // Numéro inconnu mais date connue : la fin du numéro suffit souvent à retrouver l'arrêt.
-        if trouves.isEmpty, let p = r.pourvoi, let jour = r.date.flatMap(dateISO) {
-            for motif in ["%-\(p.suffix(6))", "\(p.prefix(5))%"] where trouves.isEmpty {
-                let proches: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation",
-                                                            "\"decision_date\"='\(jour)' AND \"number\" LIKE '\(motif)'", 2)
+        var trouves: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, r.pourvoi == nil ? 2 : 40)
+        if let exact {
+            let recus = trouves
+            trouves = recus.filter { $0.number == exact }
+            for (n, f) in fragments.enumerated() where trouves.isEmpty {
+                let proches = recus.filter { n == 0 ? $0.number?.hasSuffix(f) == true : $0.number?.hasPrefix(f) == true }
                 if proches.count == 1 { trouves = proches }
             }
         }
@@ -685,7 +748,7 @@ actor Bibliotheque {
                                lien: Self.rechercheWeb(r), nomLien: "Chercher sur Google")
             }
             return Contenu(titre: r.titre,
-                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. La planète, en haut à droite, le cherche sur Google."
+                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. \(arretsInstalles ? "" : "Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. ")La planète, en haut à droite, le cherche sur Google."
                                : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
                            lien: trouves.isEmpty ? Self.rechercheWeb(r) : Self.rechercheJudilibre(r), nomLien: trouves.isEmpty ? "Chercher sur Google" : "Chercher sur Judilibre")
         }
@@ -735,7 +798,12 @@ actor Bibliotheque {
         let p = try await arretsPossibles(r)
         let arrets = p.arrets, elargie = p.elargie
         // Un arrêt d'une autre chambre que les notes ne confirment pas : PISTE a peut-être celui de la bonne, plus récent.
-        if elargie, !p.confirme, pisteConfigure, let c = try? await arretJudilibre(r), c.trouve { return c }
+        if elargie, !p.confirme, pisteConfigure, Self.internetPermis || !arretsInstalles, let c = try? await arretJudilibre(r), c.trouve { return c }
+        // Ce que la base n'a pas pu confirmer : l'encart propose d'aller voir en ligne, ou dit que c'est fait.
+        func completer(_ c: inout Contenu) {
+            if p.internet { c.internet = true }
+            if let n = p.note { c.details.append(n) }
+        }
         guard !arrets.isEmpty else {
             var c = try await arret(r)
             if !c.trouve, r.formation != nil { c.details.append("Cherché aussi dans les autres formations, à la même date") }
@@ -748,6 +816,7 @@ actor Bibliotheque {
             trouve.details.insert(p.net ? "Retrouvé d'après tes notes (\(p.mots.joined(separator: ", "))) : vérifie que c'est le bon" : "Retrouvé sans numéro : seul arrêt de cette date dans la base", at: 0)
             trouve.aVerifier = true
             trouve.candidats = arrets.dropFirst().prefix(40).map(candidat)
+            completer(&trouve)
             return trouve
         }
         if arrets.count == 1 || p.net {
@@ -757,11 +826,14 @@ actor Bibliotheque {
                 : "Retrouvé d'après tes notes (\(p.mots.joined(separator: ", "))) : vérifie que c'est le bon", at: 0)
             trouve.aVerifier = arrets.count > 1 || elargie
             trouve.candidats = arrets.dropFirst().prefix(40).map(candidat)
+            completer(&trouve)
             return trouve
         }
-        return Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
+        var liste = Contenu(titre: r.titre, details: [elargie ? "\(absent) : voici les \(arrets.count) arrêts des autres formations, les plus proches de tes notes en premier"
                            : (r.jugeInconnu == true ? "Ni juridiction ni numéro" : "Pas de numéro de pourvoi") + " : \(arrets.count) arrêts possibles, les plus proches de tes notes en premier"],
                        corps: "", lien: Self.rechercheJudilibre(r), nomLien: "Chercher sur Judilibre", candidats: arrets.prefix(40).map(candidat))
+        completer(&liste)
+        return liste
     }
 
     /// La mention, une fois son numéro connu : « 439674 » vient du Conseil d'État, « 98-11.381 » de la Cour de cassation.
@@ -784,6 +856,9 @@ actor Bibliotheque {
         /// Vrai si les notes désignent nettement le premier.
         var net = false
         var mots: [String] = []
+        /// Vrai si internet pourrait avoir mieux ; `note` dit ce qu'il a donné, une fois interrogé.
+        var internet = false
+        var note: String?
         /// Un arrêt d'une autre chambre doit partager au moins deux mots avec les notes.
         var confirme: Bool { arrets.count == 1 ? mots.count >= 2 : net }
     }
@@ -795,7 +870,7 @@ actor Bibliotheque {
         return Possibles(arrets: c.ordre.map { l[$0] }, elargie: elargie, net: c.net, mots: c.mots)
     }
 
-    /// La base de ce Mac d'abord, toutes formations comprises, car une chambre est vite mal notée ou mal lue ; internet ensuite.
+    /// La base de ce Mac d'abord, toutes formations comprises, car une chambre est vite mal notée ou mal lue ; internet ensuite, sur un clic si la base est là.
     private func arretsPossibles(_ r: Reference) async throws -> Possibles {
         var toutes = r
         toutes.formation = nil
@@ -805,19 +880,21 @@ actor Bibliotheque {
         if r.jugeInconnu == true, !exacts.arrets.isEmpty { return exacts }
         // Un arrêt publié, ou que les notes confirment : c'est lui.
         if exacts.confirme || exacts.arrets.contains(where: { $0.summary != nil }) { return exacts }
-        let autres = r.formation == nil ? Possibles() : classer(arretsDeLaBase(toutes), r, elargie: true)
+        var autres = r.formation == nil ? Possibles() : classer(arretsDeLaBase(toutes), r, elargie: true)
         // Les notes confirment l'arrêt d'une autre chambre : inutile d'aller plus loin.
         if autres.confirme { return autres }
         if !exacts.arrets.isEmpty { return exacts }
         // Rien de sûr dans la base : la chambre citée a peut-être un arrêt inédit ou récent en ligne.
-        // Un seul essai, bref, quand la base a déjà quelque chose à montrer.
-        let rapide = !autres.arrets.isEmpty
-        if rapide, BaseDecisions.inedits.installee { return autres }
+        let aMontrer = !autres.arrets.isEmpty
         do {
-            let l = try await arretsEnLigne(r, rapide: rapide)
+            let l = try await arretsEnLigne(r)
             if !l.isEmpty { return classer(l, r, elargie: false) }
-        } catch { if !rapide { throw error } }
-        if rapide { return autres }
+            autres.note = "Cherché aussi sur internet : rien de plus précis"
+        } catch {
+            guard aMontrer else { throw error }
+            if error is SansInternet { autres.internet = true } else { autres.note = "La recherche sur internet a échoué : \(error.localizedDescription)" }
+        }
+        if aMontrer { return autres }
         guard r.formation != nil else { return Possibles() }
         return classer(try await arretsEnLigne(toutes), r, elargie: true)
     }
@@ -836,13 +913,13 @@ actor Bibliotheque {
         return []
     }
 
-    private func arretsEnLigne(_ r: Reference, rapide: Bool = false) async throws -> [Decision] {
+    private func arretsEnLigne(_ r: Reference) async throws -> [Decision] {
         if let j = jours[r.cle] { return j }
+        try exigerInternet(arretsInstalles)
         guard let base = filtreJour(r) else { return [] }
-        // Les arrêts publiés sont déjà dans la base du Mac : en recherche rapide, seuls les autres peuvent manquer.
-        var l: [Decision] = rapide ? [] : try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 60)
+        var l: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 60)
         l.removeAll { ($0.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        if l.isEmpty { l = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base, 60, rapide: rapide) }
+        if l.isEmpty { l = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base, 60) }
         l.removeAll { $0.number == nil }
         jours[r.cle] = l
         return l
@@ -885,15 +962,19 @@ actor Bibliotheque {
     }
 
     /// Interroge un jeu de données ouvert. Le serveur se réveille parfois lentement : on insiste un peu.
-    private func filtrer<T: Decodable>(_ jeu: String, _ partie: String, _ filtre: String, _ nombre: Int, rapide: Bool = false) async throws -> [T] {
+    private func filtrer<T: Decodable>(_ jeu: String, _ partie: String, _ filtre: String, _ nombre: Int) async throws -> [T] {
         var u = URLComponents(string: "https://datasets-server.huggingface.co/filter")!
         u.queryItems = [.init(name: "dataset", value: jeu), .init(name: "config", value: partie), .init(name: "split", value: "train"),
                         .init(name: "where", value: filtre), .init(name: "length", value: String(nombre))]
+        let fin = Self.limite ?? Date().addingTimeInterval(Self.attenteMaximale)
         for essai in 0... {
+            let reste = fin.timeIntervalSinceNow
+            guard reste > 1 else { throw Erreur("Hugging Face n'a pas répondu en 30 secondes. Son serveur se réveille peut-être : réessaie dans un instant") }
             do {
-                let d = try await envoyer(URLRequest(url: u.url!, timeoutInterval: rapide ? 6 : 30))
+                let d = try await envoyer(URLRequest(url: u.url!, timeoutInterval: reste))
                 return try JSONDecoder().decode(Rangs<T>.self, from: d).rows.map(\.row)
-            } catch let e where !rapide && essai < 3 && !(e is DecodingError) {
+            } catch let e where !(e is DecodingError) && (essai < 3 || (e as? Erreur)?.statut == 503 || fin.timeIntervalSinceNow <= 1) {
+                // 503 : l'index se charge encore, on insiste jusqu'à la limite.
                 try await Task.sleep(nanoseconds: 1_500_000_000)
             }
         }
@@ -945,9 +1026,17 @@ actor Bibliotheque {
         let (d, r) = try await URLSession.shared.data(for: q)
         let statut = (r as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(statut) else {
-            throw Erreur(statut == 401 || statut == 403 ? "accès refusé (identifiants ou conditions d'utilisation à valider sur PISTE)" : "le serveur a répondu par l'erreur \(statut)")
+            throw Erreur(statut == 401 || statut == 403 ? "accès refusé (identifiants ou conditions d'utilisation à valider sur PISTE)" : "le serveur a répondu par l'erreur \(statut)", statut: statut)
         }
         return d
+    }
+
+    /// Sites que « Chercher sur internet » interrogerait, dans l'ordre. Vide pour un texte qui ne se cherche que sur ce Mac.
+    static func sourcesInternet(_ r: Reference) -> [String] {
+        if r.code?.hasPrefix("ue:") == true { return ["Office des publications de l'UE"] }
+        guard r.nature == nil, r.juridiction == nil else { return [] }
+        let piste = !Trousseau.lire("id").isEmpty && !Trousseau.lire("secret").isEmpty
+        return (piste ? [r.estArticle ? "Légifrance" : "Judilibre"] : []) + ["Hugging Face"]
     }
 
     // MARK: Liens

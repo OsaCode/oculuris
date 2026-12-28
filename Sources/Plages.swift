@@ -139,6 +139,23 @@ extension BaseLegi {
         return !db.aLaTable("sections")
     }
 
+    /// Codes qu'Oculuris reconnaît mais que la base n'a pas reçus, car elle a été installée avant leur ajout.
+    var codesAbsents: [String] {
+        guard parties.contains(.codes), let db = try? Sqlite(fichier, creer: false) else { return [] }
+        let notes = (try? db.lignes("SELECT valeur FROM infos WHERE cle='codes'", []) { $0.texte(0) })?.first
+        // Avant la 1.2.8, la base ne disait pas quels codes elle contenait.
+        let recus = notes.map { Set($0.split(separator: ",").map(String.init)) } ?? Self.anciens
+        return Self.codes.values.filter { !recus.contains($0) }.sorted()
+    }
+    private static let anciens: Set = ["assur", "casf", "cch", "ccp", "ceseda", "cgct", "cgfp", "cgi", "cgppp", "civ", "cja", "cjpm", "cmf", "coj", "com", "conso", "cp", "cpc", "cpce", "cpi", "cpp", "crpa", "csi", "csp", "css", "educ", "elec", "energ", "env", "lpf", "mut", "patr", "route", "rur", "sport", "transp", "trav", "urb"]
+
+    /// Ce qu'apporterait un nouveau téléchargement, une phrase courte par nouveauté, et son détail ; vide s'il n'y a rien à compléter.
+    var manques: [(texte: String, detail: [String])] {
+        let absents = codesAbsents.compactMap { Self.noms[$0] }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        return (sansPlans ? [("remonter d'un article à son chapitre", ["La pyramide remonte d'un article à son chapitre, puis au titre et au livre.", "Le lien vers Légifrance ouvre la page qui contient toute une plage d'articles."])] : [])
+            + (absents.isEmpty ? [] : [("consulter " + (absents.count == 1 ? "un code de plus" : "\(absents.count) codes de plus"), [absents.joined(separator: "\n")])])
+    }
+
     /// Identifiant raccourci : « LEGISCTA000032040794 » devient « 32040794 » et « JORFTEXT000000376606 », « J376606 ».
     private static func court(_ id: String) -> String? {
         Int(id.drop { !$0.isNumber }).map { (id.hasPrefix("LEGI") ? "" : "J") + String($0) }

@@ -25,7 +25,13 @@ final class GardienBase {
     /// Ce qui est vraiment sur le Mac, quelles que soient les cases cochées.
     var presentes: Set<PartieLocale> { bases.reduce(into: []) { $0.formUnion($1.base.parties) } }
 
-    /// Vérifie au lancement, puis toutes les six heures. Ne touche à rien si la base n'est pas installée.
+    /// Parties demandées dont le téléchargement n'est pas fini : il reprend au lancement suivant.
+    private var voulues: Set<PartieLocale> {
+        get { Set((UserDefaults.standard.stringArray(forKey: "telechargementVoulu") ?? []).compactMap(PartieLocale.init)) }
+        set { UserDefaults.standard.set(newValue.isEmpty ? nil : newValue.map(\.rawValue).sorted(), forKey: "telechargementVoulu") }
+    }
+
+    /// Vérifie au lancement, puis toutes les six heures. Ne touche à rien si la base n'est pas installée, sauf téléchargement à reprendre.
     func surveiller() {
         actualiserEnFond()
         minuterie = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
@@ -33,45 +39,60 @@ final class GardienBase {
         }
     }
 
-    private func actualiserEnFond() { if bases.contains(where: \.base.installee) { lancer(complete: false) } }
+    private func actualiserEnFond() { if !voulues.isEmpty || bases.contains(where: \.base.installee) { lancer(complete: false) } }
 
     /// Avec `complete`, applique les cases cochées : télécharge ce qui manque et retire le reste. Sinon, met seulement à jour ce qui est installé.
     /// `codesSeuls` : ne touche qu'aux codes et aux lois, en gardant les parties installées.
     func lancer(complete: Bool, codesSeuls: Bool = false) {
         guard tache == nil else { return }
         let legi = BaseLegi.habituelle.parties
-        let voulues = codesSeuls ? legi : PartieLocale.choisies
-        let aTraiter = codesSeuls ? bases.filter { !$0.parties.isDisjoint(with: legi) } : bases.filter { $0.base.installee || (complete && !voulues.isDisjoint(with: $0.parties)) }
+        let voulues = codesSeuls ? legi : PartieLocale.choisies, reprises = complete ? [] : self.voulues
+        let aTraiter = codesSeuls ? bases.filter { !$0.parties.isDisjoint(with: legi) } : bases.filter { $0.base.installee || !reprises.isDisjoint(with: $0.parties) || (complete && !voulues.isDisjoint(with: $0.parties)) }
         guard !aTraiter.isEmpty else { return dire("Coche au moins une source à télécharger.") }
+        if complete, !codesSeuls { self.voulues = voulues }
         enTete = ""
         dire("Connexion au site officiel…")
         tache = Task { [weak self] in
-            var echecs: [String] = []
+            var echecs: [String] = [], restantes: Set<PartieLocale> = []
             do {
                 for b in aTraiter {
                     self?.commencer(b.nom)
+                    // Une reprise complète ce qui manque sans jamais rien retirer.
+                    let aReprendre = !reprises.isDisjoint(with: b.parties)
                     let travail = Task.detached(priority: .utility) {
                         if complete, voulues.isDisjoint(with: b.parties) { return try b.base.supprimer() }
-                        try b.base.actualiser(complete: complete, voulues: voulues.intersection(b.parties)) { etape in Task { @MainActor in self?.suivre(etape, b.nom) } }
+                        let parties = aReprendre ? reprises.intersection(b.parties).union(b.base.parties) : voulues.intersection(b.parties)
+                        try b.base.actualiser(complete: complete || aReprendre, voulues: parties) { etape in Task { @MainActor in self?.suivre(etape, b.nom) } }
                     }
                     // Une source en panne n'empêche pas les suivantes.
                     do { try await withTaskCancellationHandler { try await travail.value } onCancel: { travail.cancel() } } catch is CancellationError { throw CancellationError() } catch {
                         echecs.append("\(b.nom) : \(error.localizedDescription).")
+                        restantes.formUnion((complete && !codesSeuls ? voulues : reprises).intersection(b.parties))
                     }
                 }
+                if !codesSeuls { self?.voulues = restantes }
                 self?.finir(echecs.joined(separator: "\n"))
-            } catch { self?.finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.") }
+            } catch {
+                // Arrêté par l'utilisateur : il le relancera lui-même.
+                self?.voulues = []
+                 self?.finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.") }
         }
     }
 
     func annuler() { tache?.cancel() }
 
-    /// Retélécharge les codes et les lois pour y ajouter leur plan, une fois finie la mise à jour en cours.
+    /// Retélécharge les codes et les lois pour y ajouter ce qui manque, une fois finie la mise à jour en cours.
     func completerCodes() {
         Task {
             await tache?.value
-            if BaseLegi.habituelle.sansPlans { lancer(complete: true, codesSeuls: true) }
+            if !BaseLegi.habituelle.manques.isEmpty { lancer(complete: true, codesSeuls: true) }
         }
+    }
+
+    /// Ce qu'un nouveau téléchargement des codes ajouterait ; vide si les cases cochées le prévoient déjà ou n'en veulent pas.
+    var aCompleter: [(texte: String, detail: [String])] {
+        let voulues = PartieLocale.choisies.intersection([.codes, .lois, .concorde]), base = BaseLegi.habituelle
+        return voulues.isDisjoint(with: [.codes, .lois]) || !voulues.isSubset(of: base.parties) ? [] : base.manques
     }
 
     /// Ce que fera le bouton, d'après les cases cochées.
@@ -88,9 +109,6 @@ final class GardienBase {
                 let manque = PartieLocale.allCases.filter { b.parties.contains($0) && voulues.contains($0) && !presentes.contains($0) }.map(\.nom).joined(separator: " et ")
                 return "\(manque) (\(b.poids) : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)"
             }.joined(separator: ", ") + ".")
-        }
-        if BaseLegi.habituelle.sansPlans, !voulues.isDisjoint(with: [.codes, .lois]), !nouvelles.contains(where: { $0.parties.contains(.codes) }) {
-            l.append("Codes et lois (1,2 Go) : à retélécharger une fois, pour obtenir les dernières fonctionnalités : remonter d'un article à son chapitre et ouvrir Légifrance au bon endroit.")
         }
         if !retirees.isEmpty { l.append("À retirer de ce Mac : " + retirees.map(\.nom).joined(separator: ", ") + ". Il faudra les retélécharger pour les retrouver.") }
         return l.joined(separator: "\n")

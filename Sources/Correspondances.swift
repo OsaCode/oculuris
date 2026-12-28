@@ -81,6 +81,24 @@ extension BaseLegi {
         }) ?? []
     }
 
+    /// « Code des impositions… - art. L211-151 (VD) », vingt fois de suite : une ligne par texte, ses articles dans l'ordre.
+    static func regrouper(_ intitules: [String]) -> [String] {
+        var ordre: [String] = [], articles: [String: [String]] = [:]
+        for l in intitules {
+            guard let x = l.range(of: " - art. ") else {
+                ordre.append(l)
+                continue
+            }
+            let texte = String(l[..<x.lowerBound]), numero = l[x.upperBound...].replacingOccurrences(of: "( \\([A-Z]+\\)|, v\\. init\\.)$", with: "", options: .regularExpression)
+            if articles[texte] == nil { ordre.append(texte) }
+            if articles[texte]?.contains(numero) != true { articles[texte, default: []].append(numero) }
+        }
+        return ordre.map { t in
+            guard let l = articles[t] else { return t }
+            return t + " : art. " + l.sorted { x, y in CleArticle(x).flatMap { u in CleArticle(y).map { u < $0 } } ?? (x < y) }.joined(separator: ", ")
+        }
+    }
+
     /// Articles d'avant et d'après, pour la version affichée. `absents` : intitulés de ceux qui ne sont pas dans la base.
     func correspondances(_ a: ArticleLegi) -> (articles: [Correspondance], absents: [String]) {
         guard let db = try? Sqlite(fichier, creer: false), db.aLaTable("concordances") else { return ([], []) }
@@ -154,6 +172,6 @@ extension BaseLegi {
             + ranger(sorties.filter { $0.vieux.debut == sortie }.map { vers($0.neuf, $0, ancien: false) })
         let croisees = ranger(apres.filter { $0.neuf.debut == arrivee }.map { vers($0.vieux, $0, ancien: true, croisee: true) })
             + ranger(avant.filter { $0.vieux.fin == depart }.map { vers($0.neuf, $0, ancien: false, croisee: true) })
-        return (droites + croisees.filter { x in !droites.contains { $0.id == x.id } }, absents)
+        return (droites + croisees.filter { x in !droites.contains { $0.id == x.id } }, Self.regrouper(absents))
     }
 }

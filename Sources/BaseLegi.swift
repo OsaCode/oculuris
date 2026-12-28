@@ -114,7 +114,7 @@ struct BaseLegi: SourceOfficielle {
         // Après une longue absence, des mises à jour manquent : il faut repartir de l'archive complète.
         var depuis = horodatage
         // Une partie ajoutée ne peut venir que d'une archive complète.
-        if !aGarder.isSubset(of: presentes) || (complete && sansPlans) { depuis = nil }
+        if !aGarder.isSubset(of: presentes) || (complete && !manques.isEmpty) { depuis = nil }
         if let d = depuis, let premiere = quotidiennes.first(where: { $0 > d }), ecartEnJours(d, premiere) > 4 { depuis = nil }
         if depuis == nil {
             guard complete else { throw Erreur("la base est trop ancienne pour être mise à jour : retélécharge-la dans les réglages") }
@@ -165,6 +165,7 @@ struct BaseLegi: SourceOfficielle {
             try db.executer("CREATE INDEX parNumero ON articles(code,num); CREATE INDEX parGroupe ON articles(groupe);"
                 + "CREATE INDEX texteParNumero ON textes(num); CREATE INDEX texteParDate ON textes(date);" + Self.indexPlans)
             try db.modifier("INSERT INTO infos VALUES('archive',?)", [.texte(archive)])
+            if voulues.contains(.codes) { try db.modifier("INSERT INTO infos VALUES('codes',?)", [.texte(Set(Self.codes.values).sorted().joined(separator: ","))]) }
             try db.executer("COMMIT")
         }
         if installee { try FileManager.default.removeItem(at: fichier) }

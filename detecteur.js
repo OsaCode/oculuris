@@ -9,69 +9,107 @@
   // Pour ajouter une abréviation : compléter « abr » (sans accents, en minuscules).
   // « c(...) » accepte « code de la X », « C. X », « c X » et « cX ».
   // nu : le code numérote ses articles sans lettre (637), donc « 637 cciv » suffit sans « art. ».
-  const c = (x) => "(?:code\\s*(?:de\\s+la\\s+|de\\s+l'\\s*|du\\s+|des\\s+|de\\s+)?|c[\\s.]*)(?:" + x + ")";
+  const c = (x) => "(?:code\\s*(?:de\\s+la\\s+|de\\s+l'\\s*|du\\s+|des\\s+|de\\s+)?|c[\\s.]+(?:de\\s+la\\s+|de\\s+l'\\s*|du\\s+|des\\s+|de\\s+)|c[\\s.]*)(?:" + x + ")";
+  // Sigle, collé ou avec des points : « CGI », « C.G.I. », « C. G. I. ».
+  const s = (x) => x + "|" + x.split("").join("\\.\\s?") + "(?!\\.[a-z](?![a-z]))";
   const BASE = [
-    { id: "cpc", nom: "Code de procédure civile", nu: true, abr: ["n?cpc", c("proc(?:edure)?[\\s.]*civ(?:ile)?|pr[\\s.]*civ")] },
-    { id: "cpp", nom: "Code de procédure pénale", nu: true, abr: ["cpp", c("proc(?:edure)?[\\s.]*pen(?:ale)?|pr[\\s.]*pen")] },
-    { id: "cpce", nom: "Code des procédures civiles d'exécution", abr: ["cpce", c("procedures\\s+civiles\\s+d'execution|pr[\\s.]*(?:civ[\\s.]*)?exec|proc[\\s.]*civ[\\s.]*exec")] },
-    { id: "civ", nom: "Code civil", nu: true, abr: [c("civil|civ"), "cc", "civil", "civ"] },
-    { id: "ccp", nom: "Code de la commande publique", abr: ["ccp", c("commande\\s+publique|com[\\s.]*publ?|cde[\\s.]*publ?")] },
+    // Du plus long au plus court : « C. pr. civ. exéc. » avant « C. pr. civ. », « CP et CE » avant « CP ».
+    { id: "cpce", nom: "Code des procédures civiles d'exécution", abr: [s("cpce"), "cpc[\\s.]*exec(?:ution)?", c("procedures\\s+civiles\\s+d'execution|pr[\\s.]*(?:civ[\\s.]*)?exec|proc[\\s.]*civ[\\s.]*exec")] },
+    { id: "postes", nom: "Code des postes et des communications électroniques", abr: ["cp(?:\\s?et\\s?|\\s?&\\s?)ce", c("postes(?:\\s+et\\s+(?:des\\s+)?communications\\s+electroniques|[\\s.]*(?:et\\s+)?comm?[\\s.]*elec(?:tr)?)?|p[\\s.]*(?:et\\s+)?com(?:m|mun)?[\\s.]*electr?")] },
+    { id: "cpc", nom: "Code de procédure civile", nu: true, abr: ["n?cpc", s("cpc"), "n\\.\\s?c\\.\\s?p\\.\\s?c", c("proc(?:edure)?[\\s.]*civ(?:ile)?|pr[\\s.]*civ")] },
+    { id: "cpp", nom: "Code de procédure pénale", nu: true, abr: [s("cpp"), c("proc(?:edure)?[\\s.]*pen(?:ale)?|pr[\\s.]*pen")] },
+    { id: "civ", nom: "Code civil", nu: true, abr: [c("civil|civ"), s("cc"), "civil", "civ"] },
+    { id: "ccp", nom: "Code de la commande publique", abr: [s("ccp"), c("commande\\s+publique|com[\\s.]*publ?|cde[\\s.]*publ?")] },
     { id: "com", nom: "Code de commerce", abr: [c("commerce|com"), "com"] },
-    { id: "cp", nom: "Code pénal", abr: [c("penal|pen"), "cp", "pen"] },
-    { id: "trav", nom: "Code du travail", abr: [c("travail|trav"), "ct", "trav"] },
-    { id: "cpi", nom: "Code de la propriété intellectuelle", abr: ["cpi", c("propriete\\s+intellectuelle|propr?[\\s.]*int(?:ell?)?")] },
+    { id: "cp", nom: "Code pénal", abr: [c("penal|pen"), s("cp"), "ncp", "pen"] },
+    { id: "travmar", nom: "Code du travail maritime", abr: [c("travail\\s+maritime|trav[\\s.]*mar(?:it)?")] },
+    { id: "trav", nom: "Code du travail", abr: [c("travail|trav"), s("ct"), "cdt", "trav"] },
+    { id: "cpi", nom: "Code de la propriété intellectuelle", abr: [s("cpi"), c("propriete\\s+intellectuelle|propr?[\\s.]*int(?:ell?)?")] },
     { id: "conso", nom: "Code de la consommation", abr: [c("consommation|consom|conso"), "consom", "conso"] },
     // « Cass. » désigne la Cour de cassation : « C. ass. » n'est reconnu qu'avec un point ou une espace.
     { id: "assur", nom: "Code des assurances", abr: [c("assurances?|assur"), "c[\\s.]+ass", "assur"] },
     { id: "mut", nom: "Code de la mutualité", abr: [c("mutualite|mut")] },
-    { id: "css", nom: "Code de la sécurité sociale", abr: ["css", c("securite\\s+sociale|sec[\\s.]*soc")] },
-    { id: "cmf", nom: "Code monétaire et financier", abr: ["cmf", "comofi", c("monetaire\\s+et\\s+financier|mon(?:et)?[\\s.]*(?:et\\s+)?fin")] },
-    { id: "cgi", nom: "Code général des impôts", nu: true, abr: ["cgi", c("general\\s+des\\s+impots")] },
-    { id: "lpf", nom: "Livre des procédures fiscales", abr: ["lpf", "livre\\s+des\\s+procedures\\s+fiscales"] },
-    { id: "csp", nom: "Code de la santé publique", abr: ["csp", c("sante\\s+publique|sante\\s+publ?|sant[\\s.]*publ?")] },
-    { id: "cch", nom: "Code de la construction et de l'habitation", abr: ["cch", c("construction\\s+et\\s+de\\s+l'\\s*habitation|constr")] },
+    { id: "css", nom: "Code de la sécurité sociale", abr: [s("css"), c("securite\\s+sociale|sec[\\s.]*soc")] },
+    { id: "cmf", nom: "Code monétaire et financier", abr: [s("cmf"), "co[\\s.]*mo[\\s.]*fi", c("monetaire\\s+et\\s+financier|mon(?:et)?[\\s.]*(?:et\\s+)?fin")] },
+    { id: "cgi", nom: "Code général des impôts", nu: true, abr: [s("cgi"), c("general\\s+des\\s+impots|gen[\\s.]*(?:des\\s+)?imp(?:ots)?")] },
+    { id: "lpf", nom: "Livre des procédures fiscales", abr: [s("lpf"), "livre\\s+des\\s+procedures\\s+fiscales|l(?:iv(?:re)?)?[\\s.]*(?:des\\s+)?pr(?:oc(?:ed(?:ures)?)?)?[\\s.]*fisc(?:ales)?"] },
+    { id: "cibs", nom: "Code des impositions sur les biens et services", abr: [s("cibs"), c("impositions?\\s+sur\\s+les\\s+biens\\s+et\\s+(?:les\\s+)?services|imp[\\s.]*(?:sur\\s+les\\s+)?b(?:iens)?[\\s.]*(?:et\\s+)?serv(?:ices)?")] },
+    { id: "csp", nom: "Code de la santé publique", abr: [s("csp"), c("sante\\s+publique|sante\\s+publ?|sant[\\s.]*publ?")] },
+    { id: "cch", nom: "Code de la construction et de l'habitation", abr: [s("cch"), c("construction\\s+et\\s+de\\s+l'\\s*habitation|constr(?:uction)?(?:[\\s.]*(?:et\\s+)?(?:de\\s+l'\\s*)?hab(?:it(?:ation)?)?)?")] },
     { id: "urb", nom: "Code de l'urbanisme", abr: [c("urbanisme|urba?")] },
     { id: "env", nom: "Code de l'environnement", abr: [c("environnement|environ|envir|env")] },
-    { id: "route", nom: "Code de la route", abr: [c("route")] },
-    { id: "cja", nom: "Code de justice administrative", abr: ["cja", c("justice\\s+administrative|just[\\s.]*adm")] },
-    { id: "coj", nom: "Code de l'organisation judiciaire", abr: ["coj", c("organisation\\s+judiciaire|org[\\s.]*jud")] },
-    { id: "crpa", nom: "Code des relations entre le public et l'administration", abr: ["crpa", c("relations\\s+entre\\s+le\\s+public\\s+et\\s+l'\\s*administration")] },
-    { id: "cgct", nom: "Code général des collectivités territoriales", abr: ["cgct", c("general\\s+des\\s+collectivites\\s+territoriales")] },
-    { id: "cgppp", nom: "Code général de la propriété des personnes publiques", abr: ["cg3p", "cgppp", c("general\\s+de\\s+la\\s+propriete\\s+des\\s+personnes\\s+publiques")] },
-    { id: "cgfp", nom: "Code général de la fonction publique", abr: ["cgfp", c("general\\s+de\\s+la\\s+fonction\\s+publique")] },
-    { id: "casf", nom: "Code de l'action sociale et des familles", abr: ["casf", c("action\\s+sociale\\s+et\\s+des\\s+familles")] },
-    { id: "ceseda", nom: "Code de l'entrée et du séjour des étrangers et du droit d'asile", abr: ["ceseda", "code\\s+de\\s+l'\\s*entree\\s+et\\s+du\\s+sejour\\s+des\\s+etrangers(?:\\s+et\\s+du\\s+droit\\s+d'\\s*asile)?"] },
-    { id: "csi", nom: "Code de la sécurité intérieure", abr: ["csi", c("securite\\s+interieure|sec[\\s.]*int")] },
-    { id: "cjpm", nom: "Code de la justice pénale des mineurs", abr: ["cjpm", c("justice\\s+penale\\s+des\\s+mineurs")] },
-    { id: "rur", nom: "Code rural et de la pêche maritime", abr: ["crpm", c("rural(?:\\s+et\\s+de\\s+la\\s+peche\\s+maritime)?|rur")] },
+    { id: "route", nom: "Code de la route", abr: [c("route|rte")] },
+    { id: "cja", nom: "Code de justice administrative", abr: [s("cja"), c("justice\\s+administrative|just[\\s.]*adm")] },
+    { id: "coj", nom: "Code de l'organisation judiciaire", abr: [s("coj"), c("organisation\\s+judiciaire|org[\\s.]*jud")] },
+    { id: "crpa", nom: "Code des relations entre le public et l'administration", abr: [s("crpa"), c("relations\\s+entre\\s+le\\s+public\\s+et\\s+l'\\s*administration|rel(?:ations)?[\\s.]*(?:entre\\s+le\\s+)?publ?(?:ic)?[\\s.]*(?:et\\s+)?(?:l'\\s*)?adm(?:in(?:istration)?)?")] },
+    { id: "cgct", nom: "Code général des collectivités territoriales", abr: [s("cgct"), c("general\\s+des\\s+collectivites\\s+territoriales|gen[\\s.]*(?:des\\s+)?coll(?:ect(?:iv)?)?[\\s.]*terr(?:it)?")] },
+    { id: "cgppp", nom: "Code général de la propriété des personnes publiques", abr: ["cg3p", s("cgppp"), c("general\\s+de\\s+la\\s+propriete\\s+des\\s+personnes\\s+publiques|gen[\\s.]*(?:de\\s+la\\s+)?propr[\\s.]*(?:des\\s+)?pers[\\s.]*publ?")] },
+    { id: "cgfp", nom: "Code général de la fonction publique", abr: [s("cgfp"), c("general\\s+de\\s+la\\s+fonction\\s+publique|gen[\\s.]*(?:de\\s+la\\s+)?fonct?[\\s.]*publ?")] },
+    { id: "casf", nom: "Code de l'action sociale et des familles", abr: [s("casf"), c("action\\s+sociale\\s+et\\s+des\\s+familles|act(?:ion)?[\\s.]*soc(?:iale)?(?:[\\s.]*(?:et\\s+)?(?:des\\s+)?fam(?:illes)?)?")] },
+    { id: "ceseda", nom: "Code de l'entrée et du séjour des étrangers et du droit d'asile", abr: [s("ceseda"), c("entree\\s+et\\s+du\\s+sejour\\s+des\\s+etrangers(?:\\s+et\\s+du\\s+droit\\s+d'\\s*asile)?|etrangers|etr")] },
+    { id: "csi", nom: "Code de la sécurité intérieure", abr: [s("csi"), c("securite\\s+interieure|sec[\\s.]*int")] },
+    { id: "cjpm", nom: "Code de la justice pénale des mineurs", abr: [s("cjpm"), c("justice\\s+penale\\s+des\\s+mineurs|just[\\s.]*pen[\\s.]*(?:des\\s+)?min(?:eurs)?")] },
+    { id: "rur", nom: "Code rural et de la pêche maritime", abr: [s("crpm"), c("rural(?:\\s+et\\s+de\\s+la\\s+peche\\s+maritime)?|rur(?:[\\s.]*(?:et\\s+)?(?:de\\s+la\\s+)?peche[\\s.]*mar(?:it)?)?")] },
     { id: "educ", nom: "Code de l'éducation", abr: [c("education|educ")] },
-    { id: "patr", nom: "Code du patrimoine", abr: [c("patrimoine|patr")] },
+    { id: "patr", nom: "Code du patrimoine", abr: [c("patrimoine|patr(?:im)?")] },
     { id: "transp", nom: "Code des transports", abr: [c("transports?|transp")] },
     { id: "energ", nom: "Code de l'énergie", abr: [c("energie|energ")] },
-    { id: "sport", nom: "Code du sport", abr: [c("sport")] },
+    { id: "sport", nom: "Code du sport", abr: [c("sports?")] },
     { id: "elec", nom: "Code électoral", abr: [c("electoral|elect?")] },
+    { id: "defense", nom: "Code de la défense", abr: [c("defense|def")] },
+    { id: "douanes", nom: "Code des douanes", nu: true, abr: [c("douanes?|douan")] },
+    { id: "expro", nom: "Code de l'expropriation pour cause d'utilité publique", abr: [c("expropriation(?:\\s+pour\\s+cause\\s+d'\\s*utilite\\s+publique)?|expro?")] },
+    { id: "forest", nom: "Code forestier (nouveau)", abr: [c("forestier(?:\\s*\\(?nouveau\\)?)?|forest|for")] },
+    { id: "cjf", nom: "Code des juridictions financières", abr: [s("cjf"), c("juridictions\\s+financieres|jur(?:id)?[\\s.]*fin(?:anc)?")] },
+    { id: "cjm", nom: "Code de justice militaire", abr: [s("cjm"), c("justice\\s+militaire(?:\\s*\\(?nouveau\\)?)?|just[\\s.]*mil(?:it)?")] },
+    { id: "minier", nom: "Code minier (nouveau)", abr: [c("minier(?:\\s*\\(?nouveau\\)?)?|min")] },
+    { id: "penit", nom: "Code pénitentiaire", abr: [c("penitentiaire|penit")] },
+    { id: "cpcmr", nom: "Code des pensions civiles et militaires de retraite", abr: [s("cpcmr"), c("pensions\\s+civiles\\s+et\\s+militaires(?:\\s+de\\s+retraite)?|pens[\\s.]*civ[\\s.]*(?:et\\s+)?mil(?:it)?(?:[\\s.]*retr?)?|pens[\\s.]*retr(?:aite)?(?![\\s.]*marins)")] },
+    { id: "cpmivg", nom: "Code des pensions militaires d'invalidité et des victimes de guerre", abr: ["cpmivg", c("pensions\\s+militaires\\s+d'\\s*invalidite(?:\\s+et\\s+des\\s+victimes\\s+de\\s+(?:la\\s+)?guerre)?|pens[\\s.]*mil(?:it)?(?:[\\s.]*inv(?:al(?:id)?)?)?")] },
+    { id: "rech", nom: "Code de la recherche", abr: [c("recherche|rech")] },
+    { id: "servnat", nom: "Code du service national", abr: [c("service\\s+national|serv[\\s.]*nat")] },
+    { id: "tour", nom: "Code du tourisme", abr: [c("tourisme|tour")] },
+    { id: "voirie", nom: "Code de la voirie routière", abr: [s("cvr"), c("voirie(?:[\\s.]*rout(?:iere)?)?")] },
+    { id: "artis", nom: "Code de l'artisanat", abr: [c("artisanat|artis")] },
+    { id: "avia", nom: "Code de l'aviation civile", abr: [c("aviation(?:\\s+civile)?|av(?:iat)?[\\s.]*civ")] },
+    { id: "cine", nom: "Code du cinéma et de l'image animée", abr: [s("ccia"), c("cinema(?:\\s+et\\s+de\\s+l'\\s*image\\s+animee)?|cin(?:em)?")] },
+    { id: "legion", nom: "Code de la Légion d'honneur, de la Médaille militaire et de l'ordre national du Mérite", abr: [c("legion\\s+d'\\s*honneur(?:\\s*,?\\s*(?:et\\s+)?de\\s+la\\s+medaille\\s+militaire(?:\\s+et\\s+de\\s+l'\\s*ordre\\s+national\\s+du\\s+merite)?)?|leg[\\s.]*(?:d'\\s*)?hon(?:n(?:eur)?)?")] },
+    { id: "ports", nom: "Code des ports maritimes", abr: [c("ports[\\s.]*mar(?:it(?:imes)?)?")] },
+    { id: "dometat", nom: "Code du domaine de l'Etat", abr: [c("domaine\\s+de\\s+l'\\s*etat|dom[\\s.]*(?:de\\s+l'\\s*)?etat")] },
+    { id: "domfluv", nom: "Code du domaine public fluvial et de la navigation intérieure", abr: [c("domaine\\s+public\\s+fluvial(?:\\s+et\\s+de\\s+la\\s+navigation\\s+interieure)?|dom[\\s.]*publ?[\\s.]*fluv(?:ial)?")] },
+    { id: "marins", nom: "Code des pensions de retraite des marins français du commerce, de pêche ou de plaisance", abr: [c("pensions\\s+de\\s+retraite\\s+des\\s+marins(?:\\s+francais\\s+du\\s+commerce,?\\s+de\\s+peche\\s+ou\\s+de\\s+plaisance)?|pens[\\s.]*retr[\\s.]*marins")] },
+    { id: "instmon", nom: "Code des instruments monétaires et des médailles", abr: [c("instruments\\s+monetaires(?:\\s+et\\s+des\\s+medailles)?|inst(?:r)?[\\s.]*mon(?:et)?")] },
+    { id: "archi", nom: "Code de déontologie des architectes", abr: [c("deontologie\\s+des\\s+architectes|deont[\\s.]*arch(?:it)?")] },
+    { id: "cfas", nom: "Code de la famille et de l'aide sociale", abr: [s("cfas"), c("famille\\s+et\\s+de\\s+l'\\s*aide\\s+sociale|fam[\\s.]*(?:et\\s+)?aide\\s+soc(?:iale)?")] },
+    { id: "cdpmm", nom: "Code disciplinaire et pénal de la marine marchande", abr: [s("cdpmm"), c("disciplinaire\\s+et\\s+penal\\s+de\\s+la\\s+marine\\s+marchande|disc[\\s.]*(?:et\\s+)?pen[\\s.]*mar[\\s.]*march")] },
+    { id: "commnc", nom: "Code des communes de la Nouvelle-Calédonie", abr: [c("communes\\s+(?:de\\s+la\\s+)?nouvelle[\\s-]*caledonie|communes\\s+nc")] },
+    { id: "communes", nom: "Code des communes", abr: [c("communes(?!\\s+(?:de\\s+la\\s+)?nouvelle)")] },
   ];
   // Celles de l'utilisateur passent avant.
   const CODES = [...PERSO.codes.map((p) => Object.assign({}, BASE.find((k) => k.id === p.id), { abr: [p.motif] })), ...BASE];
 
   // Textes qui ne sont pas des codes : on les reconnaît pour ne pas les attribuer au Code civil.
-  const HORS_CODE = "protocole|cedh|conv[\\s.]*edh|csdhlf|convention|tfue|tue|traite|constitution|const|ddhc|declaration|charte|loi|l[\\s.]+n|decret|ordonnance|directive|reglement|statuts|contrat|avenant|accord|rgpd";
+  const HORS_CODE = "protocole|cedh|conv[\\s.]*edh|csdhlf|convention|tfue|tue|traite|constitution|const|ddhc|declaration|charte|loi|l[\\s.]+n|decret|ordonnance|directive|reglement|statuts|contrat|avenant|accord|rgpd|arretes?|circulaire|deliberation|annexe|cide|pidcp|pidesc|dudh|cvim|ccag|cgv|ccn|rin|ani";
 
   const MOIS = ["janv(?:ier)?", "fevr?(?:ier)?", "mars", "avr(?:il)?", "mai", "juin", "juill?(?:et)?", "aout", "sept(?:embre)?", "oct(?:obre)?", "nov(?:embre)?", "dec(?:embre)?"];
   const DATE = "(?:\\d{1,2}(?:er)?\\s+(?:" + MOIS.join("|") + ")\\.?\\s+\\d{4}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{4})";
 
   const FIN = "(?![a-z0-9])\\.?";
   // Après « civ. » ou « com. », une chambre ou une date annoncent un arrêt, pas un code.
-  const PAS_ARRET = "(?![\\s.,]*(?:[123]\\s*(?:re|ere|e|eme|°)(?![a-z])|" + DATE + "))";
-  const CODE = "(?:" + CODES.map((k) => "(" + k.abr.join("|") + ")").join("|") + ")" + FIN + PAS_ARRET;
+  // Mais « du code du travail. 2° ALORS QUE » : « 2° » annonce un paragraphe.
+  const PAS_ARRET = "(?![\\s.,]*(?:[123]\\s*(?:re|ere|e|eme)(?![a-z])|" + DATE + "))";
+  // « C. com. loc. » (Alsace-Moselle), « C. trav. Mayotte », « C. trav. mar. », « CGI, ann. III » : ce sont d'autres textes.
+  const PAS_VOISIN = "(?!\\.?\\s*,?\\s*(?:loc(?:al)?|(?:applicable\\s+)?(?:de\\s+|a\\s+)?mayotte|mar(?:it(?:ime)?)?|ann(?:exe)?)(?![a-z]))";
+  const CODE = "(?:" + CODES.map((k) => "(" + k.abr.join("|") + ")").join("|") + ")" + FIN + PAS_VOISIN + PAS_ARRET;
 
-  const SUFFIXE = "(?:[\\s-]+(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies)(?![a-z]))?";
-  // « 39 A », « 150-0 B ter » : lettres propres aux textes fiscaux.
-  const LETTRE_FISCALE = "(?:\\s+[a-z]{1,2}(?=(?:\\s+(?:bis|ter|quater|quinquies))?\\s*,?\\s*(?:du\\s+)?(?:cgi|lpf|code\\s+general\\s+des\\s+impots)(?![a-z])))?";
-  const NUM = "(?:(?:lo|[lrda])[\\s.]*\\*?\\s*)?\\d{1,4}(?:er(?![a-z]))?(?:\\s?-\\s?\\d{1,4}){0,3}(?!\\d|\\s+(?:" + MOIS.join("|") + ")(?![a-z]))" + LETTRE_FISCALE + SUFFIXE;
+  const SUFFIXE = "(?:[\\s-]+(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|(?:un|duo|ter|quater|quin|sex|sept|octo|novo)?decies|vicies)(?![a-z]))?";
+  // « 39 A », « 150-0 B ter » : lettres propres aux textes fiscaux. Mais pas le « du » de « 256 du code général des impôts ».
+  const LETTRE_FISCALE = "(?:\\s+(?!(?:du|de|et|ou|au)(?![a-z]))[a-z]{1,2}(?=(?:\\s+(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))?\\s*,?\\s*(?:du\\s+)?(?:cgi|c\\.\\s?g\\.\\s?i|lpf|css|livre\\s+des\\s+procedures\\s+fiscales|code\\s+(?:general\\s+des\\s+impots|de\\s+la\\s+securite\\s+sociale|des\\s+douanes))(?![a-z])))?";
+  const NUM = "(?:(?:lo|[lrda])[\\s.]*\\*?\\s*)?\\d{1,4}(?:er(?![a-z]))?(?:\\s?-\\s?\\d{1,4}){0,3}(?!\\d|\\s+(?:" + MOIS.join("|") + ")(?![a-z]))" + LETTRE_FISCALE + SUFFIXE + LETTRE_FISCALE + SUFFIXE;
   const PRECISION = "(?:\\s*,?\\s*(?:(?:al(?:inea)?s?[\\s.]*\\d{1,2}(?:er|e|eme)?|\\d{1,2}(?:er|e|eme)?\\s+al(?:inea)?\\.?|§\\s*\\d+|\\d{1,2}°)(?![a-z0-9])|(?:et\\s+)?s(?:uiv(?:ants?)?)?(?![a-z0-9])\\.?|(?:ancien|anc|nouveau|nouv)(?![a-z])\\.?))*";
   // « ¤ » : l'écran a été lu en deux morceaux, « 1240 à » puis « 1244 ». Et « a' » est un « à » mal lu.
   const LISTE = NUM + PRECISION + "(?:\\s*(?:,\\s*et|,\\s*ou|,|;|et|ou|(?:¤\\s*)?[aà](?![a-z])'?(?:\\s*¤)?|a|à|/)\\s*" + NUM + "(?![a-z°])" + PRECISION + ")*";
+  const A_LETTRES = new Set(["cgi", "lpf", "css", "douanes"]);
   const ART = "(?:articles?|arts?)(?![a-z])\\.?\\s*";
   const LIEN = "\\s*,?\\s*(?:du\\s+|de\\s+la\\s+|de\\s+l'\\s*|des\\s+|dudit\\s+)?(?:(?:nouveau|ancien|anc\\.?)\\s+)?";
 
@@ -79,9 +117,12 @@
   const LIEN_CODE = "\\s*[»”\")]*(?:\\s*[,:(-]|\\.(?=\\s*code\\s))?" + LIEN + "(?:(?:precites?|nouveaux|anciens)\\s+(?:du\\s+|de\\s+la\\s+|des\\s+)?)?";
 
   const RE_ART = new RegExp(ART + "(" + LISTE + ")", "g");
-  const RE_NU = new RegExp("((?:" + NUM + "\\s*à\\s*)?" + NUM + PRECISION + ")\\s*,?\\s*(?:du\\s+)?" + CODE, "g");
-  const RE_INV = new RegExp(CODE + "[\\s,:(]*(?:" + ART + "(" + LISTE + ")|((?:lo|[lrd])[\\s.]*\\*?\\s*\\d{1,4}(?:-\\d{1,4}){0,3}(?!\\d)))", "g");
+  // « \b » : ne commencer qu'au début d'un mot évite presque toute la recherche.
+  const RE_NU = new RegExp("\\b((?:" + NUM + "\\s*à\\s*)?" + NUM + PRECISION + ")\\s*,?\\s*(?:du\\s+)?" + CODE, "g");
+  const RE_INV = new RegExp("\\b" + CODE + "[\\s,:(]*(?:" + ART + "(" + LISTE + ")|((?:lo|[lrd])[\\s.]*\\*?\\s*\\d{1,4}(?:-\\d{1,4}){0,3}(?!\\d)))", "g");
   const RE_CODE_ICI = new RegExp("^" + LIEN_CODE + CODE);
+
+  const RE_CODE_INCONNU = new RegExp("^" + LIEN_CODE + "code\\s+(?:d|general)[a-z]*[\\s']");
 
   // Lois, ordonnances et décrets non codifiés : « loi n° 91-647 du 10 juillet 1991 », « L. n° 89-462 », « décr. du 17 mars 1967 ».
   const NUM_TEXTE = "n?\\s*[°ºo]?s?\\s*(\\d{2,4}\\s?-\\s?\\d{1,5})(?!\\d)";
@@ -99,14 +140,31 @@
     ["", "loi", "91-647", "10 juillet 1991"], ["", "loi", "71-1130", "31 décembre 1971"], ["", "loi", "75-1334", "31 décembre 1975"], ["", "loi", "91-650", "9 juillet 1991"],
     ["", "ordonnance", "2016-131", "10 février 2016"], ["", "decret", "67-223", "17 mars 1967"],
   ];
-  const SURNOM = "(" + LOIS.filter((l) => l[0]).map((l) => l[0]).join("|") + ")(?![a-z])";
+  // Surnoms seulement : d'autres lois portent parfois la même date, qui ne suffit donc pas à les désigner.
+  const SURNOMS = [
+    ["lil", "loi", "78-17", "6 janvier 1978"], ["lcen|confiance\\s+dans\\s+l'\\s*economie\\s+numerique", "loi", "2004-575", "21 juin 2004"],
+    ["le\\s+pors", "loi", "83-634", "13 juillet 1983"], ["leotard", "loi", "86-1067", "30 septembre 1986"], ["mop", "loi", "85-704", "12 juillet 1985"],
+    ["littoral", "loi", "86-2", "3 janvier 1986"], ["montagne", "loi", "85-30", "9 janvier 1985"], ["besson", "loi", "90-449", "31 mai 1990"], ["gayssot", "loi", "90-615", "13 juillet 1990"],
+    ["sapin(?:\\s+(?:1|i))?", "loi", "93-122", "29 janvier 1993"], ["madelin", "loi", "94-126", "11 février 1994"], ["barnier", "loi", "95-101", "2 février 1995"], ["galland", "loi", "96-588", "1er juillet 1996"],
+    ["guigou", "loi", "2000-516", "15 juin 2000"], ["fauchon", "loi", "2000-647", "10 juillet 2000"], ["sru", "loi", "2000-1208", "13 décembre 2000"], ["nre", "loi", "2001-420", "15 mai 2001"],
+    ["perben\\s+(?:2|ii)", "loi", "2004-204", "9 mars 2004"], ["leonetti", "loi", "2005-370", "22 avril 2005"], ["claeys[\\s-]*leonetti", "loi", "2016-87", "2 février 2016"], ["dadvsi", "loi", "2006-961", "1er août 2006"],
+    ["dalo", "loi", "2007-290", "5 mars 2007"], ["lru", "loi", "2007-1199", "10 août 2007"], ["lme", "loi", "2008-776", "4 août 2008"], ["molle|boutin", "loi", "2009-323", "25 mars 2009"], ["hadopi", "loi", "2009-669", "12 juin 2009"],
+    ["hpst", "loi", "2009-879", "21 juillet 2009"], ["cope[\\s-]*zimmermann", "loi", "2011-103", "27 janvier 2011"], ["jarde", "loi", "2012-300", "5 mars 2012"], ["maptam", "loi", "2014-58", "27 janvier 2014"],
+    ["hamon", "loi", "2014-344", "17 mars 2014"], ["florange", "loi", "2014-384", "29 mars 2014"], ["notre", "loi", "2015-991", "7 août 2015"], ["rebsamen", "loi", "2015-994", "17 août 2015"],
+    ["el\\s+khomri|travail", "loi", "2016-1088", "8 août 2016"], ["(?:pour\\s+une\\s+)?republique\\s+numerique", "loi", "2016-1321", "7 octobre 2016"], ["j21", "loi", "2016-1547", "18 novembre 2016"],
+    ["(?:sur\\s+le\\s+)?devoir\\s+de\\s+vigilance", "loi", "2017-399", "27 mars 2017"], ["schiappa", "loi", "2018-703", "3 août 2018"], ["avenir\\s+professionnel", "loi", "2018-771", "5 septembre 2018"], ["egalim(?:\\s+(?:1|i)(?![a-z]))?(?!\\s*[23i])", "loi", "2018-938", "30 octobre 2018"],
+    ["soilihi", "loi", "2019-744", "19 juillet 2019"], ["blanquer", "loi", "2019-791", "26 juillet 2019"], ["agec", "loi", "2020-105", "10 février 2020"], ["avia", "loi", "2020-766", "24 juin 2020"], ["asap", "loi", "2020-1525", "7 décembre 2020"],
+    ["climat(?:\\s+et\\s+resilience)?", "loi", "2021-1104", "22 août 2021"], ["rixain", "loi", "2021-1774", "24 décembre 2021"], ["3ds", "loi", "2022-217", "21 février 2022"], ["sren", "loi", "2024-449", "21 mai 2024"],
+  ];
+  const NOMMEES = LOIS.filter((l) => l[0]).concat(SURNOMS);
+  const SURNOM = "(" + NOMMEES.map((l) => l[0]).join("|") + ")(?![a-z0-9])";
   // Sept groupes : cinq natures, numéro, date (ou date seule), puis le surnom après « loi ».
-  const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|(?:loi\\s+|l[\\s.]+)(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
+  const TEXTE = "(?:" + NATURE + "\\s*(?:" + NUM_TEXTE + "(?:" + DU_TEXTE + "(" + DATE + "))?|" + DU_TEXTE + "(" + DATE + "))|(?:loi\\s+|l[\\s.]+|(?=(?:lcen|lil)(?![a-z0-9])))(?:dite\\s+)?[«\"“]?\\s*" + SURNOM + "[»\"”]?(?:\\s*,?\\s*(?:(?:n\\s*[°ºo]\\s*[\\d-]+\\s+)?du\\s+)" + DATE + ")?)";
   const CONSTITUTION = "(const(?:it)?(?=\\.|[\\s,;)]|$)\\.?|constitution(?:\\s+(?:du\\s+4\\s+octobre\\s+1958|de\\s+1958|francaise))?(?!\\s+(?:du|de|des|d')(?![a-z])|\\s+[a-z]*(?:elle|aine|ande|ienne|aise|ique)(?![a-z])))(?![a-z])";
   const RE_TEXTE_ICI = new RegExp("^\\s*[»”\")]*(?:\\s*[(-])?" + LIEN + "(?:" + TEXTE + "|" + CONSTITUTION + ")");
-  const RE_TEXTE_INV = new RegExp("(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  const RE_TEXTE_INV = new RegExp("\\b(?:" + TEXTE + "|" + CONSTITUTION + ")[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   // Traités européens et textes constitutionnels anciens. Motif, identifiant, nom. L'ordre compte : les protocoles avant la Convention.
-  const EDH = "(?:conv(?:ention)?[\\s.]*(?:e[\\s.]*d[\\s.]*h|cedh)|c[\\s.]?e[\\s.]?d[\\s.]?h|csdh(?:lf)?|conv(?:ention)?[\\s.]+europ(?:eenne)?[\\s.]+(?:de\\s+sauvegarde\\s+)?des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?|convention\\s+de\\s+sauvegarde(?:\\s+des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?)?)";
+  const EDH = "(?:conv(?:ention)?[\\s.]*(?:e[\\s.]*d[\\s.]*h|cedh)|c[\\s.]?e[\\s.]?d[\\s.]?h|csdh(?:lf)?|cesdh(?:lf)?|conv(?:ention)?[\\s.]+europ(?:eenne)?[\\s.]+(?:de\\s+sauvegarde\\s+)?des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?|convention\\s+de\\s+sauvegarde(?:\\s+des\\s+droits\\s+de\\s+l'\\s*homme(?:\\s+et\\s+des\\s+libertes\\s+fondamentales)?)?)";
   const DE_EDH = "(?:\\s*,?\\s*(?:(?:de|a)\\s+la\\s+)?" + EDH + ")?";
   const PROT = "prot(?:ocole)?\\.?";
   const TRAITES = [
@@ -115,12 +173,12 @@
     [EDH, "convedh", "Convention européenne des droits de l'homme"],
     ["t\\.?\\s?f\\.?\\s?u\\.?\\s?e|traite\\s+sur\\s+le\\s+fonctionnement\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue)|traite\\s+fue", "tfue", "TFUE"],
     ["t\\.?\\s?u\\.?\\s?e|traite\\s+sur\\s+l'\\s*union\\s+europeenne|traite\\s+(?:sur\\s+l'\\s*)?ue", "tue", "TUE"],
-    ["cdfue|charte\\s+(?:des\\s+droits\\s+fondamentaux(?:\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue))?|(?:de\\s+l'\\s*)?ue)|charte(?!\\s+(?:de|du|des|d'|social|constit))", "charte", "Charte des droits fondamentaux de l'Union européenne"],
+    ["(?:ch)?(?:arte\\s+)?c?dfue|charte\\s+(?:des\\s+droits\\s+fondamentaux(?:\\s+de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue))?|(?:de\\s+l'\\s*)?ue)|charte(?!\\s+(?:de|du|des|d'|social|constit))", "charte", "Charte des droits fondamentaux de l'Union européenne"],
     ["ddhc|declaration\\s+(?:(?:francaise\\s+)?des\\s+droits(?:\\s+de\\s+l'\\s*homme(?:\\s+et\\s+du\\s+citoyen)?)?(?:\\s*,?\\s*(?:du\\s+26\\s+aout\\s+|de\\s+)?1789)?|de\\s+1789)(?!\\s+(?:universel|de\\s+l'\\s*enfant))", "ddhc", "Déclaration des droits de l'homme et du citoyen de 1789"],
   ];
   // Actes de l'Union gardés d'office sur le Mac : numéro CELEX, nom courant, façons de l'écrire. Les autres se reconnaissent à leur numéro.
   const ACTES = [
-    ["32016R0679", "RGPD", "rgpd|r\\.g\\.p\\.d|reglement\\s+general\\s+(?:sur\\s+la\\s+protection\\s+des\\s+donnees|de\\s+protection\\s+des\\s+donnees)"],
+    ["32016R0679", "RGPD", "rgpd|gdpr|r\\.g\\.p\\.d|reglement\\s+general\\s+(?:sur\\s+la\\s+protection\\s+des\\s+donnees|de\\s+protection\\s+des\\s+donnees)"],
     ["32008R0593", "Rome I", "rome\\s+(?:i|1)"],
     ["32007R0864", "Rome II", "rome\\s+(?:ii|2)"],
     ["32010R1259", "Rome III", "rome\\s+(?:iii|3)"],
@@ -130,7 +188,7 @@
     ["32019R1111", "Bruxelles II ter", "bruxelles\\s+(?:ii|2)\\s*ter"],
     ["32022R2065", "DSA", "dsa|digital\\s+services\\s+act|sur\\s+les\\s+services\\s+numeriques"],
     ["32022R1925", "DMA", "dma|digital\\s+markets\\s+act|sur\\s+les\\s+marches\\s+numeriques"],
-    ["32024R1689", "règlement IA", "ia\\s+act|ai\\s+act|(?:reglement\\s+|sur\\s+l'\\s*)(?:ia|intelligence\\s+artificielle)"],
+    ["32024R1689", "règlement IA", "ria|ia\\s+act|ai\\s+act|(?:reglement\\s+|sur\\s+l'\\s*)(?:ia|intelligence\\s+artificielle)"],
     ["32023R2854", "Data Act", "data\\s+act"],
     ["32022R0868", "Data Governance Act", "data\\s+governance\\s+act|dga"],
     ["32023R1114", "MiCA", "mica"],
@@ -223,10 +281,10 @@
     return k < 0 ? null : acteConnu(ACTES[k][0]);
   }
   const RE_ACTE_ICI = new RegExp("^" + LIEN_CODE + ACTE);
-  const RE_ACTE_INV = new RegExp(ACTE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  const RE_ACTE_INV = new RegExp("\\b" + ACTE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const TRAITE = "(?:" + TRAITES.map((x) => "(" + x[0] + ")").join("|") + ")" + FIN;
   const RE_TRAITE_ICI = new RegExp("^" + LIEN_CODE + TRAITE);
-  const RE_TRAITE_INV = new RegExp(TRAITE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
+  const RE_TRAITE_INV = new RegExp("\\b" + TRAITE + "[\\s,:(-]*" + ART + "(" + LISTE + ")", "g");
   const traiteDuMatch = (m) => { const x = TRAITES[m.slice(1).findIndex((g) => g !== undefined)]; return { nature: "traite", code: "traite:" + x[1], nomCode: x[2] }; };
   // Le Préambule de 1946 se cite par alinéa, mais beaucoup écrivent « article ».
   const ALINEA = "(?:(?:al(?:inea)?s?|art(?:icle)?s?)[\\s.]*(\\d{1,2}|premier(?![a-z]))(?:er|e|eme)?|(\\d{1,2})\\s*(?:er|e|eme)?\\s+al(?:inea)?)(?![a-z0-9])\\.?";
@@ -412,7 +470,7 @@
     if (m[i + 9]) return { nature: "constitution", date: "4 octobre 1958", code: "constitution", nomCode: "Constitution du 4 octobre 1958" };
     let nature, num, date;
     if (m[i + 8]) {
-      const l = LOIS.find((x) => x[0] && new RegExp("^(?:" + x[0] + ")$").test(m[i + 8]));
+      const l = NOMMEES.find((x) => new RegExp("^(?:" + x[0] + ")$").test(m[i + 8]));
       [, nature, num, date] = l;
     } else {
       nature = m[i] || m[i + 3] ? "loi" : m[i + 1] ? "ordonnance" : "decret";
@@ -473,8 +531,16 @@
         const al = /al(?:inea)?s?[\s.]*(\d{1,2})|(\d{1,2})(?:er|e|eme)?\s+al/.exec(m[2]);
         const debut = m.index;
         const r = Object.assign({ type: "article", debut, fin: debut + m[0].length, numero: normaliserNumero(m[1]) }, base);
+        // « CGI, art. 4 A », « LPF, art. L. 36 A » : ici le code est écrit avant, et seules les majuscules disent que la lettre fait partie du numéro.
+        const lettre = code && !finMention && A_LETTRES.has(code.id) && m[0] === m[1] && /^\s(?!(?:DU|DE|ET|OU|AU|LA|LE|EN|IL|NE|SE|CE|UN|ON|SI)(?![A-Z]))[A-Z]{1,2}(?:-\d{1,2})?(?:\s(?:bis|ter|quater|quinquies|sexies|septies|octies|nonies|decies))?(?![\p{L}\d'’.])/u.exec(texte.slice(r.fin, r.fin + 20));
+        if (lettre) { r.numero += lettre[0].replace(/\s/g, " "); r.fin += lettre[0].length; }
         if (code && code.nature) Object.assign(r, code);
-        else if (code) { r.code = code.id; r.nomCode = code.nom; }
+        else if (code) {
+          // « CPCE » désigne aussi le Code des postes, dont les articles s'arrêtent à deux chiffres (L. 34-5) ; ceux des procédures d'exécution en ont trois (L. 111-1).
+          const k = code.id === "cpce" && /(?:^|[^a-z])c\.?\s?p\.?\s?c\.?\s?e(?![a-z])/.test(t.slice(Math.max(0, debutListe - 20), (finMention || finListe) + 1)) && /^[A-Z]?\*?\d{1,2}(?!\d)/.test(r.numero) ? CODES.find((x) => x.id === "postes") : code;
+          r.code = k.id;
+          r.nomCode = k.nom;
+        }
         if (al) r.alinea = Number(al[1] || al[2]);
         if (/anc/.test(m[2])) r.ancien = true;
         if (/(^|[^a-z])s(uiv|[^a-z]|$)/.test(m[2])) r.etSuivants = true;
@@ -702,7 +768,8 @@
       } else if (h) {
         occuper(m.index, fin + h[0].length);
       } else {
-        sansCode.push([m.index, fin, debutListe, m[1], base]);
+        // Un code qu'Oculuris ne connaît pas, ou mal lu : surtout pas le code par défaut.
+        sansCode.push([m.index, fin, debutListe, m[1], base, RE_CODE_INCONNU.test(suite)]);
         return false;
       }
     });
@@ -730,9 +797,9 @@
 
     // 5. Articles sans code : code par défaut, signalé comme supposé.
     const defaut = CODES.find((k) => k.id === opt.codeParDefaut) || null;
-    for (const [a, b, d, liste, base] of sansCode) {
+    for (const [a, b, d, liste, base, inconnu] of sansCode) {
       if (!estLibre(a, b)) continue;
-      ajouterArticles(d, liste, defaut, Object.assign({ codeSuppose: true }, base));
+      ajouterArticles(d, liste, inconnu ? null : defaut, Object.assign({ codeSuppose: true }, base));
       occuper(a, b);
     }
     for (const r of refs) if (!r.ancre) r.ancre = r.fin;

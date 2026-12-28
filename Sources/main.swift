@@ -16,6 +16,7 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var detecteur: Detecteur!
     private var guetteur: Guetteur!
     private var encart: Encarts!
+    private let textesOfficiels = NSMenuItem(title: "", action: #selector(Application.telechargerTextes), keyEquivalent: "")
     private let fermerEncarts = NSMenuItem(title: "", action: #selector(Application.fermerEpingles), keyEquivalent: "")
     private var recherche: Recherche!
     private let options = NSMenu()
@@ -61,6 +62,10 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         encart = Encarts(bibliotheque: bibliotheque, codes: d.codes)
         encart.completer = { d.completer($0, source: $1) }
         encart.citer = { t, r in t.utf16.count > 200_000 ? [] : Renvois.resoudre(d.detecter(t, codeParDefaut: ""), dans: t, depuis: r) }
+        encart.relire = { s in
+            func lire(_ s: String) -> Reference? { d.detecter(s, codeParDefaut: "").first { !$0.estArticle || $0.code != nil } }
+            return lire(s) ?? lire("art. " + s)
+        }
         encart.quandEchappe = { [weak self] in self?.recherche.fermer() }
         recherche = Recherche()
         recherche.chercher = { [weak self] s, barre in self?.ouvrirSaisie(s, barre) ?? false }
@@ -146,21 +151,55 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
         actualiser()
         // Une minuterie, et non une tâche : la lecture de l'écran continue pendant que le message attend sa réponse.
-        _ = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.proposerPlans() } }
+        _ = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in MainActor.assumeIsolated {
+            self?.proposerPlans()
+            self?.attendreProposition()
+        } }
     }
 
-    /// Version 1.1.0 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.
+    /// Première ouverture : les textes officiels sont proposés d'office, une seule fois. Après l'autorisation de lire l'écran, car macOS
+    /// fait alors redémarrer l'application, et deux questions à la fois embrouilleraient.
+    private func attendreProposition() {
+        guard !UserDefaults.standard.bool(forKey: "sourcesProposees"), gardien.presentes.isEmpty, !gardien.enCours else { return }
+        if CGPreflightScreenCaptureAccess() { return proposerSources() }
+        _ = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.attendreProposition() } }
+    }
+
+    private func proposerSources() {
+        UserDefaults.standard.set(true, forKey: "sourcesProposees")
+        let a = NSAlert()
+        a.messageText = "Télécharger les textes officiels ?"
+        a.informativeText = "Oculuris peut garder les codes, les lois et les arrêts publiés sur ce Mac. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
+            + "Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps."
+        a.addButton(withTitle: "Télécharger (recommandé)")
+        a.addButton(withTitle: "Choisir les textes…")
+        a.addButton(withTitle: "Plus tard")
+        NSApp.activate(ignoringOtherApps: true)
+        let reponse = a.runModal()
+        if reponse == .alertThirdButtonReturn { return }
+        if reponse == .alertFirstButtonReturn { gardien.lancer(complete: true) }
+        reglages.montrerTextes()
+    }
+
+    @objc private func telechargerTextes() { if gardien.enCours { reglages.montrerTextes() } else { proposerSources() } }
+
+    /// Base installée avant une nouveauté qui demande de la retélécharger. Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.
     private func proposerPlans() {
-        let d = UserDefaults.standard, cle = "plansProposes"
-        guard BaseLegi.habituelle.sansPlans, !d.bool(forKey: cle) else { return }
-        d.set(true, forKey: cle)
+        let d = UserDefaults.standard, base = BaseLegi.habituelle, manques = base.manques
+        guard !manques.isEmpty, !gardien.enCours else { return }
+        let cles = (base.sansPlans ? ["plansProposes"] : []) + base.codesAbsents.map { "codePropose." + $0 }
+        guard cles.contains(where: { !d.bool(forKey: $0) }) else { return }
+        cles.forEach { d.set(true, forKey: $0) }
         let a = NSAlert()
         a.messageText = "Retélécharger les codes et les lois ?"
-        a.informativeText = "Les dernières fonctionnalités ont besoin d'une base plus complète :\n\n"
-            + "• la pyramide, qui remonte d'un article à son chapitre, puis au titre et au livre ;\n"
-            + "• le lien vers la page de Légifrance qui contient toute une plage d'articles.\n\n"
-            + "Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
-            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources."
+        a.informativeText = "Ta base date d'avant cette version. Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
+            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nLa retélécharger permettra de :"
+        let pile = NSStackView(views: lignesInfo(manques))
+        pile.orientation = .vertical
+        pile.alignment = .leading
+        pile.spacing = 6
+        pile.setFrameSize(pile.fittingSize)
+        a.accessoryView = pile
         a.addButton(withTitle: "Télécharger")
         a.addButton(withTitle: "Plus tard")
         NSApp.activate(ignoringOtherApps: true)
@@ -189,9 +228,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         etat.isEnabled = false
         let ouvrirReglages = NSMenuItem(title: "Réglages…", action: #selector(montrerReglages), keyEquivalent: ",")
         let redemarrer = NSMenuItem(title: "Redémarrer Oculuris", action: #selector(redemarrerApplication), keyEquivalent: "")
-        for i in [nouveaute, pause, autoriser, fermerEncarts, ouvrirReglages, redemarrer] { i.target = self }
+        for i in [nouveaute, pause, autoriser, textesOfficiels, fermerEncarts, ouvrirReglages, redemarrer] { i.target = self }
         let quitter = NSMenuItem(title: "Quitter Oculuris", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        for i in [etat, autoriser, pause, fermerEncarts, nouveaute, .separator(), ouvrirReglages, .separator(), redemarrer, quitter] { options.addItem(i) }
+        for i in [etat, autoriser, textesOfficiels, pause, fermerEncarts, nouveaute, .separator(), ouvrirReglages, .separator(), redemarrer, quitter] { options.addItem(i) }
 
         // Sans ce menu, Copier et Coller ne marcheraient pas dans les champs des réglages.
         let principal = NSMenu()
@@ -220,6 +259,9 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let permis = CGPreflightScreenCaptureAccess()
         if permis && !guetteur.actif && !enPause { actualiser() }
         autoriser.isHidden = permis
+        // Reste là tant que rien n'est téléchargé, pour qui a répondu « Plus tard ».
+        textesOfficiels.isHidden = !gardien.enCours && !gardien.presentes.isEmpty
+        textesOfficiels.title = gardien.enCours ? "Voir le téléchargement des textes…" : "Télécharger les textes officiels…"
         fermerEncarts.isHidden = encart.nombreEpingles == 0
         fermerEncarts.title = encart.nombreEpingles == 1 ? "Fermer l'encart épinglé" : "Fermer les \(encart.nombreEpingles) encarts épinglés"
         nouveaute.isHidden = miseAJour.disponible == nil

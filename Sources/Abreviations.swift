@@ -120,7 +120,7 @@ final class TableAbreviations: NSObject, NSComboBoxDelegate {
         for (l, v) in zip(lignes, valeurs) {
             let verdict = v.complete ? verdicts.popFirst() : nil
             l.etat.stringValue = verdict.map { ($0.ok ? "✓ " : "✗ ") + $0.message } ?? ""
-            l.etat.textColor = verdict?.ok == false ? .systemRed : .secondaryLabelColor
+            l.etat.textColor = verdict?.ok == false ? .labelColor : .secondaryLabelColor
             l.etat.isHidden = verdict == nil
         }
         quandTailleChange?()

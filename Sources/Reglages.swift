@@ -64,6 +64,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private let etatMaj = NSTextField(wrappingLabelWithString: "")
     private let boutonMaj = NSButton(title: "", target: nil, action: nil)
     private let etatBase = NSTextField(wrappingLabelWithString: "")
+    private let aCompleter = NSStackView()
     private let barre = NSProgressIndicator()
     private let boutonBase = NSButton(title: "", target: nil, action: nil)
     /// Une case par partie, titres courts : le détail est dans la bulle d'aide.
@@ -71,7 +72,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         (.constit, "Décisions (DC, QPC…)", "Toutes les décisions du Conseil constitutionnel depuis 1958"), (.const58, "Const. 1958", "Constitution du 4 octobre 1958, dans sa version en vigueur. La source « Lois » y ajoute les versions antérieures"),
         (.cedh, "Convention et protocoles", "Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16"),
         (.traites, "Traités et Charte", "TUE, TFUE et Charte des droits fondamentaux de l'Union européenne"),
-        (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
+        (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte se télécharge depuis l'encart, d'un clic, puis reste sur ce Mac"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
         (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.concorde, "Anciens numéros", "Correspondances entre anciens et nouveaux articles : le 1240 du Code civil est l'ancien 1382"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
         (.caa, "CAA", "Cours administratives d'appel"), (.cass, "Arrêts publiés", "Arrêts de la Cour de cassation publiés au Bulletin"), (.inca, "Inédits", "Arrêts de la Cour de cassation non publiés"),
@@ -160,6 +161,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         etatBase.preferredMaxLayoutWidth = Self.largeur
         etatBase.font = .systemFont(ofSize: 11)
         etatBase.textColor = .secondaryLabelColor
+        aCompleter.orientation = .vertical
+        aCompleter.alignment = .leading
+        aCompleter.spacing = 4
         barre.isIndeterminate = false
         barre.minValue = 0
         barre.maxValue = 1
@@ -274,7 +278,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for b in livres { sourcesConstitutionnelles.addArrangedSubview(b) }
         textes = [
             intitule("Sources locales"),
-            note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
+            note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour. Quand une source est là, Oculuris ne cherche ses textes sur internet que si tu cliques sur « Chercher sur internet »."),
             sourcesConstitutionnelles,
             source("Conseil constitutionnel", [.constit]),
             source("Normes de la CEDH", [.cedh]),
@@ -282,7 +286,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             source("Dispositions légales", [.codes, .lois, .concorde]),
             source("Jurisprudence administrative", [.ce, .caa]),
             source("Jurisprudence judiciaire", [.cass, .inca]),
-            boutonBase, barre, etatBase,
+            boutonBase, barre, aCompleter, etatBase,
             intitule("Article cité sans code ni loi"), choixCode,
             intitule("Références gardées sur ce Mac"), delai, espace,
             intitule("Accès PISTE (facultatif)"),
@@ -555,7 +559,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for m in c.morceaux(exemple) {
             var police = m.gras ? NSFont.boldSystemFont(ofSize: 12) : NSFont.systemFont(ofSize: 12)
             if m.italique { police = NSFontManager.shared.convert(police, toHaveTrait: .italicFontMask) }
-            t.append(NSAttributedString(string: m.texte, attributes: [.font: police, .foregroundColor: m.lien == nil ? NSColor.labelColor : NSColor.linkColor]))
+            t.append(NSAttributedString(string: m.texte, attributes: [.font: police, .foregroundColor: NSColor.labelColor, .underlineStyle: m.lien == nil ? 0 : NSUnderlineStyle.single.rawValue]))
         }
         apercuCopie.isSelectable = false
         apercuCopie.attributedStringValue = t
@@ -606,6 +610,9 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         etatBase.stringValue = (gardien.enCours ? [gardien.message] : [gardien.message, gardien.aFaire, gardien.bilan]).filter { !$0.isEmpty }.joined(separator: "\n")
         barre.isHidden = !gardien.enCours || gardien.progression == nil || onglet != .textes
         barre.doubleValue = gardien.progression ?? 0
+        let manques = gardien.enCours ? [] : gardien.aCompleter
+        aCompleter.setViews(lignesInfo(manques, avant: "À retélécharger une fois (1,2 Go) pour ", taille: 11, couleur: .secondaryLabelColor), in: .top)
+        aCompleter.isHidden = manques.isEmpty || onglet != .textes
         boutonBase.title = gardien.enCours ? "Interrompre" : "Télécharger et mettre à jour"
         if fenetre.isVisible, onglet == .textes { ajusterFenetre() }
     }
