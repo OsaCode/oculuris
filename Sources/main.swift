@@ -166,11 +166,11 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func proposerSources() {
-        UserDefaults.standard.set(true, forKey: "sourcesProposees")
+        for k in ["sourcesProposees", "europePropose"] { UserDefaults.standard.set(true, forKey: k) }
         let a = NSAlert()
         a.messageText = "Télécharger les textes officiels ?"
-        a.informativeText = "Oculuris peut garder les codes, les lois et les arrêts publiés sur ce Mac. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
-            + "Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps."
+        a.informativeText = "Oculuris peut garder les codes, les lois, les arrêts publiés et les arrêts européens sur ce Mac. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
+            + "Le téléchargement pèse environ 2,9 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps."
         a.addButton(withTitle: "Télécharger (recommandé)")
         a.addButton(withTitle: "Choisir les textes…")
         a.addButton(withTitle: "Plus tard")
@@ -183,18 +183,24 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func telechargerTextes() { if gardien.enCours { reglages.montrerTextes() } else { proposerSources() } }
 
-    /// Base installée avant une nouveauté qui demande de la retélécharger. Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.
+    /// Nouveautés qui demandent un téléchargement : base installée avant elles, ou source ajoutée depuis. Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.
     private func proposerPlans() {
         let d = UserDefaults.standard, base = BaseLegi.habituelle, manques = base.manques
-        guard !manques.isEmpty, !gardien.enCours else { return }
-        let cles = (base.sansPlans ? ["plansProposes"] : []) + base.codesAbsents.map { "codePropose." + $0 }
-        guard cles.contains(where: { !d.bool(forKey: $0) }) else { return }
-        cles.forEach { d.set(true, forKey: $0) }
+        guard !gardien.enCours, !gardien.presentes.isEmpty else { return }
+        let europe = !BaseEurope.cjue.installee && !BaseEurope.edh.installee && !d.bool(forKey: "europePropose")
+        let cles = manques.isEmpty ? [] : (base.sansPlans ? ["plansProposes"] : []) + base.codesAbsents.map { "codePropose." + $0 }
+        let codes = cles.contains { !d.bool(forKey: $0) }
+        guard codes || europe else { return }
+        (cles + ["europePropose"]).forEach { d.set(true, forKey: $0) }
+        let arrets: [(texte: String, detail: [String])] = [
+            ("consulter les arrêts de la CJUE", ["Cour de justice (CJCE, puis CJUE) et Tribunal de l'Union, depuis 1954 : environ 26 000 arrêts.", "Les textes en français sont gardés sur ce Mac et s'ouvrent sans internet. Environ 1,2 Go à télécharger, 340 Mo sur le disque."]),
+            ("consulter les arrêts de la CourEDH", ["Cour européenne des droits de l'homme, depuis 1960 : environ 29 500 arrêts, dont 11 900 avec un texte français.", "Ces textes sont gardés sur ce Mac et s'ouvrent sans internet. Environ 220 Mo à télécharger, 170 Mo sur le disque."]),
+        ]
         let a = NSAlert()
-        a.messageText = "Retélécharger les codes et les lois ?"
-        a.informativeText = "Ta base date d'avant cette version. Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
-            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nLa retélécharger permettra de :"
-        let pile = NSStackView(views: lignesInfo(manques))
+        a.messageText = codes ? "Retélécharger les codes et les lois ?" : "Ajouter les arrêts européens ?"
+        a.informativeText = (codes ? "Ta base date d'avant cette version. Le téléchargement pèse \(europe ? "environ 2,6 Go" : "1,2 Go"). " : "Le téléchargement pèse environ 1,4 Go et dure à peu près une heure. ") + "Oculuris reste utilisable pendant ce temps\(codes ? ", avec la base actuelle" : ""). "
+            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nCela permettra de :"
+        let pile = NSStackView(views: lignesInfo((codes ? manques : []) + (europe ? arrets : [])))
         pile.orientation = .vertical
         pile.alignment = .leading
         pile.spacing = 6
@@ -204,7 +210,8 @@ final class Application: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.addButton(withTitle: "Plus tard")
         NSApp.activate(ignoringOtherApps: true)
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        gardien.completerCodes()
+        if codes { gardien.completerCodes() }
+        if europe { gardien.ajouter([.cjue, .cjueTextes, .edh, .edhTextes]) }
         reglages.montrerTextes()
     }
 

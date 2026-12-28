@@ -22,7 +22,7 @@ struct Reference: Codable, Hashable {
     var formation: String?
     var date: String?
     var pourvoi: String?
-    /// « CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation. `pourvoi` porte alors le numéro de la décision.
+    /// « CE », « TC », « CAA », « CC », « CJUE », « TUE » ou « CEDH » ; rien pour la Cour de cassation. `pourvoi` porte alors le numéro de la décision.
     var juridiction: String?
     /// « l'arrêt du 21 janvier 2021 » : rien ne dit qui l'a rendu.
     var jugeInconnu: Bool?
@@ -35,6 +35,8 @@ struct Reference: Codable, Hashable {
     var version: String?
     /// « Perruche », pour un grand arrêt cité par son nom.
     var nom: String?
+    /// « Couderc c. France », lu à côté d'un arrêt européen.
+    var parties: String?
     /// Ce qui a été lu autour de la mention, montré quand le code est supposé.
     var contexte: String?
     /// Paragraphe de la mention, puis texte plus large : sert à retrouver un arrêt sans numéro. Reste sur ce Mac.
@@ -62,12 +64,15 @@ struct Reference: Codable, Hashable {
         if estArticle { return "Article \(numeroLisible)" + (nomCode.map { ", \($0)" } ?? "") }
         if jugeInconnu == true, let date { return "Arrêt du \(date)" }
         let ou = ville.map { "Cour administrative d'appel de \($0)" } ?? Self.juridictions[juridiction ?? ""] ?? "Cour de cassation"
-        return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["n° \($0)"] } ?? [])).joined(separator: ", ")
+        return ([ou, formation, date].compactMap { $0 } + (pourvoi.map { ["\(estUnion ? "aff." : "n°") \($0)"] } ?? [])).joined(separator: ", ")
     }
 
-    static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel"]
+    static let juridictions = ["CE": "Conseil d'État", "TC": "Tribunal des conflits", "CAA": "Cour administrative d'appel", "CC": "Conseil constitutionnel",
+                               "CJUE": "Cour de justice de l'Union européenne", "TUE": "Tribunal de l'Union européenne", "CEDH": "Cour européenne des droits de l'homme"]
+    /// Arrêt de la Cour de justice ou du Tribunal de l'Union : ses affaires se citent « aff. C-279/13 ».
+    var estUnion: Bool { juridiction == "CJUE" || juridiction == "TUE" }
 
-    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, ancien == true ? "ancien" : nil, version, section].compactMap { $0 }.joined(separator: "|") }
+    var cle: String { [type, juridiction, ville, code, numero, jusqua.map { "à " + $0 }, etSuivants == true ? "suivants" : nil, formation, date, pourvoi, parties, ancien == true ? "ancien" : nil, version, section].compactMap { $0 }.joined(separator: "|") }
 }
 
 struct CodeConnu: Codable {

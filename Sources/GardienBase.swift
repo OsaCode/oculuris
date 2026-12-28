@@ -14,6 +14,9 @@ final class GardienBase {
         ("Cour de cassation, arrêts inédits", "660 Mo", [.inca], BaseDecisions.inedits),
         ("Codes et lois", "1,2 Go", [.codes, .lois, .concorde], BaseLegi.habituelle),
         ("Jurisprudence administrative", "1,2 Go", [.ce, .caa], BaseDecisions.administratives),
+        // Leurs textes arrivent un par un, en près d'une heure : ils passent après tout le reste.
+        ("Arrêts de la CourEDH", "1 Mo, ou environ 220 Mo avec tous les textes", [.edh, .edhTextes], BaseEurope.edh),
+        ("Arrêts de la CJUE", "16 Mo, ou environ 1,2 Go avec tous les textes", [.cjue, .cjueTextes], BaseEurope.cjue),
     ]
     private var tache: Task<Void, Never>?
     private var minuterie: Timer?
@@ -84,8 +87,19 @@ final class GardienBase {
     /// Retélécharge les codes et les lois pour y ajouter ce qui manque, une fois finie la mise à jour en cours.
     func completerCodes() {
         Task {
-            await tache?.value
+            while let t = tache { await t.value }
             if !BaseLegi.habituelle.manques.isEmpty { lancer(complete: true, codesSeuls: true) }
+        }
+    }
+
+    /// Télécharge ces sources en plus des autres, sans rien retirer, après le téléchargement en cours.
+    func ajouter(_ parties: Set<PartieLocale>) {
+        parties.forEach { $0.choisie = true }
+        voulues.formUnion(parties)
+        Task {
+            while let t = tache { await t.value }
+            // Un téléchargement arrêté par l'utilisateur vide la liste : celui-ci ne part pas non plus.
+            if !voulues.isEmpty { lancer(complete: false) }
         }
     }
 
@@ -107,6 +121,7 @@ final class GardienBase {
                 let la = b.parties.intersection(presentes)
                 guard !la.isEmpty else { return "\(b.nom) (\(b.poids))" }
                 let manque = PartieLocale.allCases.filter { b.parties.contains($0) && voulues.contains($0) && !presentes.contains($0) }.map(\.nom).joined(separator: " et ")
+                if b.base is BaseEurope { return "\(manque) (\(b.poids))" }
                 return "\(manque) (\(b.poids) : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)"
             }.joined(separator: ", ") + ".")
         }

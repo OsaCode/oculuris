@@ -73,6 +73,10 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         (.cedh, "Convention et protocoles", "Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16"),
         (.traites, "Traités et Charte", "TUE, TFUE et Charte des droits fondamentaux de l'Union européenne"),
         (.ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte se télécharge depuis l'encart, d'un clic, puis reste sur ce Mac"),
+        (.cjue, "Liste des arrêts", "Tous les arrêts de la Cour de justice (CJCE, puis CJUE) et du Tribunal de l'Union. Sans « Tous les textes », chacun se télécharge depuis l'encart, d'un clic, puis reste sur ce Mac"),
+        (.cjueTextes, "Tous les textes", "Télécharge aussi d'avance le texte de chaque arrêt, pour les ouvrir sans internet. Environ 1,2 Go à télécharger, 340 Mo sur le disque, 45 minutes"),
+        (.edh, "Liste des arrêts", "Tous les arrêts de la Cour européenne des droits de l'homme. Sans « Tous les textes », chacun se télécharge depuis l'encart, d'un clic, puis reste sur ce Mac. Plus de la moitié n'existent qu'en anglais : Oculuris le dit et donne le lien"),
+        (.edhTextes, "Tous les textes", "Télécharge aussi d'avance les 11 900 arrêts qui ont un texte français, pour les ouvrir sans internet. Environ 220 Mo à télécharger, 170 Mo sur le disque, 10 minutes"),
         (.codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
         (.lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"), (.concorde, "Anciens numéros", "Correspondances entre anciens et nouveaux articles : le 1240 du Code civil est l'ancien 1382"), (.ce, "CE et TC", "Conseil d'État et Tribunal des conflits"),
         (.caa, "CAA", "Cours administratives d'appel"), (.cass, "Arrêts publiés", "Arrêts de la Cour de cassation publiés au Bulletin"), (.inca, "Inédits", "Arrêts de la Cour de cassation non publiés"),
@@ -283,6 +287,8 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
             source("Conseil constitutionnel", [.constit]),
             source("Normes de la CEDH", [.cedh]),
             source("Textes de l'Union européenne", [.traites, .ue]),
+            source("Arrêts de la CJUE", [.cjue, .cjueTextes]),
+            source("Arrêts de la CourEDH", [.edh, .edhTextes]),
             source("Dispositions légales", [.codes, .lois, .concorde]),
             source("Jurisprudence administrative", [.ce, .caa]),
             source("Jurisprudence judiciaire", [.cass, .inca]),
@@ -622,7 +628,17 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     }
 
     @objc private func changerSources(_ b: NSButton) {
-        for (p, c) in casesSources where c === b { p.choisie = c.state == .on }
+        for (p, c) in casesSources where c === b {
+            p.choisie = c.state == .on
+            // Les textes d'une cour ne servent à rien sans sa liste.
+            switch (p, p.choisie) {
+            case (.cjueTextes, true): PartieLocale.cjue.choisie = true
+            case (.edhTextes, true): PartieLocale.edh.choisie = true
+            case (.cjue, false): PartieLocale.cjueTextes.choisie = false
+            case (.edh, false): PartieLocale.edhTextes.choisie = false
+            default: break
+            }
+        }
         actualiserBase()
     }
 

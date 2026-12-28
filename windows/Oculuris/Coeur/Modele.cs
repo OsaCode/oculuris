@@ -158,13 +158,18 @@ public sealed class Detecteur
         return null;
     }
 
+    /// <summary>Cours européennes : le détecteur commun les reconnaît, mais seule l'app Mac sait ouvrir leurs arrêts. Ici, ils sont ignorés.</summary>
+    private static bool PasEncoreSurWindows(Reference r) => r.Juridiction is "CJUE" or "TUE" or "CEDH";
+
     public List<Reference> Detecter(string texte, string codeParDefaut)
     {
         try
         {
             string json;
             lock (verrou) json = (string)moteur.Invoke("_detecter", texte, codeParDefaut);
-            return JsonSerializer.Deserialize<List<Reference>>(json, Json.Options) ?? new();
+            var lues = JsonSerializer.Deserialize<List<Reference>>(json, Json.Options) ?? new();
+            lues.RemoveAll(PasEncoreSurWindows);
+            return lues;
         }
         catch { return new(); }
     }

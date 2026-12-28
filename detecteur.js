@@ -380,6 +380,60 @@
     ["franck", "Franck", "Chambres réunies", "2 déc. 1941"],
     ["erdf", "ERDF", "3e chambre civile", "28 janv. 2015", "14-10.013"],
     ["vilgrain", "Vilgrain", "Chambre commerciale", "27 févr. 1996", "94-11.241"],
+    // Cour de justice de l'Union, puis Cour européenne des droits de l'homme.
+    ["costa(?:\\s+c(?:\\.|\\s?/|ontre)\\s*e\\.?n\\.?e\\.?l)?", "Costa c. ENEL", undefined, "15 juill. 1964", "6/64", "CJUE"],
+    ["van\\s+gend(?:\\s+en\\s+loos|\\s*(?:&|et)\\s*loos)?", "Van Gend en Loos", undefined, "5 févr. 1963", "26/62", "CJUE"],
+    ["cassis\\s+de\\s+dijon", "Cassis de Dijon", undefined, "20 févr. 1979", "120/78", "CJUE"],
+    ["dassonville", "Dassonville", undefined, "11 juill. 1974", "8/74", "CJUE"],
+    ["simmenthal", "Simmenthal", undefined, "9 mars 1978", "106/77", "CJUE"],
+    ["francovich", "Francovich", undefined, "19 nov. 1991", "C-6/90", "CJUE"],
+    ["keck(?:\\s+et\\s+mithouard)?", "Keck et Mithouard", undefined, "24 nov. 1993", "C-267/91", "CJUE"],
+    ["bosman", "Bosman", undefined, "15 déc. 1995", "C-415/93", "CJUE"],
+    ["van\\s+duyn", "Van Duyn", undefined, "4 déc. 1974", "41/74", "CJUE"],
+    ["internationale\\s+handelsgesellschaft", "Internationale Handelsgesellschaft", undefined, "17 déc. 1970", "11/70", "CJUE"],
+    ["marleasing", "Marleasing", undefined, "13 nov. 1990", "C-106/89", "CJUE"],
+    ["foto-?\\s?frost", "Foto-Frost", undefined, "22 oct. 1987", "314/85", "CJUE"],
+    ["cilfit", "Cilfit", undefined, "6 oct. 1982", "283/81", "CJUE"],
+    ["factortame", "Factortame", undefined, "19 juin 1990", "C-213/89", "CJUE"],
+    ["brasserie\\s+du\\s+pecheur", "Brasserie du pêcheur", undefined, "5 mars 1996", "C-46/93", "CJUE"],
+    ["kobler", "Köbler", undefined, "30 sept. 2003", "C-224/01", "CJUE"],
+    ["mangold", "Mangold", undefined, "22 nov. 2005", "C-144/04", "CJUE"],
+    ["viking(?:\\s+line)?", "Viking", undefined, "11 déc. 2007", "C-438/05", "CJUE"],
+    ["schrems\\s+i(?!i)", "Schrems I", undefined, "6 oct. 2015", "C-362/14", "CJUE"],
+    ["schrems\\s+(?:ii|2)", "Schrems II", undefined, "16 juill. 2020", "C-311/18", "CJUE"],
+    ["google\\s+spain", "Google Spain", undefined, "13 mai 2014", "C-131/12", "CJUE"],
+    ["kadi", "Kadi", undefined, "3 sept. 2008", "C-402/05", "CJUE"],
+    ["grzelczyk", "Grzelczyk", undefined, "20 sept. 2001", "C-184/99", "CJUE"],
+    ["ruiz\\s+zambrano", "Ruiz Zambrano", undefined, "8 mars 2011", "C-34/09", "CJUE"],
+    ["centros", "Centros", undefined, "9 mars 1999", "C-212/97", "CJUE"],
+    ["uberseering", "Überseering", undefined, "5 nov. 2002", "C-208/00", "CJUE"],
+    ["owusu", "Owusu", undefined, "1er mars 2005", "C-281/02", "CJUE"],
+    ["oceano(?:\\s+grupo)?", "Océano Grupo", undefined, "27 juin 2000", "C-240/98", "CJUE"],
+    ["faccini(?:\\s+dori)?", "Faccini Dori", undefined, "14 juill. 1994", "C-91/92", "CJUE"],
+    ["melloni", "Melloni", undefined, "26 févr. 2013", "C-399/11", "CJUE"],
+    ["marckx", "Marckx", undefined, "13 juin 1979", "6833/74", "CEDH"],
+    ["golder", "Golder", undefined, "21 févr. 1975", "4451/70", "CEDH"],
+    ["airey", "Airey", undefined, "9 oct. 1979", "6289/73", "CEDH"],
+    ["handyside", "Handyside", undefined, "7 déc. 1976", "5493/72", "CEDH"],
+    ["dudgeon", "Dudgeon", undefined, "22 oct. 1981", "7525/76", "CEDH"],
+    ["soering", "Soering", undefined, "7 juill. 1989", "14038/88", "CEDH"],
+    ["kruslin", "Kruslin", undefined, "24 avr. 1990", "11801/85", "CEDH"],
+    ["mazurek", "Mazurek", undefined, "1er févr. 2000", "34406/97", "CEDH"],
+    ["fabris", "Fabris", undefined, "7 févr. 2013", "16574/08", "CEDH"],
+    ["mennesson", "Mennesson", undefined, "26 juin 2014", "65192/11", "CEDH"],
+    ["medvedyev", "Medvedyev", undefined, "29 mars 2010", "3394/03", "CEDH"],
+    ["brusco", "Brusco", undefined, "14 oct. 2010", "1466/07", "CEDH"],
+    ["kress", "Kress", undefined, "7 juin 2001", "39594/98", "CEDH"],
+    ["salduz", "Salduz", undefined, "27 nov. 2008", "36391/02", "CEDH"],
+    ["dayanan", "Dayanan", undefined, "13 oct. 2009", "7377/03", "CEDH"],
+    ["draon", "Draon", undefined, "6 oct. 2005", "1513/03", "CEDH"],
+    ["hurbain", "Hurbain", undefined, "4 juill. 2023", "57292/16", "CEDH"],
+    ["zielinski", "Zielinski", undefined, "28 oct. 1999", "24846/94", "CEDH"],
+    ["selmouni", "Selmouni", undefined, "28 juill. 1999", "25803/94", "CEDH"],
+    ["lingens", "Lingens", undefined, "8 juill. 1986", "9815/82", "CEDH"],
+    ["bosphorus", "Bosphorus", undefined, "30 juin 2005", "45036/98", "CEDH"],
+    ["pretty", "Pretty", undefined, "29 avr. 2002", "2346/02", "CEDH"],
+    ["von\\s+hannover", "Von Hannover", undefined, "24 juin 2004", "59320/00", "CEDH"],
   ];
   const UN_NOM = "(?:" + NOMS.map((n) => n[0]).join("|") + ")(?![a-z])";
   // « arrêt Perruche », « jurisprudences Blieck et Bertrand » : le nom seul serait trop ambigu (Bertrand, Uber…).
@@ -415,9 +469,10 @@
   const RE_ARRET_DATE = new RegExp("arrets?((?:\\s+[^\\s.,;()]+){0,5}?)\\s*,?\\s*(?:rendus?\\s+|en\\s+date\\s+)?(?:du|le)\\s+(" + DATE + ")", "g");
 
   // Qui a rendu « l'arrêt du 21 janvier 2021 » ? C'est souvent écrit un peu avant ou après.
-  const RE_QUI = new RegExp("(cours?\\s+administratives?\\s+d'\\s*appel)|(tribunal\\s+des\\s+conflits)|(cours?\\s+d'\\s*(?:appel|assises)|cour\\s+de\\s+(?:renvoi|justice)|cour\\s+(?:europeenne|supreme)|cour\\s+des\\s+comptes|" +
-    "juridictions?\\s+de\\s+renvoi|tribuna(?:l|ux)(?![a-z])|conseils?\\s+de\\s+prud|juges?\\s+du\\s+fond|(?:cjue|cjce|cedh)(?![a-z]))|(conseil\\s+d'\\s*etat)|(conseil\\s+constitutionnel)|(cour\\s+de\\s+cassation)|(" + ENTIERE + ")(?![a-z])", "g");
-  const QUI = [null, "CAA", "TC", "autre", "CE", "CC", "CASS", "CASS"];
+  const RE_QUI = new RegExp("(cours?\\s+administratives?\\s+d'\\s*appel)|(tribunal\\s+des\\s+conflits)|(cours?\\s+d'\\s*(?:appel|assises)|cour\\s+de\\s+(?:renvoi|justice\\s+de\\s+la\\s+republique)|cour\\s+supreme|cour\\s+des\\s+comptes|" +
+    "juridictions?\\s+de\\s+renvoi|tribuna(?:l|ux)(?![a-z])|conseils?\\s+de\\s+prud|juges?\\s+du\\s+fond)|(conseil\\s+d'\\s*etat)|(conseil\\s+constitutionnel)|(cour\\s+de\\s+cassation)|(" + ENTIERE + ")(?![a-z])|" +
+    "(cour\\s+de\\s+justice|(?:cjue|cjce)(?![a-z]))|(cour\\s+europeenne|cour\\s*edh(?![a-z])|cedh(?![a-z]))", "g");
+  const QUI = [null, "CAA", "TC", "autre", "CE", "CC", "CASS", "CASS", "CJUE", "CEDH"];
   function lireQui(m, suite) {
     const i = QUI.findIndex((_, k) => k > 0 && m[k] !== undefined);
     // « la chambre sociale de la cour d'appel de Rennes ».
@@ -426,7 +481,11 @@
   }
   // `dedans` : ce qui sépare « arrêt » de sa date.
   function quiARendu(t, debut, fin, dedans) {
-    const chercher = (s) => Array.from(s.matchAll(RE_QUI));
+    const chercher = (s) => Array.from(s.matchAll(RE_QUI)).map((m) => {
+      // « l'article 6 CEDH » : la Convention, et non la Cour.
+      if (m[9] === "cedh" && RE_CONVENTION.test(s.slice(0, m.index))) { m[3] = m[9]; m[9] = undefined; }
+      return m;
+    });
     let l = chercher(dedans);
     if (l.length) return lireQui(l[0], dedans.slice(l[0].index + l[0][0].length));
     // Après la date, dans la même phrase et sans aller jusqu'à une autre décision.
@@ -438,6 +497,34 @@
     l = chercher(avant);
     const d = l[l.length - 1];
     return d && avant.length - d.index - d[0].length < 70 ? lireQui(d, avant.slice(d.index + d[0].length)) : null;
+  }
+
+  // Cour de justice et Tribunal de l'Union, Cour européenne des droits de l'homme.
+  const RE_CONVENTION = new RegExp("(?:" + ART + LISTE + LIEN + "|(?:art(?:icles?)?[\\s.]*\\d[^;()]{0,30}|sens|violation|regard|application|protocole[^;,()]{0,30})\\s+(?:de\\s+)?(?:la\\s+)?)$");
+  const RE_EUROPE = new RegExp("(" + persoJuge("CJUE") + "cour\\s+de\\s+justice(?!\\s+de\\s+la\\s+republique)(?:\\s+(?:de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue)|des\\s+(?:communautes(?:\\s+europeennes?)?|ce)))?|c\\.?\\s?j\\.?\\s?(?:u|c)\\.?\\s?e|" +
+    "(?:tribunal|trib\\.?)\\s+(?:de\\s+premiere\\s+instance\\s+)?(?:de\\s+l'\\s*(?:union(?:\\s+europeenne)?|ue)|des\\s+communautes(?:\\s+europeennes?)?|ue)|tpice|tpiue)|" +
+    "(" + persoJuge("CEDH") + "cour\\s+europ(?:eenne|[\\s.]*)\\s*(?:des\\s+)?(?:droits\\s+de\\s+l'\\s*homme|d[\\s.]*h)|cour\\s+eur\\.?\\s*(?:d[\\s.]*h|dr\\.?\\s*h)|cour\\s*e\\.?\\s?d\\.?\\s?h|c\\.?\\s?e\\.?\\s?d\\.?\\s?h)(?![a-z0-9])\\.?", "g");
+  const PREFIXE_NUM = "(?:^|[^a-z0-9/])(?:(?:aff(?:aires?)?|req(?:uetes?)?)[\\s.]*(?:jointes\\s+|jtes\\s+)?)?(?:n[°ºo.]?s?\\s*)?";
+  const RE_NUM_UE = new RegExp(PREFIXE_NUM + "(?:([ctf])\\s?[-\\s]\\s?(\\d{1,4})\\s?[/-]\\s?(\\d{2})|()(\\d{1,4})\\s?[/-]\\s?(\\d{2}))(?![\\d/-])");
+  const RE_NUM_EDH = new RegExp(PREFIXE_NUM + "(\\d{2,5}\\s?/\\s?\\d{2})(?![\\d/-])");
+  const RE_NUM_UE_SEUL = /(?:n[°ºo]s?\s*)?([ct])\s?-\s?(\d{1,4})\s?\/\s?(\d{2})(?![\d/])/g;
+  const RE_NUM_EDH_SEUL = /(?:req(?:uete)?[\s.]*)?(?:n[°ºo]s?\s*)(\d{3,5}\s?\/\s?\d{2})(?![\d/])/g;
+  const OPPOSES = /(?:^|[\s.])c(?:\.|\s?\/|ontre(?![a-z]))|\p{L}\s?\/\s?\p{L}/u;
+  const MOTS_EUROPE = new Set([...MOTS_ENTRE, ..."aff affaire affaires jointes jtes gr gde grande gc plen point precite precitee precites notamment dite dit n e a i ii iii y van von der den of the and v".split(" ")]);
+  // Ce qui sépare la juridiction, la date et le numéro : un nom de parties, pas une phrase.
+  function nomEuropeen(brut) {
+    const p = plier(brut).replace(/(?:^|[\s,])e\.?\s?a\.?(?=[\s,;)(]|$)/g, (x) => " ".repeat(x.length));
+    if (/[;¤]|§/.test(p) || /^\s*\.\s+(?:le|la|les|l'|en|par|dans|une?|ce|cette)(?![a-z])/.test(p)) return false;
+    if (/(?:^|[^a-z])(?:cass|crim|cjue|cjce|cedh|caa|conseil\s+d'\s*etat|loi|code|articles?|art|decret|directives?|conventions?|traites?|reglements?|cour|points?|ont|est|sont|etait|juge|dit|decide|que|qui|saisie?|rappele?|estime|considere|avait|enregistre)(?![a-z])/.test(p)) return false;
+    if (/(?:^|\s)a\s/.test(p) && !/(?:^|\s)[AÀà]\s/.test(brut)) return false;
+    if (OPPOSES.test(p)) return true;
+    for (const m of p.matchAll(/[a-z0-9]+/g)) if (!/[\p{Lu}\d]/u.test(brut[m.index]) && !MOTS_EUROPE.has(m[0]) && !/[\p{L}'’-]/u.test(brut[m.index - 1] || " ")) return false;
+    return true;
+  }
+  // « , arrêt du », « gr. ch., », « aff. » ne font pas partie du nom.
+  function parties(brut) {
+    const n = brut.replace(/\s+/g, " ").split(/[;§¤()\[\]«»"“”]|,?\s(?:points?|précité|aff\.|affaires?|n[°ºo]s?\s|req\.|préc\.|pt|cons\.|ECLI)/i).map((x) => x.replace(/^(?:[\s,.:–—-]|(?:arrêts?|du|rendue?s?|le|en date|dans|l['’]affaire|aff\.|affaire|gr\.?|gde|grande|ch\.?|chambre|plén\.?|\de?|sect\.?|section|dite?)(?=[\s,.]))+/i, "").replace(/(?:[\s,.:]|\s(?:du|le|rendue?|et))+$/, "")).find((x) => /\p{Lu}[\p{L}.'’]/u.test(x));
+    return n ? n.slice(0, 120) : undefined;
   }
 
   // Minuscules sans accents, longueur inchangée : les positions restent celles du texte d'origine.
@@ -568,7 +655,77 @@
       }
     }
 
-    // 0. Juges administratif et constitutionnel.
+    // 0. Cours européennes : la juridiction, puis la date, le nom et le numéro, dans n'importe quel ordre.
+    const EST_CONVENTION = "4-11-1950";
+    function ajouterEurope(juridiction, debut, fin, date, pourvoi, nom) {
+      const r = { type: "arret", juridiction, debut, fin, extrait: texte.slice(debut, fin) };
+      if (/(?:^|[^a-z])(?:gr(?:ande)?|gde)[\s.]*ch|(?:^|[^a-z])gc(?![a-z])/.test(t.slice(debut, fin + 6))) r.formation = "Grande chambre";
+      if (date) r.date = date.replace(/\s+/g, " ");
+      if (pourvoi) r.pourvoi = pourvoi.replace(/\s/g, "").toUpperCase();
+      if (nom) r.parties = nom;
+      refs.push(r);
+      occuper(debut, fin);
+    }
+    let e;
+    RE_EUROPE.lastIndex = 0;
+    while ((e = RE_EUROPE.exec(t))) {
+      const ue = e[1] !== undefined, depart = e.index + e[0].length;
+      if (lettreOuChiffre(t[e.index - 1]) || (!ue && RE_CONVENTION.test(t.slice(Math.max(0, e.index - 70), e.index)))) continue;
+      // « … la CEDH. Le 3 mai 2018 » : le point termine une phrase.
+      if (e[0].endsWith(".") && /^\s+(?:Le|La|Les|En|Par|Dans|Un|Une|Ce|Cette|Il|Elle)\s/.test(texte.slice(depart, depart + 10))) continue;
+      const zone = t.slice(depart, depart + 260).split(/[;¤]/)[0], brut = texte.substr(depart, zone.length);
+      const d = new RegExp(DATE).exec(zone), n = (ue ? RE_NUM_UE : RE_NUM_EDH).exec(zone);
+      const place = (x) => x && { debut: x.index + (x === n && /^[^a-z0-9]/.test(x[0]) ? 1 : 0), fin: x.index + x[0].length };
+      let date = null, num = null, fin = 0, nom;
+      for (const x of d && n ? (d.index < n.index ? [d, n] : [n, d]) : [d || n]) {
+        const p = place(x);
+        if (!p || p.debut < fin || p.debut - fin > 150 || !nomEuropeen(brut.slice(fin, p.debut))) break;
+        nom = nom || parties(brut.slice(fin, p.debut));
+        x === d ? (date = d) : (num = n);
+        fin = p.fin;
+      }
+      // La Convention est elle-même datée du 4 novembre 1950.
+      if (!fin || (date && jourDe(date[0]) === EST_CONVENTION) || (!date && ue && !num[1] && num.index > 40)) continue;
+      const bout = depart + fin;
+      // « … la Cour de justice, l'arrêt rendu le 16 septembre 2014, entre les parties, par la cour d'appel ».
+      if (!num && /^[\s,]*entre\s+les\s+(?:memes\s+)?parties/.test(t.slice(bout, bout + 30))) continue;
+      if (!estLibre(e.index, bout)) continue;
+      if (!nom && !num && /^[\s,(:«"“]*(?:aff\.\s*|affaire\s+)?\p{Lu}/u.test(brut.slice(fin))) nom = parties(brut.slice(fin, fin + 110).split(/\.\s+(?=\p{Lu}\p{Ll}{2})/u)[0]);
+      // « n° 74374/14, Saumier c/ France » : le nom vient parfois après le numéro.
+      if (!nom && num) {
+        const x = /^[\s,(]*(\p{Lu}[^,;:§()\[\]\n]{1,60}?\s(?:c\.|c\s?\/|contre)\s*\p{Lu}[\p{L}'’-]+(?:[\s-]\p{Lu}[\p{L}'’-]+)?)/u.exec(brut.slice(fin));
+        if (x) nom = x[1].replace(/\s+/g, " ");
+      }
+      const lettre = num && ue ? (num[1] || "").toUpperCase() : "";
+      ajouterEurope(!ue ? "CEDH" : /^[TF]$/.test(lettre) || (!lettre && /^t/.test(e[1])) ? "TUE" : "CJUE", e.index, bout, date && brut.substr(date.index, date[0].length),
+        num && (ue ? (lettre ? lettre + "-" + num[2] + "/" + num[3] : num[5] + "/" + num[6]) : num[1]), nom);
+      RE_EUROPE.lastIndex = bout;
+    }
+    // « arrêt du 5 octobre 2004, Pfeiffer e.a. (C-397/01) », « Couderc c. France, n° 40454/07 » : le numéro suffit, la date est à côté.
+    function numeroSeul(m, juridiction, pourvoi) {
+      let debut = m.index, fin = debut + m[0].length, date, nom;
+      const recul = Math.max(0, debut - 170), avant = t.slice(recul, debut), dates = Array.from(avant.matchAll(new RegExp(DATE, "g"))), d = dates[dates.length - 1];
+      const entre = d && texte.slice(recul + d.index + d[0].length, debut).replace(/[(\[]\s*$/, "");
+      if (d && nomEuropeen(entre) && !/\d\s?\/\s?\d/.test(entre) && estLibre(recul + d.index, debut)) {
+        date = texte.substr(recul + d.index, d[0].length);
+        nom = parties(entre);
+        debut = recul + d.index;
+      } else {
+        const x = new RegExp("^[\\s,()]*(?:du\\s+)?(" + DATE + ")").exec(t.slice(fin, fin + 45));
+        if (x && estLibre(fin, fin + x[0].length)) { date = texte.substr(fin + x[0].length - x[1].length, x[1].length); fin += x[0].length; }
+      }
+      ajouterEurope(juridiction, debut, fin, date, pourvoi, nom);
+    }
+    parcourir(RE_NUM_UE_SEUL, (m) => {
+      if (!/[CT]/.test(texte[m.index + m[0].indexOf(m[1] , /^n/.test(m[0]) ? 1 : 0)])) return false;
+      numeroSeul(m, m[1] === "t" ? "TUE" : "CJUE", m[1] + "-" + m[2] + "/" + m[3]);
+    });
+    parcourir(RE_NUM_EDH_SEUL, (m) => {
+      if (!/(?:^|\s)c(?:\.|\s?\/|ontre)\s*(?:la\s+|le\s+|l'\s*|les\s+)?[a-z][a-z\s'-]{2,25}(?:\s*[(\[]\s*(?:gc|gr\.?\s*ch\.?)\s*[)\]])?[\s,(]*(?:\d{1,2}(?:er)?\s+[a-z]+\.?\s+\d{4}[\s,(]*)?$/.test(t.slice(Math.max(0, m.index - 80), m.index))) return false;
+      numeroSeul(m, "CEDH", m[1]);
+    });
+
+    // 0 bis. Juges administratif et constitutionnel.
     let j;
     RE_JUGE.lastIndex = 0;
     while ((j = RE_JUGE.exec(t))) {
@@ -577,6 +734,7 @@
       const lue = compact(texte.substr(j.index, j[rang].length)), perso = PERSO.juges.some((p) => p.juge === juge && compact(p.abr) === lue);
       if (lettreOuChiffre(t[j.index - 1]) || (sigle && !perso && !/^[\p{Lu}\s.]+$/u.test(texte.substr(j.index, j[rang].length)))) continue;
       const depart = j.index + j[0].length, zone = t.slice(depart, depart + 150);
+      if (sigle && /\d\s?\/\s?$/.test(t.slice(Math.max(0, j.index - 4), j.index))) continue; // « directive 2001/83/CE du 6 novembre 2001 »
       if (/(?:reglement|directive|decision|traite|marquage|norme)s?\s*\(?\s*$/.test(t.slice(Math.max(0, j.index - 14), j.index)) && sigle) continue;
       // « … le Conseil d'État. Le 3 mai 2018 » : le point termine une phrase.
       if (!sigle && /^(?:conseil|tribunal|cour)/.test(j[rang]) && j[0].endsWith(".")) continue;
@@ -846,8 +1004,8 @@
   const base = creer(vide);
   let courant = base;
 
-  const JURIDICTIONS = { "conseil d'etat": "CE", "tribunal des conflits": "TC", "cour administrative d'appel": "CAA", "conseil constitutionnel": "CC", "cour de cassation": "CASS" };
-  const NOMS_JURIDICTIONS = { CE: "Conseil d'État", TC: "Tribunal des conflits", CAA: "Cour administrative d'appel", CC: "Conseil constitutionnel", CASS: "Cour de cassation" };
+  const JURIDICTIONS = { "conseil d'etat": "CE", "tribunal des conflits": "TC", "cour administrative d'appel": "CAA", "conseil constitutionnel": "CC", "cour de cassation": "CASS", "cour de justice de l'union europeenne": "CJUE", "cour europeenne des droits de l'homme": "CEDH" };
+  const NOMS_JURIDICTIONS = { CE: "Conseil d'État", TC: "Tribunal des conflits", CAA: "Cour administrative d'appel", CC: "Conseil constitutionnel", CASS: "Cour de cassation", CJUE: "Cour de justice de l'Union européenne", CEDH: "Cour européenne des droits de l'homme" };
 
   // Ce que désigne une référence écrite normalement : « Code de la consommation », « loi n° 85-677 », « Civ. 1re, 3 mai 2000, n° 98-11.381 ».
   function comprendre(cible) {

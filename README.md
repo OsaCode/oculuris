@@ -114,7 +114,7 @@ Pour désinstaller : **Paramètres**, **Applications**, **Applications installé
 
 </details>
 
-> ⚠️ **Acceptez les textes officiels.** À la première ouverture, Oculuris propose de télécharger les codes, les lois et les arrêts publiés : répondez **Télécharger (recommandé)**. Les textes s'ouvrent ensuite aussitôt, même hors connexion, avec leurs versions antérieures. Sans eux, chaque texte est cherché en ligne. Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan ; s'il est interrompu, il reprend à l'ouverture suivante. Vous avez répondu « Plus tard » ? Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), puis **Télécharger les textes officiels…**. Le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
+> ⚠️ **Acceptez les textes officiels.** À la première ouverture, Oculuris propose de télécharger les codes, les lois, les arrêts publiés et, sur Mac, les arrêts européens : répondez **Télécharger (recommandé)**. Les textes s'ouvrent ensuite aussitôt, même hors connexion, avec leurs versions antérieures. Sans eux, chaque texte est cherché en ligne. Le téléchargement pèse environ 2,9 Go sur Mac, 1,5 Go sur Windows, et se fait en arrière-plan ; s'il est interrompu, il reprend à l'ouverture suivante. Vous avez répondu « Plus tard » ? Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), puis **Télécharger les textes officiels…**. Le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
 
 ## Place nécessaire
 
@@ -127,12 +127,16 @@ Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, g
 | Convention européenne des droits de l'homme | 102 ko | 1 Mo (estimation) |
 | Traités et Charte de l'Union | 688 ko | 2 Mo (estimation) |
 | Règlements et directives de l'Union | 8,8 Mo | 30 Mo (estimation) |
+| Arrêts de la CJUE, liste (Mac) | 16,1 Mo | 16 Mo |
+| Arrêts de la CJUE, tous les textes (Mac) | 340 Mo | 1,2 Go (estimation) |
+| Arrêts de la CourEDH, liste (Mac) | 5,4 Mo | 1 Mo |
+| Arrêts de la CourEDH, tous les textes (Mac) | 165 Mo | 220 Mo (estimation) |
 | Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
 | Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
 | *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
 | *Jurisprudence administrative* : Conseil d'État, Tribunal des conflits et cours administratives d'appel | 2,65 Go (681,6 Mo sans les cours d'appel) | 1,2 Go |
-| **Sources cochées par défaut** (hors italique) | **1,7 Go** | **1,5 Go** |
-| **Toutes les sources** | **5,71 Go** | **3,4 Go** |
+| **Sources cochées par défaut** (hors italique) | **2,2 Go** (Windows : 1,7 Go) | **2,9 Go** (Windows : 1,5 Go) |
+| **Toutes les sources** | **6,2 Go** (Windows : 5,71 Go) | **4,8 Go** (Windows : 3,4 Go) |
 
 Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
@@ -168,7 +172,7 @@ L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez 
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, le texte est lu dans les sources locales. Si elles ne sont pas installées, ou si vous cliquez sur **Chercher sur internet**, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et le site de la DILA si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, le texte est lu dans les sources locales. Si elles ne sont pas installées, ou si vous cliquez sur **Chercher sur internet**, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et les sites officiels d'où viennent les textes si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ### Arrêts sans numéro de pourvoi
 
@@ -181,6 +185,16 @@ Sans chambre, il faut écrire « arrêt » devant la date : « l'arrêt du 6 oct
 Les bases officielles ne contiennent presque rien d'avant 1960. Pour quelques grands arrêts plus anciens (Caquelard, Canal de Craponne, Jand'heur, Mercier), Oculuris affiche l'attendu de principe, avec un lien vers la source. La liste est dans `Sources/Anciens.swift`.
 
 L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copier la référence** donne la référence complète, numéro compris, à coller dans vos notes. La comparaison se fait sur le Mac : seules la date et la chambre sont envoyées.
+
+### Arrêts européens
+
+**Sur Mac seulement pour l'instant** : la version Windows ignore ces arrêts.
+
+Oculuris reconnaît les arrêts de la Cour de justice de l'Union (CJCE, puis CJUE), de son Tribunal et de la Cour européenne des droits de l'homme : « CJUE, 26 mars 2015, C More Entertainment, C-279/13 », « CJCE, 31 janv. 1984, Luisi et Carbone, aff. 286/82 », « CEDH, 10 nov. 2015, Couderc c. France, n° 40454/07 ». Une cinquantaine de grands arrêts se reconnaissent aussi à leur nom : « l'arrêt Costa c. ENEL ».
+
+La liste des arrêts, installée sur votre ordinateur, retrouve l'arrêt par son numéro, vérifié avec la date. Sans numéro, le nom et la date suffisent souvent ; sinon, l'encart propose les arrêts du jour. Les textes en français sont téléchargés aussi, sauf si vous décochez **Tous les textes** dans les réglages. S'il en manque un, un clic sur **Chercher sur internet** le demande au site officiel de la cour, puis il est gardé (sans clic si la liste n'est pas installée).
+
+Plus de la moitié des arrêts de la Cour européenne des droits de l'homme n'ont pas de texte français officiel : l'encart le dit et donne le lien. C'est aussi le cas d'environ 1 460 arrêts du Tribunal de l'Union, surtout des années 2010. Les ordonnances, les décisions d'irrecevabilité et les conclusions des avocats généraux ne sont pas prises en charge.
 
 ### Codes
 
@@ -207,6 +221,8 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 | Normes de la CEDH | Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16 |
 | Union européenne : traités et Charte | TUE, TFUE, Charte des droits fondamentaux |
 | Union européenne : règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez |
+| Arrêts de la CJUE (Mac) | liste des arrêts de la Cour de justice et du Tribunal de l'Union depuis 1954, et tous leurs textes français |
+| Arrêts de la CourEDH (Mac) | liste des arrêts de la Cour européenne des droits de l'homme, et tous leurs textes français |
 | Codes, lois, anciens numéros | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures ; correspondances entre anciens et nouveaux articles |
 | CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel |
 | Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin |
@@ -220,7 +236,7 @@ Les sources locales apportent :
 - une consultation immédiate, même hors connexion ;
 - toutes les versions antérieures des articles, avec deux flèches pour passer de l'une à l'autre.
 
-**Internet seulement si vous le demandez.** Quand une source est installée, Oculuris ne cherche plus ses textes en ligne de lui-même. S'il ne trouve pas un article ou un arrêt, ou s'il propose plusieurs arrêts possibles, l'encart affiche la référence dans un champ que vous pouvez corriger. **Réessayer**, ou la touche Entrée, la cherche de nouveau sur votre ordinateur ; **Chercher sur internet** l'envoie aux sites nommés sur le bouton : rien ne part sans ce clic. Le texte autour de la mention reste toujours sur votre ordinateur ; il sert seulement à classer les résultats. Les sources non installées, elles, restent cherchées en ligne automatiquement.
+**Internet seulement si vous le demandez.** Quand une source est installée, Oculuris ne cherche plus ses textes en ligne de lui-même. S'il ne trouve pas un article ou un arrêt, ou s'il propose plusieurs arrêts possibles, l'encart affiche la référence dans un champ que vous pouvez corriger. **Réessayer en local** (**Réessayer** sur Windows), ou la touche Entrée, la cherche de nouveau sur votre ordinateur ; **Chercher sur internet** l'envoie aux sites nommés sur le bouton : rien ne part sans ce clic. Le texte autour de la mention reste toujours sur votre ordinateur ; il sert seulement à classer les résultats. Les sources non installées, elles, restent cherchées en ligne automatiquement.
 
 Un téléchargement interrompu reprend où il s'est arrêté. Décocher une source puis cliquer sur le même bouton la retire du Mac.
 
@@ -231,6 +247,8 @@ Les flèches suivent l'article comme Légifrance : une version antérieure peut 
 | Source | Contenu | Accès |
 |---|---|---|
 | Bases [LEGI](https://echanges.dila.gouv.fr/OPENDATA/LEGI/), [CONSTIT](https://echanges.dila.gouv.fr/OPENDATA/CONSTIT/), [JADE](https://echanges.dila.gouv.fr/OPENDATA/JADE/), [CASS](https://echanges.dila.gouv.fr/OPENDATA/CASS/) et [INCA](https://echanges.dila.gouv.fr/OPENDATA/INCA/) de la DILA | textes et décisions, voir ci-dessus | libre, à télécharger depuis les réglages |
+| [Office des publications de l'Union européenne](https://op.europa.eu) | traités, actes de l'Union, arrêts de la CJUE et du Tribunal | libre, en citant la source |
+| [HUDOC](https://hudoc.echr.coe.int) | arrêts de la CourEDH, © Conseil de l'Europe / Cour européenne des droits de l'homme | libre pour l'information, en citant la source ; chaque ordinateur télécharge les siens |
 | [louisbrulenaudet](https://huggingface.co/louisbrulenaudet) sur Hugging Face | codes, d'après la base LEGI | libre, utilisé sans la source locale |
 | [antoinejeannot/jurisprudence](https://huggingface.co/datasets/antoinejeannot/jurisprudence) sur Hugging Face | arrêts, d'après Judilibre, jusqu'à mars 2025 | libre, utilisé sans la source locale |
 | API Légifrance et Judilibre | textes à jour | compte [PISTE](https://piste.gouv.fr) gratuit |
@@ -243,7 +261,8 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
 - Les traités de l'Union sont donnés dans leur version consolidée de 2016. Pour les règlements et directives, les annexes et les considérants ne sont pas affichés, et une version consolidée n'a pas de valeur officielle : seul le Journal officiel fait foi.
-- Les arrêts de la CJUE et de la CEDH, les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge.
+- Les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge. Sur Windows, les arrêts de la CJUE et de la CourEDH non plus.
+- Les arrêts de la Cour européenne des droits de l'homme viennent de l'accès qu'utilise le site HUDOC lui-même : s'il change, il faudra une mise à jour d'Oculuris.
 - Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
 - Les versions antérieures des articles demandent la source locale ou un accès PISTE.
 
@@ -259,6 +278,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 | `Sources/Abreviations.swift` | abréviations de l'utilisateur et éléments remplacés à la copie |
 | `Sources/Contexte.swift` | recherche d'un arrêt d'après le texte des notes |
 | `Sources/Sources.swift` | recherche des textes en ligne |
+| `Sources/Europe.swift` | arrêts de la CJUE et de la CourEDH |
 | `Sources/Archives.swift`, `BaseLegi.swift`, `BaseDecisions.swift`, `GardienBase.swift` | sources locales : téléchargement, mises à jour, lecture |
 | `Sources/MiseAJour.swift` | mises à jour depuis GitHub |
 | `Sources/Reserve.swift` | textes gardés sur le disque |

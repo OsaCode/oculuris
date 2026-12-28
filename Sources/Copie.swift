@@ -15,8 +15,10 @@ struct Citation: Codable {
     var date: String?
     var pourvoi: String?
     var publication: String?
-    /// « CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation.
+    /// « CE », « TC », « CAA », « CC », « CJUE », « TUE » ou « CEDH » ; rien pour la Cour de cassation.
     var juridiction: String?
+    /// « Couderc c. France » : un arrêt européen se cite avec son nom.
+    var parties: String?
     var ville: String?
 
     var estArret: Bool { numero == nil }
@@ -55,6 +57,16 @@ struct Citation: Codable {
             return ([base.trimmingCharacters(in: .whitespaces)] + [precision].compactMap { $0 }).joined(separator: ", ")
         }
         let p = pourvoi.map { "\(no) \($0)" }
+        if let j = juridiction, ["CJUE", "TUE", "CEDH"].contains(j) {
+            // « CJUE, 26 mars 2015, C More Entertainment AB contre Linus Sandberg, aff. C-279/13 », « CEDH, gr. ch., 10 nov. 2015, Couderc c. France, n° 40454/07 »
+            // Avant le traité de Lisbonne, la Cour s'appelait CJCE et son Tribunal, TPICE.
+            let ancienne = (date ?? "9") < "2009-12-01", sigle = ["CJUE": ancienne ? "CJCE" : "CJUE", "TUE": ancienne ? "TPICE" : "Trib. UE"][j] ?? j
+            let entier = (ancienne ? ["CJUE": "Cour de justice des Communautés européennes", "TUE": "Tribunal de première instance des Communautés européennes"][j] : nil) ?? Reference.juridictions[j]
+            let f = formation.flatMap { $0.lowercased().contains("grande") ? (n == .entiere ? "grande chambre" : "gr. ch.") : nil }
+            let jointes = pourvoi.map { p in [" et ", " à ", ", "].contains { p.contains($0) } } ?? false
+            let num = pourvoi.map { j == "CEDH" ? "\(no) \($0)" : (n == .entiere ? (jointes ? "affaires jointes" : "affaire") : (jointes ? "aff. jtes" : "aff.")) + " \($0)" }
+            return [e(j, n == .entiere ? entier ?? j : sigle), n == .courte ? nil : f, date.flatMap { Copie.jour($0, court: n != .entiere) }, n == .courte ? nil : parties, num].compactMap { $0 }.joined(separator: ", ")
+        }
         if let j = juridiction {
             // « CE, ass., 30 oct. 2009, n° 298348 » ou « Conseil d'État, assemblée, 30 octobre 2009, n° 298348 »
             let sigle = ["CC": "Cons. const.", "TC": "T. confl."][j] ?? j
@@ -155,7 +167,7 @@ func nom(arret: Bool) -> String {
         }
         return [Element(id: "cass", nom: "Cour de cassation")]
             + Chambre.toutes.map { Element(id: "ch:" + $0.abrege, nom: $0.entier.prefix(1).uppercased() + $0.entier.dropFirst()) }
-            + ["CC", "CE", "TC", "CAA"].map { Element(id: $0, nom: Reference.juridictions[$0] ?? $0) }
+            + ["CC", "CE", "TC", "CAA", "CJUE", "TUE", "CEDH"].map { Element(id: $0, nom: Reference.juridictions[$0] ?? $0) }
             + [Element(id: "assemblee", nom: "Assemblée (Conseil d'État)"), Element(id: "section", nom: "Section (Conseil d'État)"), Element(id: "numero", nom: "Le signe « n° »")]
     }
 
@@ -179,7 +191,7 @@ func nom(arret: Bool) -> String {
         case "cass": return entier ? "Cour de cassation" : "Cass."
         case "assemblee": return entier ? "Conseil d'État, assemblée" : "CE, ass."
         case "section": return entier ? "Conseil d'État, section" : "CE, sect."
-        default: return entier ? Reference.juridictions[element] ?? element : ["CC": "Cons. const.", "TC": "T. confl."][element] ?? element
+        default: return entier ? Reference.juridictions[element] ?? element : ["CC": "Cons. const.", "TC": "T. confl.", "TUE": "Trib. UE"][element] ?? element
         }
     }
 
@@ -203,6 +215,10 @@ func nom(arret: Bool) -> String {
         if let ch = Chambre.toutes.first(where: { "ch:" + $0.abrege == e }), ch.abrege != "ass. plén." { (c.formation, c.date, c.pourvoi) = (ch.entier, "2017-03-08", "15-22.987") }
         if e == "CE" || e == "assemblee" || e == "section" {
             c = Citation(texte: c.texte, lien: c.lien, formation: e == "section" ? "Section" : "Assemblée", date: "1989-10-20", pourvoi: "108243", publication: "Publié au recueil Lebon", juridiction: "CE")
+        }
+        if e == "CJUE" || e == "TUE" || e == "CEDH" {
+            let x = ["CJUE": ("2015-03-26", "C-279/13", "C More Entertainment"), "TUE": ("2014-12-17", "T-201/11", "Si.mobil contre Commission"), "CEDH": ("2015-11-10", "40454/07", "Couderc c. France")][e]!
+            c = Citation(texte: "Dispositif de l'arrêt…", lien: e == "CEDH" ? "https://hudoc.echr.coe.int/…" : "https://eur-lex.europa.eu/…", date: x.0, pourvoi: x.1, juridiction: e, parties: x.2)
         }
         if e == "TC" || e == "CC" || e == "CAA" {
             c = Citation(texte: c.texte, lien: c.lien, date: e == "CC" ? "1971-07-16" : "2003-07-07", pourvoi: ["CC": "71-44 DC", "TC": "3350", "CAA": "01PA03752"][e], juridiction: e, ville: e == "CAA" ? "Paris" : nil)

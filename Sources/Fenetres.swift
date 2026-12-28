@@ -798,9 +798,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
     private let ligneSource = NSStackView()
     private var enQuestion = false
     /// Quand la source locale ne suffit pas : la référence, à corriger au besoin, puis réessayer sur ce Mac ou chercher sur internet.
-    private let cadreInternet = NSStackView()
+    private var internetCache = true {
+        didSet { for v in [champInternet, boutonReessayer, boutonInternet] as [NSView] { v.isHidden = internetCache } }
+    }
     private let champInternet = NSTextField()
-    private let boutonReessayer = NSButton(title: "Réessayer", target: nil, action: nil)
+    private let boutonReessayer = NSButton(title: "Réessayer en local", target: nil, action: nil)
     private let boutonInternet = NSButton(title: "", target: nil, action: nil)
     /// Vrai entre une recherche lancée depuis le champ et sa réponse : le clavier revient ensuite au champ, ou au document.
     private var depuisChamp = false
@@ -1000,8 +1002,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         copierReference.target = self
         copierReference.action = #selector(copierSeule)
         copierReference.bezelStyle = .rounded
-        copierReference.controlSize = .small
-        boutons.addArrangedSubview(copierReference)
+        // Une seule ligne de boutons, tout en bas.
+        for b in [boutonReessayer, boutonInternet, copierReference] { boutons.addArrangedSubview(b) }
         boutons.spacing = 8
         champSource.addItems(withObjectValues: ["Constitution"] + codes.map(\.nom) + Traite.codes.map(\.nom) + BaseActes.principaux.map(\.nom))
         champSource.completes = true
@@ -1031,15 +1033,10 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             c.action = action
         }
         for b in [boutonReessayer, boutonInternet] { b.bezelStyle = .rounded }
-        let actionsInternet = NSStackView(views: [boutonReessayer, boutonInternet])
-        actionsInternet.spacing = 8
-        for v in [champInternet, actionsInternet] as [NSView] { cadreInternet.addArrangedSubview(v) }
-        cadreInternet.orientation = .vertical
-        cadreInternet.alignment = .leading
-        cadreInternet.spacing = 8
-        cadreInternet.isHidden = true
-        cadreInternet.setHuggingPriority(.required, for: .vertical)
-        champInternet.widthAnchor.constraint(equalTo: cadreInternet.widthAnchor).isActive = true
+        // Dans un encart étroit, c'est le nom du site qui se coupe.
+        boutonInternet.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        boutonInternet.cell?.lineBreakMode = .byTruncatingTail
+        internetCache = true
         numeros.spacing = 4
         numeros.translatesAutoresizingMaskIntoConstraints = false
         sommaire.documentView = numeros
@@ -1049,7 +1046,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             numeros.leadingAnchor.constraint(equalTo: sommaire.contentView.leadingAnchor), numeros.topAnchor.constraint(equalTo: sommaire.contentView.topAnchor),
             sommaire.heightAnchor.constraint(equalToConstant: Self.hautSommaire),
         ])
-        let pile = NSStackView(views: [titre, lignePeriode, details, ligneManques, sommaire, ligneSource, defilement, cadreInternet, boutons])
+        let pile = NSStackView(views: [titre, lignePeriode, details, ligneManques, sommaire, ligneSource, defilement, champInternet, boutons])
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -1068,7 +1065,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             pile.trailingAnchor.constraint(equalTo: fond.trailingAnchor, constant: -16),
             pile.topAnchor.constraint(equalTo: fond.topAnchor, constant: 14),
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
-            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), cadreInternet.widthAnchor.constraint(equalTo: pile.widthAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
+            defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), champInternet.widthAnchor.constraint(equalTo: pile.widthAnchor), champInternet.heightAnchor.constraint(equalTo: boutonReessayer.heightAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
             defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
             hauteurTexte, largeurFenetre,
         ])
@@ -1148,7 +1145,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         if !lignePeriode.isHidden { l = max(l, lignePeriode.fittingSize.width) }
         if !ligneSource.isHidden { l = max(l, ligneSource.fittingSize.width) }
         if !ligneManques.isHidden { l = max(l, ligneManques.fittingSize.width) }
-        if !cadreInternet.isHidden { l = max(l, min(420, maximum - 32), cadreInternet.fittingSize.width) }
+        if !internetCache { l = max(l, min(420, maximum - 32)) }
         if !boutons.isHidden { l = max(l, boutons.fittingSize.width) }
         if !sommaire.isHidden { l = max(l, numeros.fittingSize.width) }
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.
@@ -1368,8 +1365,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             var c: Contenu
             do { c = try await bibliotheque.chercher(r, internet: internet) } catch {
                 c = Contenu(titre: r.titre, corps: "La recherche a échoué : \(error.localizedDescription).",
-                            lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r),
-                            nomLien: r.estArticle || r.juridiction != nil ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre")
+                            lien: Bibliotheque.siteOfficiel(r).lien, nomLien: Bibliotheque.siteOfficiel(r).nom)
                 // Réseau coupé après un clic : le cadre reste, pour réessayer.
                 c.internet = internet
             }
@@ -1382,7 +1378,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
                 if depuisChamp {
                     depuisChamp = false
                     // Toujours introuvable : on peut corriger encore. Trouvé : le clavier revient au document.
-                    if cadreInternet.isHidden || c.trouve || !(c.candidats ?? []).isEmpty { fenetre.rendreClavier() } else if fenetre.isKeyWindow { champInternet.selectText(nil) }
+                    if internetCache || c.trouve || !(c.candidats ?? []).isEmpty { fenetre.rendreClavier() } else if fenetre.isKeyWindow { champInternet.selectText(nil) }
                 }
             }
         }
@@ -1390,8 +1386,8 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
 
     /// Texte introuvable, liste d'arrêts possibles ou résultat peu sûr : la référence peut avoir été mal lue, on doit pouvoir la corriger.
     private func montrerInternet(_ c: Contenu, _ r: Reference) {
-        cadreInternet.isHidden = c.trouve && c.internet != true || !(c.groupe ?? []).isEmpty || enRecherche || ancienne != nil || enQuestion
-        guard !cadreInternet.isHidden else { return }
+        internetCache = c.trouve && c.internet != true || !(c.groupe ?? []).isEmpty || enRecherche || ancienne != nil || enQuestion
+        guard !internetCache else { return }
         champInternet.stringValue = r.titre
         lireChamp()
     }
@@ -1414,13 +1410,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
 
     func controlTextDidChange(_ n: Notification) { if n.object as? NSTextField === champInternet { lireChamp() } }
 
-    /// Entrée dans le champ ou « Réessayer » : la référence corrigée, sur ce Mac seulement.
+    /// Entrée dans le champ ou « Réessayer en local » : la référence corrigée, sur ce Mac seulement.
     @objc private func reessayer() { relancer(internet: false) }
 
     @objc private func chercherSurInternet() { relancer(internet: true) }
 
     private func relancer(internet: Bool) {
-        guard !cadreInternet.isHidden, let lue = aEnvoyer else { return NSSound.beep() }
+        guard !internetCache, let lue = aEnvoyer else { return NSSound.beep() }
         charger(lue, internet: internet)
         depuisChamp = true
     }
@@ -1463,13 +1459,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         let t = NSMutableAttributedString(string: "")
         func ajouter(_ s: String, _ a: [NSAttributedString.Key: Any]) { t.append(NSAttributedString(string: s, attributes: a)) }
         if c.trouve {
-            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres") de ce jour", [.font: NSFont.systemFont(ofSize: 12), .link: "autres", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
+            ajouter("Pas le bon \(reference?.estArticle == true ? "texte" : "arrêt") ? Voir \(l.count == 1 ? "l'autre" : "les \(l.count) autres")\(l.first?.titre == nil || c.memeAffaire != true ? " de ce jour" : " de la même affaire")", [.font: NSFont.systemFont(ofSize: 12), .link: "autres", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
             ajouter("\n\n" + c.corps, Self.normal)
             return t
         }
         for (i, x) in l.enumerated() {
             ajouter((i > 0 ? "\n\n" : ""), Self.normal)
-            ajouter("n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
+            ajouter(x.titre ?? "n° \(x.numero)", [.font: NSFont.boldSystemFont(ofSize: 13), .link: "choix:\(x.numero)", .foregroundColor: NSColor.labelColor, .underlineStyle: NSUnderlineStyle.single.rawValue])
             ajouter("  \(x.publication)\n", Self.petit)
             if !x.themes.isEmpty { ajouter(x.themes.prefix(5).joined(separator: ", ") + "\n", Self.petit) }
             ajouter(x.resume.isEmpty ? "Pas de résumé." : x.resume, Self.normal)
@@ -1703,7 +1699,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         guard let l = link as? String, let r = reference, let c = contenu else { return false }
         if l == "autres" {
             var liste = Contenu(titre: r.titre, details: ["Choisis \(r.estArticle ? "le texte" : "l'arrêt") cité : Oculuris s'en souviendra"], corps: "",
-                                lien: r.estArticle || r.juridiction != nil ? Bibliotheque.rechercheLegifrance(r) : Bibliotheque.rechercheJudilibre(r), nomLien: r.estArticle || r.juridiction != nil ? "Chercher sur Légifrance" : "Chercher sur Judilibre")
+                                lien: Bibliotheque.siteOfficiel(r).lien, nomLien: Bibliotheque.siteOfficiel(r).nom)
             liste.candidats = c.candidats
             remplir(liste, r)
         } else if l == "suite" {
@@ -1954,7 +1950,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         copierReference.isHidden = c.citation?.estArret != true
         let pages = ancienne?.liens.count ?? 0
         ouvrir.toolTip = pages == 0 ? c.nomLien : pages == 1 ? "Ouvrir les deux articles sur Légifrance" : "Ouvrir les \(pages + 1) articles sur Légifrance"
-        boutons.isHidden = enQuestion || copierReference.isHidden
+        boutons.isHidden = enQuestion || copierReference.isHidden && internetCache
         ouvrir.isHidden = c.lien == nil
 
         ajustement = true
@@ -1972,7 +1968,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
         let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (ligneManques.isHidden ? 0 : ligneManques.fittingSize.height + 8) + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
-            + (cadreInternet.isHidden ? 0 : cadreInternet.fittingSize.height + 8) + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+            + (internetCache ? 0 : boutonReessayer.fittingSize.height + 8) + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
         var limite: CGFloat = 0
         if ancienne != nil {
             defilement.hasVerticalScroller = true

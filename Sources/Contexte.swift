@@ -6,6 +6,8 @@ struct Candidat: Codable, Hashable {
     var publication: String
     var themes: [String]
     var resume: String
+    /// Ce qui s'affiche à la place de « n° … ».
+    var titre: String?
 }
 
 /// Classe les arrêts d'un même jour selon ce que disent les notes autour de la mention.

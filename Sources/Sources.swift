@@ -25,6 +25,8 @@ struct Contenu: Codable {
     var horsVigueur: Bool?
     /// Autres arrêts possibles quand la mention n'a pas de numéro.
     var candidats: [Candidat]?
+    /// Vrai si ces autres arrêts portent le même numéro, et non la même date.
+    var memeAffaire: Bool?
     /// Les articles d'une plage, montrés à la suite.
     var groupe: [ArticleGroupe]?
     /// « Voir la suite (24 articles) », quand la plage n'est pas montrée en entier.
@@ -162,7 +164,7 @@ actor Bibliotheque {
         // Code ajouté à Oculuris après l'installation de la base : le numéro n'y est pour rien.
         let tropRecent = r.code.map(BaseLegi.habituelle.codesAbsents.contains) ?? false
         return Contenu(titre: r.titre, corps: tropRecent ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce Mac, retélécharge les codes dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.",
-                lien: r.estArticle ? rechercheLegifrance(r) : rechercheJudilibre(r), nomLien: r.estArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre", internet: true)
+                lien: siteOfficiel(r).lien, nomLien: siteOfficiel(r).nom, internet: true)
     }
 
     private var arretsInstalles: Bool { BaseDecisions.cassation.installee || BaseDecisions.inedits.installee }
@@ -174,6 +176,7 @@ actor Bibliotheque {
         if let a = ArretAncien.trouver(r) { return a.contenu }
         if r.nature == "traite" { return await articleDeTraite(r) }
         if r.nature != nil { return await articleDeLoi(r) }
+        if let b = BaseEurope.pour(r.juridiction) { return try await arretEuropeen(r, b) }
         if r.juridiction != nil { return decision(r) }
         if !r.estArticle, let p = r.pourvoi, let c = arretLocal(r, p) { return c }
         if !r.estArticle, r.pourvoi == nil, r.date.flatMap(dateISO) != nil { return try await arretSansNumero(r) }
@@ -473,6 +476,131 @@ actor Bibliotheque {
         c.citation = Citation(texte: d.resume.isEmpty && j == "CC" ? d.titre : d.resume, lien: d.lien?.absoluteString, formation: f.contains("assemblee") ? "Assemblée" : f.hasPrefix("section") ? "Section" : nil,
                               date: d.date, pourvoi: numeroCite(d), publication: d.mentionPublication, juridiction: j, ville: ville)
         return c
+    }
+
+    /// Textes lus sans que la liste soit installée : gardés jusqu'à la fermeture d'Oculuris.
+    private var arretsLus: [String: String] = [:]
+
+    /// Arrêt de la Cour de justice, du Tribunal de l'Union ou de la Cour européenne des droits de l'homme.
+    /// La liste locale désigne l'arrêt ; son texte vient du site officiel, sur un clic, puis reste sur ce Mac.
+    private func arretEuropeen(_ r: Reference, _ base: BaseEurope) async throws -> Contenu {
+        let jour = r.date.flatMap(dateISO), numero = r.pourvoi, site = Self.siteOfficiel(r)
+        func echec(_ m: String) -> Contenu { Contenu(titre: r.titre, corps: m, lien: site.lien, nomLien: site.nom) }
+        guard numero != nil || jour != nil else { return echec("Référence incomplète.") }
+        var remarques: [String] = [], douteux = false
+        var l = numero.map { base.arrets(numero: $0) } ?? [], duJour: [ArretEurope] = []
+        if l.isEmpty, let jour { duJour = base.arrets(date: jour) }
+        if l.isEmpty, duJour.isEmpty {
+            try exigerInternet(base.installee)
+            // Seuls le numéro et la date partent, vers le site officiel de la cour.
+            (l, duJour) = try await Task.detached {
+                let l = try numero.map { try SiteEurope.parNumero(base.juge, $0) } ?? []
+                return (l, l.isEmpty ? try jour.map { try SiteEurope.liste(base.juge, $0, $0) } ?? [] : [])
+            }.value
+        }
+        let parNumero = !l.isEmpty
+        var autres: [ArretEurope] = []
+        if parNumero {
+            l.sort { $0.date > $1.date }
+            let choix = ChoixArrets.lire(r).flatMap { n in l.first { $0.id == n } }
+            if let a = choix ?? (jour == nil ? nil : l.first { $0.date == jour }) { l = [a] + l.filter { $0.id != a.id } } else if jour != nil {
+                remarques.append("Attention : ce numéro correspond à un arrêt du \(dateLisible(l[0].date) ?? "?")")
+                douteux = true
+            }
+            autres = Array(l.dropFirst())
+        } else {
+            guard !duJour.isEmpty else { return echec("Aucun arrêt ne correspond. Les ordonnances, les décisions d'irrecevabilité et les conclusions des avocats généraux n'y sont pas. Vérifie la date et le numéro.") }
+            if let n = numero {
+                remarques.append("Attention : aucun arrêt sous le numéro \(n) ; recherche d'après la date")
+                douteux = true
+            }
+            l = duJour.filter { $0.juge == r.juridiction }
+            if l.isEmpty { l = duJour }
+            let nommes = r.parties.map { p in Self.memesParties(p, l) } ?? []
+            if let n = ChoixArrets.lire(r), let a = l.first(where: { $0.id == n }) {
+                autres = l.filter { $0.id != n }
+                l = [a]
+                remarques.insert("Arrêt que tu as choisi pour cette mention", at: 0)
+            } else if nommes.count == 1 {
+                autres = l.filter { $0.id != nommes[0].id }
+                l = nommes
+                remarques.append("Retrouvé d'après sa date et son nom")
+            } else if l.count == 1, numero == nil { remarques.append("Retrouvé sans numéro : seul arrêt rendu ce jour-là") } else {
+                let v = r.voisinage ?? ["", ""], c = Contexte.classer(proche: (r.parties ?? "") + " " + v[0], large: v[1], l.map { ($0.parties, $0.objet, "") })
+                let rang = Set(nommes.map(\.id))
+                l = c.ordre.map { l[$0] }
+                l = l.filter { rang.contains($0.id) } + l.filter { !rang.contains($0.id) }
+                if c.net, rang.isEmpty {
+                    autres = Array(l.dropFirst())
+                    remarques.append("Retrouvé d'après tes notes (\(c.mots.joined(separator: ", "))) : vérifie que c'est le bon")
+                    douteux = true
+                } else {
+                    var x = echec("")
+                    x.details = remarques + ["\(numero == nil ? "Pas de numéro : " : "")" + (l.count == 1 ? "un seul arrêt rendu ce jour-là" : "\(l.count) arrêts possibles, les plus proches de tes notes en premier")]
+                    x.candidats = l.map(Self.candidat)
+                    return x
+                }
+            }
+        }
+        let a = l[0]
+        var c = Contenu(titre: [a.nomJuge, a.formation.isEmpty ? nil : a.formation, dateLisible(a.date), a.num.isEmpty ? nil : a.numeroCite].compactMap { $0 }.joined(separator: ", "), corps: "", lien: a.lien, nomLien: a.nomLien, trouve: true)
+        c.details = (a.parties.isEmpty ? [] : [a.parties]) + remarques
+        var texte = base.texte(a.id) ?? arretsLus[a.id]
+        if texte == nil, a.francais, base.installee, !Self.internetPermis {
+            // Rien ne part sans un clic : la liste locale donne déjà l'affaire, son objet et sa référence.
+            c.corps = (a.objet.isEmpty ? "" : "OBJET\n" + a.objet + "\n\n") + "Le texte de cet arrêt n'est pas encore sur ce Mac. « Chercher sur internet » le demande au site officiel, puis il est gardé ici."
+            c.internet = true
+        } else if texte == nil, a.francais {
+            do {
+                texte = try await Task.detached {
+                    let t = try SiteEurope.texte(a)
+                    if base.installee { try? base.garder([a.id: t], consulte: true) }
+                    return t
+                }.value
+                arretsLus[a.id] = texte
+            } catch {
+                c.corps = (a.objet.isEmpty ? "" : "OBJET\n" + a.objet + "\n\n") + "Le texte n'a pas pu être téléchargé : le site officiel ne répond pas, ou n'a pas de texte français pour cet arrêt. Le globe, en haut de l'encart, ouvre sa page."
+            }
+        }
+        let decide = texte.flatMap(SiteEurope.dispositif)
+        if let texte {
+            c.corps = [a.objet.isEmpty ? nil : "OBJET\n" + a.objet, decide.map { "DISPOSITIF\n" + $0 }, a.objet.isEmpty && decide == nil ? texte : "TEXTE INTÉGRAL\n" + texte].compactMap { $0 }.joined(separator: "\n\n")
+            c.details.append(a.juge == "CEDH" ? "Source : HUDOC, © Conseil de l'Europe / Cour européenne des droits de l'homme" : "Source : Office des publications de l'Union européenne")
+        } else if !a.francais { c.corps = "Cet arrêt n'a pas de texte français officiel. Le globe, en haut de l'encart, ouvre sa page, dans la langue où la Cour l'a publié." }
+        if douteux { c.aVerifier = true }
+        if !autres.isEmpty { (c.candidats, c.memeAffaire) = (autres.map(Self.candidat), parNumero) }
+        c.citation = Citation(texte: decide ?? a.parties, lien: a.lien?.absoluteString, formation: a.formation.isEmpty ? nil : a.formation, date: a.date, pourvoi: a.num.isEmpty ? nil : a.num, juridiction: a.juge, parties: a.partiesCitees)
+        return c
+    }
+
+    private static func candidat(_ a: ArretEurope) -> Candidat {
+        Candidat(numero: a.id, publication: [a.numeroCite, dateLisible(a.date) ?? "", a.formation].filter { !$0.isEmpty }.joined(separator: ", "), themes: [],
+                 resume: a.objet.isEmpty ? (a.francais ? "" : "Pas de texte français.") : a.objet.count > 260 ? String(a.objet.prefix(260)) + "…" : a.objet, titre: a.parties.isEmpty ? a.numeroCite : a.parties)
+    }
+
+    /// Les arrêts dont le nom partage le plus de mots avec celui qui a été lu.
+    static func memesParties(_ lu: String, _ l: [ArretEurope]) -> [ArretEurope] {
+        func mots(_ s: String) -> Set<String> {
+            Set(s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")).lowercased().split { !$0.isLetter }.map(String.init)
+                .filter { $0.count > 2 && !["contre", "autres", "commission", "conseil", "parlement", "france", "les", "des", "and", "the", "gmbh", "sarl", "ltd"].contains($0) })
+        }
+        let m = mots(lu), notes = l.map { m.intersection(mots($0.parties)).count }
+        guard let haut = notes.max(), haut > 0 else { return [] }
+        return zip(l, notes).filter { $0.1 == haut }.map(\.0)
+    }
+
+    /// La page où chercher cette référence, et le nom du bouton qui l'ouvre.
+    static func siteOfficiel(_ r: Reference) -> (lien: URL?, nom: String) {
+        if r.juridiction == "CEDH" {
+            let q = r.pourvoi.map { "{\"appno\":[\"\($0)\"]}" } ?? "{\"fulltext\":[\"\(r.parties ?? r.date ?? "")\"]}"
+            return (URL(string: "https://hudoc.echr.coe.int/fre#" + (q.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")), "Chercher sur HUDOC")
+        }
+        if r.estUnion {
+            var u = URLComponents(string: "https://eur-lex.europa.eu/search.html")!
+            u.queryItems = [.init(name: "scope", value: "EURLEX"), .init(name: "lang", value: "fr"), .init(name: "text", value: r.pourvoi ?? r.parties ?? r.date ?? "")]
+            return (u.url, "Chercher sur EUR-Lex")
+        }
+        return r.estArticle || r.juridiction != nil ? (rechercheLegifrance(r), "Chercher sur Légifrance") : (rechercheJudilibre(r), "Chercher sur Judilibre")
     }
 
     /// Article d'une loi, d'une ordonnance, d'un décret ou de la Constitution : seule la base officielle locale les contient.
@@ -1034,6 +1162,8 @@ actor Bibliotheque {
     /// Sites que « Chercher sur internet » interrogerait, dans l'ordre. Vide pour un texte qui ne se cherche que sur ce Mac.
     static func sourcesInternet(_ r: Reference) -> [String] {
         if r.code?.hasPrefix("ue:") == true { return ["Office des publications de l'UE"] }
+        if r.juridiction == "CEDH" { return ["HUDOC"] }
+        if r.estUnion { return ["Office des publications de l'UE"] }
         guard r.nature == nil, r.juridiction == nil else { return [] }
         let piste = !Trousseau.lire("id").isEmpty && !Trousseau.lire("secret").isEmpty
         return (piste ? [r.estArticle ? "Légifrance" : "Judilibre"] : []) + ["Hugging Face"]
