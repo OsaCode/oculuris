@@ -11,6 +11,8 @@ Application pour macOS et Windows qui repère à l'écran les références à de
 
 Elle reconnaît les écritures complètes et abrégées : `article 637 code civil`, `art. 1240 et 1241 C. civ.`, `L. 225-38 ccom`, `700 cpc`, `art. 37 de la loi n° 91-647`, `Civ. 1re, 12 janv. 2022, n° 20-12.345`, `CE, ass., 20 oct. 1989, Nicolo`, `Cons. const., n° 71-44 DC`…
 
+**Une philosophie local-first.** Oculuris vise à vous permettre de vous passer d'internet le plus possible, pour ne pas exposer votre activité en ligne : les textes officiels sont gardés et cherchés sur votre ordinateur. En contrepartie, ils y occupent quelques Go ([place nécessaire](#place-nécessaire)).
+
 ## Installation
 
 Cliquez sur votre système pour afficher les étapes.
