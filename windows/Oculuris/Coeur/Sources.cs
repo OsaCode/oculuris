@@ -39,6 +39,10 @@ public sealed class Contenu
     public List<ArticleGroupe>? Groupe { get; set; }
     public string? Suite { get; set; }
     public List<Correspondance>? Correspondances { get; set; }
+    /// <summary>Le lien qui propose d'aller en ligne, quand la source locale aurait dû suffire : « Chercher sur internet » ou « Chercher aussi sur internet ».</summary>
+    public string? EnLigne { get; set; }
+    /// <summary>Intitulés des dispositions liées (correspondances) qui ne sont pas dans la base locale.</summary>
+    public List<string>? Manquantes { get; set; }
 
     public Contenu Copie()
     {
@@ -120,6 +124,16 @@ public sealed partial class Bibliotheque
         ["cp"] = "code-penal", ["trav"] = "code-travail", ["cpi"] = "code-propriete-intellectuelle",
         ["conso"] = "code-consommation", ["assur"] = "code-assurances", ["mut"] = "code-mutualite",
         ["css"] = "code-securite-sociale", ["cmf"] = "code-monetaire-financier", ["cgi"] = "code-impots",
+        ["lpf"] = "livre-procedures-fiscales", ["cibs"] = "code-impositions-biens-services",
+        ["defense"] = "code-defense", ["douanes"] = "code-douanes", ["expro"] = "code-expropriation-utilite-publique", ["forest"] = "code-forestier-nouveau",
+        ["cjf"] = "code-juridictions-financieres", ["cjm"] = "code-justice-militaire-nouveau", ["minier"] = "code-minier-nouveau", ["penit"] = "code-penitentiaire",
+        ["cpcmr"] = "code-pensions-civiles-militaires-retraite", ["cpmivg"] = "code-pensions-militaires-invalidite-victimes-guerre",
+        ["postes"] = "code-postes-communications-electroniques", ["rech"] = "code-recherche", ["servnat"] = "code-service-national", ["tour"] = "code-tourisme",
+        ["voirie"] = "code-voirie-routiere", ["artis"] = "code-artisanat", ["avia"] = "code-aviation-civile", ["cine"] = "code-cinema-image-animee",
+        ["legion"] = "code-legion-honneur-medaille-militaire-ordre-national-merite", ["ports"] = "code-ports-maritimes", ["dometat"] = "code-domaine-etat",
+        ["domfluv"] = "code-domaine-public-fluvial-navigation-interieure", ["marins"] = "code-pensions-retraite-marins-francais-commerce-peche-plaisance",
+        ["instmon"] = "code-instruments-monetaires-medailles", ["archi"] = "code-deontologie-architectes", ["cfas"] = "code-famille-aide-sociale",
+        ["cdpmm"] = "code-disciplinaire-penal-marine-marchande", ["commnc"] = "code-communes-nouvelle-caledonie", ["communes"] = "code-communes", ["travmar"] = "code-travail-maritime",
         ["csp"] = "code-sante-publique", ["cch"] = "code-construction-habitation", ["urb"] = "code-urbanisme",
         ["env"] = "code-environnement", ["route"] = "code-route", ["cja"] = "code-justice-administrative",
         ["coj"] = "code-organisation-judiciaire", ["crpa"] = "code-relations-public-administration",
@@ -145,7 +159,57 @@ public sealed partial class Bibliotheque
         jeton = null;
     }
 
-    public async Task<Contenu> Chercher(Reference r)
+    /// <summary>Ce que l'utilisateur a permis pour cette recherche, et ce qui lui a été refusé en route.</summary>
+    private sealed class Permission { public bool Accordee; public bool Refusee; }
+    private static readonly AsyncLocal<Permission?> permission = new();
+    private sealed class HorsLigne : Exception { }
+
+    /// <summary>Quand la source locale qui devrait contenir le texte est installée, internet attend un clic de l'utilisateur.</summary>
+    private static void Autoriser(bool sourceLocale)
+    {
+        if (!sourceLocale || permission.Value is { Accordee: true }) return;
+        if (permission.Value is { } p) p.Refusee = true;
+        throw new HorsLigne();
+    }
+
+    private static bool CodesLocaux => BaseLegi.Habituelle.Parties.Contains(PartieLocale.Codes);
+    private static bool CassationLocale => BaseDecisions.Cassation.Installee || BaseDecisions.Inedits.Installee;
+
+    /// <summary>Avec <paramref name="enLigne"/>, l'utilisateur a demandé d'aller en ligne : il en a l'accord pour toute cette recherche.</summary>
+    /// <summary>Toute recherche, essais compris, s'arrête au bout de ce délai : le serveur de Hugging Face met parfois longtemps à se réveiller.</summary>
+    public const int DelaiEnLigne = 30;
+    private static readonly AsyncLocal<DateTime?> echeance = new();
+
+    public async Task<Contenu> Chercher(Reference r, bool enLigne = false)
+    {
+        echeance.Value = DateTime.UtcNow.AddSeconds(DelaiEnLigne);
+        var p = permission.Value ??= new Permission();
+        if (enLigne) p.Accordee = true;
+        Contenu c;
+        try { c = await Trouver(r); }
+        catch (HorsLigne)
+        {
+            // Code ajouté à Oculuris après l'installation de la base : le numéro n'y est pour rien.
+            return new Contenu { Titre = r.Titre, Corps = r.Code is { } code && BaseLegi.Habituelle.CodesAbsents.Contains(code) ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce PC, retélécharge les codes dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.", Lien = r.EstArticle ? RechercheLegifrance(r) : RechercheJudilibre(r), NomLien = r.EstArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre", EnLigne = "Chercher sur internet" };
+        }
+        // Un résultat local, alors qu'une vérification en ligne a été retenue : l'utilisateur peut la demander.
+        if (p.Refusee && !p.Accordee && c.EnLigne == null) { c = c.Copie(); c.EnLigne = "Chercher aussi sur internet"; }
+        return c;
+    }
+
+    /// <summary>Les sites que la recherche en ligne de cette référence interrogera, ou null si elle ne se cherche que sur ce PC.
+    /// Seuls partent les champs de la référence (numéro, code, date, formation), jamais le texte autour de la mention.</summary>
+    public static string? Sites(Reference r)
+    {
+        if (r.Nature == "traite" && r.Code is { } ue && ue.StartsWith("ue:")) return "Office des publications de l'UE";
+        // Lois, traités, Conseil d'État, Conseil constitutionnel… : rien en ligne.
+        if (r.Nature != null || r.Juridiction != null) return null;
+        if (r.EstArticle) return r.Code == null ? null : PisteConfigure ? "Légifrance, Hugging Face" : "Hugging Face";
+        if (r.Pourvoi == null && (r.Date == null || Dates.DateISO(r.Date) == null)) return null;
+        return PisteConfigure ? "Judilibre, Hugging Face" : "Hugging Face";
+    }
+
+    private async Task<Contenu> Trouver(Reference r)
     {
         if (r.EstArticle && r.Code == null) return new Contenu { Titre = r.Titre, Corps = "Le texte d'où vient cet article n'est pas précisé." };
         if (r.EstGroupe) return await Groupe(r);
@@ -177,6 +241,8 @@ public sealed partial class Bibliotheque
             if (Reserve.Jours > 0 && c.Trouve && !c.Repli) try { reserve.Garder(f, r); } catch { }
             return c;
         }
+        // Une copie gardée plus tôt passe avant internet, quand l'utilisateur n'a pas demandé d'y aller.
+        catch (HorsLigne) when (gardee?.Contenu is { } g) { return g; }
         catch (Exception)
         {
             if (gardee?.Contenu is not { } c) throw;
@@ -234,8 +300,8 @@ public sealed partial class Bibliotheque
         Dater(c, new VersionArticle(a.Id, a.Debut, a.Fin), Base.Versions(a.Groupe), r);
         if (a.Etat.StartsWith("ABROGE") && string.CompareOrdinal(a.Fin, Dates.Aujourdhui()) <= 0 && Dates.DateLisible(a.Fin) is { } d) c.Details.Add($"Article abrogé depuis le {d}");
         var (liens, absents) = Base.Correspondances(a);
+        if (absents.Count > 0) c.Manquantes = absents;
         if (liens.Count > 0) c.Correspondances = liens;
-        if (absents.Count > 0) c.Details.Add("Correspondance, absente de ta base : " + string.Join(" ; ", absents));
         return c;
     }
 
@@ -286,6 +352,7 @@ public sealed partial class Bibliotheque
         var acte = b.Acte(celex) ?? actesLus.GetValueOrDefault(celex);
         if (acte == null)
         {
+            Autoriser(b.Installee);
             try
             {
                 acte = await Task.Run(() =>
@@ -296,7 +363,7 @@ public sealed partial class Bibliotheque
                     return a;
                 });
             }
-            catch (Exception e) { return new Contenu { Titre = r.Titre, Corps = $"Le texte n'a pas pu être téléchargé : {e.Message}.", Lien = page, NomLien = "Ouvrir sur EUR-Lex" }; }
+            catch (Exception e) when (e is not HorsLigne) { return new Contenu { Titre = r.Titre, Corps = $"Le texte n'a pas pu être téléchargé : {e.Message}.", Lien = page, NomLien = "Ouvrir sur EUR-Lex" }; }
         }
         actesLus[celex] = acte;
         var lien = $"https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:{acte.Version}";
@@ -583,6 +650,7 @@ public sealed partial class Bibliotheque
 
     private async Task<Contenu> Article(Reference r)
     {
+        Autoriser(CodesLocaux);
         Exception? erreurPiste = null;
         if (PisteConfigure)
         {
@@ -761,6 +829,7 @@ public sealed partial class Bibliotheque
 
     private async Task<Contenu> Arret(Reference r)
     {
+        Autoriser(CassationLocale);
         Exception? erreurPiste = null;
         if (PisteConfigure)
         {
@@ -778,21 +847,24 @@ public sealed partial class Bibliotheque
     /// <summary>Copie ouverte de Judilibre sur Hugging Face (antoinejeannot/jurisprudence).</summary>
     private async Task<Contenu> ArretOuvert(Reference r)
     {
-        string filtre;
-        if (r.Pourvoi is { } p0) filtre = $"\"number\"='{new string(p0.Where(c => char.IsDigit(c) || c is '-' or '.').ToArray())}'";
-        else if (FiltreJour(r) is { } f) filtre = f;
-        else throw new Erreur("référence incomplète");
-        var trouves = await Filtrer<Decision>("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, r.Pourvoi == null ? 2 : 6);
         var jour = r.Date != null ? Dates.DateISO(r.Date) : null;
-        if (trouves.Count == 0 && r.Pourvoi is { } p && jour != null)
+        List<Decision> trouves;
+        if (r.Pourvoi is { } p0)
         {
-            foreach (var motif in new[] { "%-" + (p.Length > 6 ? p[^6..] : p), (p.Length > 5 ? p[..5] : p) + "%" })
-            {
-                if (trouves.Count > 0) break;
-                var proches = await Filtrer<Decision>("antoinejeannot/jurisprudence", "cour_de_cassation", $"\"decision_date\"='{jour}' AND \"number\" LIKE '{motif}'", 2);
-                if (proches.Count == 1) trouves = proches;
-            }
+            var p = new string(p0.Where(c => char.IsDigit(c) || c is '-' or '.').ToArray());
+            string fin = p.Length > 6 ? p[^6..] : p, debut = p.Length > 5 ? p[..5] : p;
+            // Une seule demande : le numéro exact, ou, ce jour-là, un numéro mal lu au début ou à la fin.
+            // Pas de parenthèses autour du OU : le serveur les refuse.
+            var filtre = $"\"number\"='{p}'" + (jour == null ? ""
+                : $" OR \"decision_date\"='{jour}' AND \"number\" LIKE '%-{fin}' OR \"decision_date\"='{jour}' AND \"number\" LIKE '{debut}%'");
+            var l = await Filtrer<Decision>("antoinejeannot/jurisprudence", "cour_de_cassation", filtre, 40);
+            var exacts = l.Where(d => d.Number == p).ToList();
+            var parFin = l.Where(d => d.Number?.EndsWith("-" + fin) == true).ToList();
+            var parDebut = l.Where(d => d.Number?.StartsWith(debut) == true).ToList();
+            trouves = exacts.Count > 0 ? exacts : parFin.Count == 1 ? parFin : parDebut.Count == 1 ? parDebut : new();
         }
+        else if (FiltreJour(r) is { } f) trouves = await Filtrer<Decision>("antoinejeannot/jurisprudence", "cour_de_cassation", f, 2);
+        else throw new Erreur("référence incomplète");
         if (r.Pourvoi != null)
             trouves = trouves.OrderByDescending(d => d.Decision_date != null && Texte.Tronquer(d.Decision_date, 10) == jour ? 1 : 0)
                 .ThenByDescending(d => string.IsNullOrEmpty(d.Summary) ? 0 : 1).ThenByDescending(d => d.Decision_date ?? "", StringComparer.Ordinal).ToList();
@@ -803,7 +875,7 @@ public sealed partial class Bibliotheque
             return new Contenu
             {
                 Titre = r.Titre,
-                Corps = trouves.Count == 0 ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. La planète, en haut à droite, le cherche sur Google."
+                Corps = trouves.Count == 0 ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. " + (CassationLocale ? "" : "Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. ") + "La planète, en haut à droite, le cherche sur Google."
                     : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
                 Lien = trouves.Count == 0 ? RechercheWeb(r) : RechercheJudilibre(r), NomLien = trouves.Count == 0 ? "Chercher sur Google" : "Chercher sur Judilibre",
             };
@@ -968,6 +1040,7 @@ public sealed partial class Bibliotheque
     private async Task<List<Decision>> ArretsEnLigne(Reference r, bool rapide = false)
     {
         if (joursEnLigne.TryGetValue(r.Cle, out var j)) return j;
+        Autoriser(CassationLocale);
         if (FiltreJour(r) is not { } b) return new();
         var l = rapide ? new List<Decision>() : await Filtrer<Decision>("antoinejeannot/jurisprudence", "cour_de_cassation", b + " AND \"summary\" IS NOT NULL", 60);
         l.RemoveAll(d => (d.Summary ?? "").Trim().Length == 0);
@@ -999,6 +1072,7 @@ public sealed partial class Bibliotheque
 
     private async Task<Contenu> ArretJudilibre(Reference r)
     {
+        Autoriser(CassationLocale);
         var q = new List<(string, string)> { ("jurisdiction", "cc"), ("page_size", "10") };
         if (r.Pourvoi is { } p) q.Add(("query", p));
         else if (r.Date != null && Dates.DateISO(r.Date) is { } jour)
@@ -1027,16 +1101,21 @@ public sealed partial class Bibliotheque
     {
         var url = "https://datasets-server.huggingface.co/filter?" + string.Join("&", new[] { ("dataset", jeu), ("config", partie), ("split", "train"), ("where", filtre), ("length", nombre.ToString()) }
             .Select(x => x.Item1 + "=" + Uri.EscapeDataString(x.Item2)));
-        for (int essai = 0; ; essai++)
+        // Un serveur qui se réveille (503, délai dépassé) se retente jusqu'à l'échéance de la recherche.
+        var limite = echeance.Value ?? DateTime.UtcNow.AddSeconds(DelaiEnLigne);
+        while (true)
         {
+            var reste = (limite - DateTime.UtcNow).TotalSeconds;
+            if (reste < 1) throw new Erreur($"Hugging Face n'a pas répondu en {DelaiEnLigne} secondes. Son serveur se réveille peut-être : réessaie dans un instant");
             try
             {
-                var d = await Envoyer(new HttpRequestMessage(HttpMethod.Get, url), rapide ? 6 : 30);
+                var d = await Envoyer(new HttpRequestMessage(HttpMethod.Get, url), (int)Math.Ceiling(Math.Min(rapide ? 6 : DelaiEnLigne, reste)));
                 return JsonSerializer.Deserialize<Rangs<T>>(d, Json.Options)?.Rows.Where(x => x.Row != null).Select(x => x.Row!).ToList() ?? new();
             }
-            catch (Exception e) when (!rapide && essai < 3 && e is not JsonException)
+            // Une demande refusée (4xx, sauf « trop de demandes ») ne réussira pas mieux en la répétant.
+            catch (Exception e) when (!rapide && e is not JsonException && !(e.Data["statut"] is int s && s is >= 400 and < 500 && s != 429))
             {
-                await Task.Delay(1500);
+                if ((limite - DateTime.UtcNow).TotalSeconds > 2.5) await Task.Delay(1500);
             }
         }
     }
@@ -1096,7 +1175,12 @@ public sealed partial class Bibliotheque
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(secondes));
             using var r = await Reseau.Client.SendAsync(q, cts.Token);
-            if (!r.IsSuccessStatusCode) throw new Erreur(Reseau.Statut((int)r.StatusCode));
+            if (!r.IsSuccessStatusCode)
+            {
+                var e = new Erreur(Reseau.Statut((int)r.StatusCode));
+                e.Data["statut"] = (int)r.StatusCode;
+                throw e;
+            }
             return await r.Content.ReadAsStringAsync(cts.Token);
         }
     }

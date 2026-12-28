@@ -178,6 +178,38 @@ public sealed partial class BaseLegi
         }
     }
 
+    /// <summary>Codes qu'Oculuris reconnaît mais que la base n'a pas reçus, car elle a été installée avant leur ajout.</summary>
+    public List<string> CodesAbsents
+    {
+        get
+        {
+            if (!Parties.Contains(PartieLocale.Codes)) return new();
+            using var db = Ouvrir();
+            if (db == null) return new();
+            string? notes = null;
+            try { notes = db.Lignes("SELECT valeur FROM infos WHERE cle='codes'", Array.Empty<string>(), l => l.Texte(0)).FirstOrDefault(); } catch { }
+            // Avant la 1.2.8, la base ne disait pas quels codes elle contenait.
+            var recus = notes?.Split(',').ToHashSet() ?? Anciens;
+            return Codes.Values.Distinct().Where(c => !recus.Contains(c)).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        }
+    }
+    private static readonly HashSet<string> Anciens = new() { "assur", "casf", "cch", "ccp", "ceseda", "cgct", "cgfp", "cgi", "cgppp", "civ", "cja", "cjpm", "cmf", "coj", "com", "conso", "cp", "cpc", "cpce", "cpi", "cpp", "crpa", "csi", "csp", "css", "educ", "elec", "energ", "env", "lpf", "mut", "patr", "route", "rur", "sport", "transp", "trav", "urb" };
+
+    /// <summary>Ce qu'apporterait un nouveau téléchargement, une phrase courte par nouveauté, et son détail ; vide s'il n'y a rien à compléter.</summary>
+    public List<(string texte, List<string> detail)> Manques
+    {
+        get
+        {
+            var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR").CompareInfo;
+            var absents = CodesAbsents.Select(c => Noms.GetValueOrDefault(c)).OfType<string>().ToList();
+            absents.Sort((a, b) => fr.Compare(a, b, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace));
+            var l = new List<(string, List<string>)>();
+            if (SansPlans) l.Add(("remonter d'un article à son chapitre", new List<string> { "La pyramide remonte d'un article à son chapitre, puis au titre et au livre.", "Le lien vers Légifrance ouvre la page qui contient toute une plage d'articles." }));
+            if (absents.Count > 0) l.Add(("consulter " + (absents.Count == 1 ? "un code de plus" : $"{absents.Count} codes de plus"), new List<string> { string.Join("\n", absents) }));
+            return l;
+        }
+    }
+
     /// <summary>Identifiant raccourci : « LEGISCTA000032040794 » devient « 32040794 » et « JORFTEXT000000376606 », « J376606 ».</summary>
     private static string? Court(string id)
     {

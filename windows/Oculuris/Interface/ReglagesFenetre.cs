@@ -59,6 +59,8 @@ public sealed partial class Reglages
     private readonly Button boutonBase = Bouton("");
     private readonly ProgressBar barre = new() { Height = 6, Minimum = 0, Maximum = 1, Width = Largeur };
     private readonly TextBlock etatBase = Note("");
+    /// <summary>Ce qu'apporterait un nouveau téléchargement des codes, une ligne par nouveauté, avec son détail au survol.</summary>
+    private readonly ContentControl aCompleter = new() { Focusable = false };
     private readonly ComboBox choixCode = Liste(340);
     private readonly ComboBox choixDelai = Liste(180);
     private readonly TextBlock stockage = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -300,6 +302,7 @@ public sealed partial class Reglages
         Page(Onglet.Textes, "Textes et sources",
             Intitule("Sources locales"),
             Note("Textes officiels gardés sur ce PC : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour."),
+            Note("Quand une source est là, Oculuris ne cherche ses textes sur internet que si tu cliques sur « Chercher sur internet »."),
             Source("Sources constitutionnelles", new[] { PartieLocale.Const58 }, livres),
             Source("Conseil constitutionnel", new[] { PartieLocale.Constit }),
             Source("Normes de la CEDH", new[] { PartieLocale.Cedh }),
@@ -307,7 +310,7 @@ public sealed partial class Reglages
             Source("Dispositions légales", new[] { PartieLocale.Codes, PartieLocale.Lois, PartieLocale.Concorde }),
             Source("Jurisprudence administrative", new[] { PartieLocale.Ce, PartieLocale.Caa }),
             Source("Jurisprudence judiciaire", new[] { PartieLocale.Cass, PartieLocale.Inca }),
-            boutonBase, barre, etatBase,
+            boutonBase, barre, aCompleter, etatBase,
             Intitule("Article cité sans code ni loi"), choixCode,
             Intitule("Références gardées sur ce PC"), Rangee(new TextBlock { Text = "Garder les textes consultés :", VerticalAlignment = VerticalAlignment.Center }, choixDelai), Rangee(ouvrirDossier, stockage),
             Intitule("Accès PISTE (facultatif)"),
@@ -542,7 +545,7 @@ public sealed partial class Reglages
             var l = abreviations[i];
             var verdict = valeurs[i].Complete && verdicts.Count > 0 ? verdicts.Dequeue() : null;
             l.etat.Text = verdict == null ? "" : (verdict.Ok ? "✓ " : "✗ ") + verdict.Message;
-            l.etat.Foreground = verdict?.Ok == false ? Brushes.IndianRed : Brushes.Gray;
+            l.etat.Foreground = Brushes.Gray;
             l.etat.Visibility = verdict == null ? Visibility.Collapsed : Visibility.Visible;
         }
     }
@@ -579,6 +582,9 @@ public sealed partial class Reglages
             c.IsEnabled = !gardien.EnCours;
         }
         etatBase.Text = string.Join("\n", (gardien.EnCours ? new[] { gardien.Message } : new[] { gardien.Message, gardien.AFaire, gardien.Bilan }).Where(s => s.Length > 0));
+        var manques = gardien.EnCours ? new() : gardien.ACompleter;
+        aCompleter.Content = manques.Count == 0 ? null : Infos.Lignes(manques, "À retélécharger une fois (1,2 Go) pour ", etatBase.FontSize, etatBase.Foreground);
+        aCompleter.Visibility = manques.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         barre.Visibility = gardien.EnCours && gardien.Progression != null ? Visibility.Visible : Visibility.Collapsed;
         barre.Value = gardien.Progression ?? 0;
         boutonBase.Content = gardien.EnCours ? "Interrompre" : "Télécharger et mettre à jour";
@@ -717,7 +723,7 @@ public sealed partial class Reglages
                 apercuCopie.Inlines.Add(new Run(m.Texte)
                 {
                     FontWeight = m.Gras ? FontWeights.Bold : FontWeights.Normal, FontStyle = m.Italique ? FontStyles.Italic : FontStyles.Normal,
-                    Foreground = m.Lien == null ? SystemColors.ControlTextBrush : Theme.Lien,
+                    Foreground = SystemColors.ControlTextBrush, TextDecorations = m.Lien == null ? null : TextDecorations.Underline,
                 });
         }
         finally { remplissage = false; }

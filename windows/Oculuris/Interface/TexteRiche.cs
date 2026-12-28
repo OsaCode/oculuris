@@ -143,7 +143,7 @@ public sealed class TexteRiche
             if (a.Souligne) run.TextDecorations = TextDecorations.Underline;
             return run;
         }
-        var h = new Hyperlink(run) { Foreground = a.Couleur ?? Theme.Lien, TextDecorations = a.Souligne ? TextDecorations.Underline : null, Cursor = System.Windows.Input.Cursors.Hand };
+        var h = new Hyperlink(run) { Foreground = a.Couleur ?? Theme.Lien, TextDecorations = TextDecorations.Underline, Cursor = System.Windows.Input.Cursors.Hand };
         if (a.InfoBulle != null) h.ToolTip = a.InfoBulle;
         h.Click += (_, _) => clic(lien, h);
         return h;

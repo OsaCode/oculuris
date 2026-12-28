@@ -41,7 +41,9 @@ public sealed class GardienBase
     /// <summary>Vérifie au lancement, puis toutes les six heures. Ne touche à rien si la base n'est pas installée.</summary>
     public void Surveiller()
     {
-        ActualiserEnFond();
+        // Un téléchargement demandé puis interrompu par la fermeture d'Oculuris reprend tout seul.
+        if (Voulu is { Count: > 0 } reprise) Lancer(true, reprise: reprise);
+        else ActualiserEnFond();
         minuterie = new DispatcherTimer { Interval = TimeSpan.FromHours(6) };
         minuterie.Tick += (_, _) => ActualiserEnFond();
         minuterie.Start();
@@ -49,14 +51,25 @@ public sealed class GardienBase
 
     private void ActualiserEnFond() { if (bases.Any(b => b.Base.Installee)) Lancer(false); }
 
-    /// <summary>Avec <paramref name="complete"/>, applique les cases cochées. Sinon, met seulement à jour ce qui est installé.</summary>
-    public void Lancer(bool complete, bool codesSeuls = false)
+    /// <summary>Les sources demandées dont le téléchargement n'est pas fini, gardées pour le reprendre au prochain lancement.</summary>
+    private static HashSet<PartieLocale>? Voulu
+    {
+        get => Preferences.Objet<List<string>>("telechargementVoulu")?.Select(Oculuris.Parties.Lire).OfType<PartieLocale>().ToHashSet();
+        set => Preferences.Ecrire("telechargementVoulu", value?.Select(p => p.Id()).ToList());
+    }
+
+    /// <summary>Avec <paramref name="complete"/>, applique les cases cochées. Sinon, met seulement à jour ce qui est installé.
+    /// Avec <paramref name="reprise"/>, termine ces sources-là, sans rien retirer.</summary>
+    public void Lancer(bool complete, bool codesSeuls = false, HashSet<PartieLocale>? reprise = null)
     {
         if (tache != null) return;
         var legi = BaseLegi.Habituelle.Parties;
-        var voulues = codesSeuls ? legi : Parties.Choisies;
+        var presentes = Presentes;
+        var voulues = codesSeuls ? legi : reprise != null ? reprise.Union(presentes).ToHashSet() : Parties.Choisies;
         var aTraiter = codesSeuls ? bases.Where(b => b.Parties.Overlaps(legi)).ToList()
+            : reprise != null ? bases.Where(b => b.Parties.Overlaps(reprise)).ToList()
             : bases.Where(b => b.Base.Installee || (complete && voulues.Overlaps(b.Parties))).ToList();
+        if (complete && !codesSeuls && reprise == null) Voulu = voulues.Except(presentes).ToHashSet() is { Count: > 0 } manquantes ? manquantes : null;
         if (aTraiter.Count == 0) { Dire("Coche au moins une source à télécharger."); return; }
         enTete = "";
         Dire("Connexion au site officiel…");
@@ -73,7 +86,7 @@ public sealed class GardienBase
                     ui.Invoke(() => Commencer(b.Nom));
                     try
                     {
-                        if (complete && !voulues.Overlaps(b.Parties)) b.Base.Supprimer();
+                        if (complete && reprise == null && !voulues.Overlaps(b.Parties)) b.Base.Supprimer();
                         else b.Base.Actualiser(complete, voulues.Intersect(b.Parties).ToHashSet(), e => ui.BeginInvoke(() => Suivre(e, b.Nom)));
                     }
                     catch (OperationCanceledException) when (jeton.IsCancellationRequested) { throw; }
@@ -81,17 +94,28 @@ public sealed class GardienBase
                 }
                 ui.BeginInvoke(() => Finir(string.Join("\n", echecs)));
             }
-            catch (OperationCanceledException) { ui.BeginInvoke(() => Finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.")); }
+            catch (OperationCanceledException) { ui.BeginInvoke(() => Finir("Téléchargement interrompu ; il reprendra où il s'est arrêté.", annule: true)); }
         });
     }
 
     public void Annuler() => annulation?.Cancel();
 
-    /// <summary>Retélécharge les codes et les lois pour y ajouter leur plan, une fois finie la mise à jour en cours.</summary>
+    /// <summary>Retélécharge les codes et les lois pour y ajouter ce qui manque, une fois finie la mise à jour en cours.</summary>
     public async void CompleterCodes()
     {
         while (tache != null) await Task.Delay(500);
-        if (BaseLegi.Habituelle.SansPlans) Lancer(true, true);
+        if (BaseLegi.Habituelle.Manques.Count > 0) Lancer(true, true);
+    }
+
+    /// <summary>Ce qu'un nouveau téléchargement des codes ajouterait ; vide si les cases cochées le prévoient déjà ou n'en veulent pas.</summary>
+    public List<(string texte, List<string> detail)> ACompleter
+    {
+        get
+        {
+            var voulues = Parties.Choisies.Where(p => p is PartieLocale.Codes or PartieLocale.Lois or PartieLocale.Concorde).ToHashSet();
+            var b = BaseLegi.Habituelle;
+            return !voulues.Overlaps(new[] { PartieLocale.Codes, PartieLocale.Lois }) || !voulues.IsSubsetOf(b.Parties) ? new() : b.Manques;
+        }
     }
 
     /// <summary>Ce que fera le bouton, d'après les cases cochées.</summary>
@@ -111,8 +135,6 @@ public sealed class GardienBase
                     var manque = string.Join(" et ", Oculuris.Parties.Toutes.Where(p => b.Parties.Contains(p) && voulues.Contains(p) && !presentes.Contains(p)).Select(p => p.Nom()));
                     return $"{manque} ({b.Poids} : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)";
                 })) + ".");
-            if (BaseLegi.Habituelle.SansPlans && (voulues.Contains(PartieLocale.Codes) || voulues.Contains(PartieLocale.Lois)) && !nouvelles.Any(b => b.Parties.Contains(PartieLocale.Codes)))
-                l.Add("Codes et lois (1,2 Go) : à retélécharger une fois, pour obtenir les dernières fonctionnalités : remonter d'un article à son chapitre et ouvrir Légifrance au bon endroit.");
             if (retirees.Count > 0) l.Add("À retirer de ce PC : " + string.Join(", ", retirees.Select(p => p.Nom())) + ". Il faudra les retélécharger pour les retrouver.");
             return string.Join("\n", l);
         }
@@ -171,9 +193,12 @@ public sealed class GardienBase
         }
     }
 
-    private void Finir(string m)
+    private void Finir(string m, bool annule = false)
     {
         tache = null;
+        // Interrompu par l'utilisateur : rien à reprendre. Sinon, seul ce qui a échoué (réseau coupé…) reste à reprendre au prochain lancement.
+        // Oculuris fermée en route, on n'arrive pas ici : tout ce qui était demandé reprendra.
+        Voulu = annule ? null : Voulu?.Except(Presentes).ToHashSet() is { Count: > 0 } reste ? reste : null;
         Progression = null;
         Dire(m);
     }

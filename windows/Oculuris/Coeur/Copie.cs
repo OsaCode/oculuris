@@ -422,7 +422,12 @@ public sealed class Copie
     public static readonly Dictionary<string, string> Sigles = new()
     {
         ["civ"] = "C. civ.", ["cpc"] = "C. pr. civ.", ["cpp"] = "C. pr. pén.", ["cpce"] = "C. pr. exéc.", ["ccp"] = "CCP", ["com"] = "C. com.", ["cp"] = "C. pén.", ["trav"] = "C. trav.",
-        ["cpi"] = "CPI", ["conso"] = "C. consom.", ["assur"] = "C. assur.", ["mut"] = "C. mut.", ["css"] = "CSS", ["cmf"] = "C. mon. fin.", ["cgi"] = "CGI", ["lpf"] = "LPF", ["csp"] = "CSP",
+        ["cpi"] = "CPI", ["conso"] = "C. consom.", ["assur"] = "C. assur.", ["mut"] = "C. mut.", ["css"] = "CSS", ["cmf"] = "C. mon. fin.", ["cgi"] = "CGI", ["lpf"] = "LPF", ["cibs"] = "CIBS", ["defense"] = "C. défense", ["douanes"] = "C. douanes", ["expro"] = "C. expr.", ["forest"] = "C. for.",
+        ["cjf"] = "CJF", ["cjm"] = "CJM", ["minier"] = "C. minier", ["penit"] = "C. pénit.", ["cpcmr"] = "C. pens. retr.", ["cpmivg"] = "C. pens. mil.", ["postes"] = "CPCE", ["rech"] = "C. rech.",
+        ["servnat"] = "C. serv. nat.", ["tour"] = "C. tourisme", ["voirie"] = "C. voirie routière", ["artis"] = "C. artisanat", ["avia"] = "C. aviation", ["cine"] = "CCIA", ["legion"] = "C. légion d'honneur",
+        ["ports"] = "C. ports mar.", ["dometat"] = "C. dom. État", ["domfluv"] = "C. dom. publ. fluv.", ["marins"] = "C. pens. retr. marins", ["instmon"] = "C. inst. mon.", ["archi"] = "C. déont. arch.",
+        ["cfas"] = "CFAS", ["cdpmm"] = "CDPMM", ["commnc"] = "C. communes Nouvelle-Calédonie", ["communes"] = "C. communes", ["travmar"] = "C. trav. mar.",
+        ["csp"] = "CSP",
         ["cch"] = "CCH", ["urb"] = "C. urb.", ["env"] = "C. envir.", ["route"] = "C. route", ["cja"] = "CJA", ["coj"] = "COJ", ["crpa"] = "CRPA", ["cgct"] = "CGCT", ["cgppp"] = "CGPPP",
         ["cgfp"] = "CGFP", ["casf"] = "CASF", ["ceseda"] = "CESEDA", ["csi"] = "CSI", ["cjpm"] = "CJPM", ["rur"] = "C. rur.", ["educ"] = "C. éduc.", ["patr"] = "C. patr.",
         ["transp"] = "C. transp.", ["energ"] = "C. énergie", ["sport"] = "C. sport", ["elec"] = "C. élect.",

@@ -78,6 +78,19 @@ public static class Essais
     }
 }
 
+/// <summary>tests/detecteur.test.js, exécuté dans le moteur V8 de Windows, avec ce qu'il attend de Node.</summary>
+public static class EssaisDetecteur
+{
+    public static void Lancer(string harnais, string detecteur, string tests, string sortie)
+    {
+        using var m = new Microsoft.ClearScript.V8.V8ScriptEngine();
+        var script = File.ReadAllText(harnais).Replace("__DETECTEUR__", File.ReadAllText(detecteur))
+            + "\ntry {\n" + File.ReadAllText(tests) + "\n} catch (e) { if (e && e.__fin !== undefined) __sortie.push('FIN ' + e.__fin); else __sortie.push('ERREUR ' + (e && e.stack || e)); }";
+        m.Execute(script);
+        File.WriteAllText(sortie, (string)m.Evaluate("__sortie.join('\\n')"));
+    }
+}
+
 public static class EssaisRecherche
 {
     public static void Chercher(string texte, string sortie)
@@ -87,6 +100,9 @@ public static class EssaisRecherche
         {
             var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
             d.Configurer(Abreviation.Toutes);
+            BaseLegi.Codes = d.Codes.GroupBy(c => BaseLegi.Cle(c.Nom)).ToDictionary(g => g.Key, g => g.First().Id);
+            BaseLegi.Noms = d.Codes.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Nom);
+            w.WriteLine("Absents : " + BaseLegi.Habituelle.CodesAbsents.Count + " ; " + string.Join(" / ", BaseLegi.Habituelle.Manques.Select(m => m.texte + " = " + m.detail[0].Replace("\n", " | "))));
             var refs = d.Detecter(texte, "");
             w.WriteLine($"{refs.Count} références");
             var b = new Bibliotheque();
@@ -99,6 +115,7 @@ public static class EssaisRecherche
                 var c = t.Result;
                 w.WriteLine($"{chrono.ElapsedMilliseconds} ms trouvé={c.Trouve} titre={c.Titre} periode={c.Periode} lien={c.Lien}");
                 w.WriteLine(string.Join(" | ", c.Details));
+                if (c.Manquantes != null) w.WriteLine("BULLE\n" + typeof(Encart).GetMethod("Manquantes", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, new object[] { c.Manquantes }));
                 w.WriteLine(c.Corps.Length > 300 ? c.Corps[..300] : c.Corps);
             }
         }
@@ -456,6 +473,39 @@ public static class EssaiEncart
     }
 
     /// <summary>Pendant une capture par l'utilisateur, seules les fenêtres affichées redeviennent visibles des captures ; les masquées restent exclues.</summary>
+    /// <summary>Une mention absente des sources locales : le cadre de recherche en ligne, ce qu'il enverra, puis le clic.</summary>
+    private static async Task EnLigne(Encarts encarts, string fichier)
+    {
+        var w = new StringWriter();
+        await Task.Delay(3000);
+        var e = (Encart)Champ(encarts, "courant")!;
+        string Etat()
+        {
+            var c = (Oculuris.Contenu?)Champ(e, "contenu");
+            var cadre = (System.Windows.FrameworkElement)Champ(e, "cadreEnLigne")!;
+            var champ = (System.Windows.Controls.TextBox)Champ(e, "champEnLigne")!;
+                        var bouton = (System.Windows.Controls.Button)Champ(e, "boutonEnLigne")!;
+            var pile = (System.Windows.FrameworkElement)Champ(e, "pile")!; var tx = (System.Windows.FrameworkElement)Champ(e, "texte")!;
+            var fen = (System.Windows.Window)Champ(e, "fenetre")!;
+            File.AppendAllText(fichier + ".tailles", $"fenêtre {fen.ActualHeight:0}, pile {pile.ActualHeight:0} (marges {pile.Margin}), texte {tx.ActualHeight:0}, cadre {cadre.ActualHeight:0} ; " + string.Join(", ", ((System.Windows.Controls.Panel)pile).Children.OfType<System.Windows.FrameworkElement>().Where(x => x.Visibility == System.Windows.Visibility.Visible).Select(x => $"{x.GetType().Name} {x.ActualHeight:0}+{x.Margin.Bottom}")) + "\n");
+            return $"corps « {c?.Corps} », lien {c?.EnLigne}, cadre {cadre.Visibility}, champ « {champ.Text} », bouton « {bouton.Content} » {(bouton.IsEnabled ? "actif" : "inactif")}";
+        }
+        w.WriteLine("ouvert : " + Etat());
+        var champ = (System.Windows.Controls.TextBox)Champ(e, "champEnLigne")!;
+        var avant = champ.Text;
+        champ.Text = "blabla";
+        w.WriteLine("saisie illisible : " + Etat());
+        champ.Text = "art. 2 C. civ.";
+        w.WriteLine("saisie corrigée : " + Etat());
+        var reessayer = Environment.GetEnvironmentVariable("OCULURIS_REESSAYER") != null;
+        champ.Text = reessayer ? "art. 2 C. civ." : avant;
+        e.GetType().GetMethod(reessayer ? "Reessayer" : "ChercherEnLigne", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(e, null);
+        await Task.Delay(int.TryParse(Environment.GetEnvironmentVariable("OCULURIS_ATTENTE"), out var ms) ? ms : 8000);
+        w.WriteLine("après le clic : " + Etat());
+        File.WriteAllText(fichier, w.ToString());
+        System.Windows.Application.Current.Shutdown();
+    }
+
     private static async Task Outil(Encarts encarts, string fichier)
     {
         await Task.Delay(2500);
@@ -600,7 +650,9 @@ public static class EssaiEncart
             CaptureUtilisateur.SurveillerSurgissantes();
             var encarts = new Encarts(new Bibliotheque(), d.Codes);
             encarts.Completer = (r, s) => d.Completer(r, s);
-            var r = d.Detecter("Selon l'article 1240, tout fait quelconque", "").First();
+            encarts.Lire = s => d.Detecter(s, "").FirstOrDefault(x => !x.EstArticle || x.Code != null);
+            if (Environment.GetEnvironmentVariable("OCULURIS_RENVOIS") != null) encarts.Citer = (t, r) => t.Length > 200_000 ? new() : Renvois.Resoudre(d.Detecter(t, ""), t, r);
+            var r = d.Detecter(Environment.GetEnvironmentVariable("OCULURIS_MENTION") ?? "Selon l'article 1240, tout fait quelconque", "").First();
             encarts.Montrer(r, new System.Windows.Rect(x, y, 40, 40));
             if (Environment.GetEnvironmentVariable("OCULURIS_SORTIE") is { } sortie) _ = Cliquer(encarts, sortie);
             if (Environment.GetEnvironmentVariable("OCULURIS_CAPTURE") is { } fichier) _ = Capturer(encarts, fichier);
@@ -609,6 +661,7 @@ public static class EssaiEncart
             if (Environment.GetEnvironmentVariable("OCULURIS_OMBRE") is { } ombre) _ = MesurerOmbre(encarts, ombre);
             if (Environment.GetEnvironmentVariable("OCULURIS_ROUVRIR") is { } rouvrir) _ = Rouvrir(encarts, r, x, y, rouvrir);
             if (Environment.GetEnvironmentVariable("OCULURIS_OUTIL") is { } outil) _ = Outil(encarts, outil);
+            if (Environment.GetEnvironmentVariable("OCULURIS_ENLIGNE") is { } enLigne) _ = EnLigne(encarts, enLigne);
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(90) };
             t.Tick += (_, _) => app.Shutdown();
             t.Start();

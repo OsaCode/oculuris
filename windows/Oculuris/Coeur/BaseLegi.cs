@@ -120,7 +120,7 @@ public sealed partial class BaseLegi : SourceOfficielle
         var (globale, quotidiennes) = ListerArchives("LEGI");
 
         var depuis = Horodatage;
-        if (!aGarder.IsSubsetOf(presentes) || (complete && SansPlans)) depuis = null;
+        if (!aGarder.IsSubsetOf(presentes) || (complete && Manques.Count > 0)) depuis = null;
         if (depuis != null && quotidiennes.FirstOrDefault(q => string.CompareOrdinal(q, depuis) > 0) is { } premiere && EcartEnJours(depuis, premiere) > 4) depuis = null;
         if (depuis == null)
         {
@@ -176,6 +176,7 @@ public sealed partial class BaseLegi : SourceOfficielle
             db.Executer("CREATE INDEX parNumero ON articles(code,num); CREATE INDEX parGroupe ON articles(groupe);"
                 + "CREATE INDEX texteParNumero ON textes(num); CREATE INDEX texteParDate ON textes(date);" + IndexPlans);
             db.Modifier("INSERT INTO infos VALUES('archive',?)", archive);
+            if (voulues.Contains(PartieLocale.Codes)) db.Modifier("INSERT INTO infos VALUES('codes',?)", string.Join(",", Codes.Values.Distinct().OrderBy(c => c, StringComparer.Ordinal)));
             db.Executer("COMMIT");
         }
         SqliteConnection.ClearAllPools();

@@ -271,6 +271,7 @@ public sealed class Encarts
     public Func<Reference, string, Reference?>? Completer;
     public Func<string, Reference, List<Reference>>? Citer;
     public Action? QuandEchappe;
+    public Func<string, Reference?>? Lire;
 
     public Encarts(Bibliotheque b, IEnumerable<CodeConnu> c) { bibliotheque = b; codes = c.ToList(); }
 
@@ -298,6 +299,7 @@ public sealed class Encarts
         var e = new Encart(bibliotheque, codes);
         e.Completer = (r, s) => Completer?.Invoke(r, s);
         e.Citer = (t, r) => Citer?.Invoke(t, r) ?? new();
+        e.Lire = s => Lire?.Invoke(s);
         e.QuandRenvoi = (r, zone, voisin) => Montrer(r, zone, voisin);
         e.QuandEchappe = () => QuandEchappe?.Invoke();
         e.Occupes = () => epingles.Select(x => x.CadreVisible).ToList();
@@ -366,6 +368,21 @@ public sealed class Encart
     private readonly ComboBox champSource = new() { IsEditable = true, Width = 250, FontFamily = Theme.Systeme, FontSize = 13, IsTextSearchEnabled = true };
     private readonly Button boutonSource = new() { Content = "Chercher", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
     private readonly StackPanel ligneSource = new() { Orientation = Orientation.Horizontal };
+    /// <summary>Recherche en ligne, quand la source locale aurait dû suffire : la référence à envoyer, modifiable, ce qui partira et ce qui reste sur le PC.</summary>
+    private readonly TextBox champEnLigne = new() { FontFamily = Theme.Systeme, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Padding = new Thickness(6, 0, 6, 0), MinWidth = 220 };
+    private readonly Button boutonEnLigne = new() { Content = "Chercher sur internet", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Seule la référence est envoyée, jamais le texte de ton document" };
+    private readonly Button boutonReessayer = new() { Content = "Réessayer", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    /// <summary>La recherche suivante vient du cadre : le clavier y revient si elle échoue encore.</summary>
+    private bool depuisCadre;
+    private readonly StackPanel cadreEnLigne = new();
+    /// <summary>Une barre arrondie, comme la recherche : le champ à gauche, les deux boutons plats à droite.</summary>
+    private readonly Border ligneEnLigne = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch };
+    /// <summary>« Recherche en cours… » : pas de cadre pendant ce temps.</summary>
+    private Contenu? attente;
+    /// <summary>Le résultat local montré avant le clic, pour dire si internet n'a rien trouvé de mieux.</summary>
+    private Contenu? avantEnLigne;
+    /// <summary>Relit une référence tapée, comme le détecteur la lirait à l'écran.</summary>
+    public Func<string, Reference?>? Lire;
     /// <summary>Numéros d'une plage d'articles, en haut de l'encart : un clic mène à l'article.</summary>
     private readonly ScrollViewer sommaire = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Height = 26 };
     private readonly StackPanel numeros = new() { Orientation = Orientation.Horizontal };
@@ -458,12 +475,30 @@ public sealed class Encart
         ligneSource.Children.Add(champSource);
         ligneSource.Children.Add(boutonSource);
         ligneSource.Visibility = Visibility.Collapsed;
+        champEnLigne.TextChanged += (_, _) => MontrerEnvoi();
+        champEnLigne.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Reessayer(); } };
+        champEnLigne.PreviewMouseLeftButtonDown += (_, _) => fenetre.PrendreClavier();
+        boutonReessayer.Click += (_, _) => Reessayer();
+        boutonEnLigne.Click += (_, _) => ChercherEnLigne();
+        var grille = new Grid();
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(boutonReessayer, 1);
+        Grid.SetColumn(boutonEnLigne, 2);
+        grille.Children.Add(champEnLigne);
+        grille.Children.Add(boutonReessayer);
+        grille.Children.Add(boutonEnLigne);
+        ligneEnLigne.Child = grille;
+        champEnLigne.Template = ChampPlat();
+        cadreEnLigne.Children.Add(ligneEnLigne);
+        cadreEnLigne.Visibility = Visibility.Collapsed;
         sommaire.Content = numeros;
         sommaire.Visibility = Visibility.Collapsed;
         // Une souris n'a souvent qu'une molette verticale : elle fait défiler la ligne de côté.
         sommaire.PreviewMouseWheel += (_, e) => { sommaire.ScrollToHorizontalOffset(sommaire.HorizontalOffset - e.Delta / 3.0); e.Handled = true; };
 
-        foreach (var v in new FrameworkElement[] { titre, lignePeriode, details, sommaire, ligneSource, texte, defilementColonnes, boutons })
+        foreach (var v in new FrameworkElement[] { titre, lignePeriode, details, sommaire, ligneSource, texte, cadreEnLigne, defilementColonnes, boutons })
         {
             v.Margin = new Thickness(0, 0, 0, 8);
             v.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -503,6 +538,9 @@ public sealed class Encart
 
     private const int WM_NCHITTEST = 0x84, WM_ENTERSIZEMOVE = 0x231, WM_EXITSIZEMOVE = 0x232, WM_MOVING = 0x216, WM_SIZING = 0x214;
     private const int HTCLIENT = 1, HTCAPTION = 2, HTLEFT = 10, HTRIGHT = 11, HTTOP = 12, HTTOPLEFT = 13, HTTOPRIGHT = 14, HTBOTTOM = 15, HTBOTTOMLEFT = 16, HTBOTTOMRIGHT = 17;
+    private const int WM_SETCURSOR = 0x20, IDC_SIZEALL = 32646;
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr LoadCursor(IntPtr instance, int nom);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr SetCursor(IntPtr curseur);
     private Point departDeplacement;
     private bool enDeplacement, enEtirement;
 
@@ -539,6 +577,11 @@ public sealed class Encart
                     traite = true;
                     return (IntPtr)r;
                 }
+            case WM_SETCURSOR when ((long)l & 0xFFFF) == HTCAPTION:
+                // La poignée montre la croix fléchée de Windows ; les icônes, hors poignée, gardent la flèche.
+                SetCursor(LoadCursor(IntPtr.Zero, IDC_SIZEALL));
+                traite = true;
+                return (IntPtr)1;
             case WM_ENTERSIZEMOVE:
                 Natif.GetCursorPos(out var curseur);
                 departDeplacement = new Point(curseur.X, curseur.Y);
@@ -600,6 +643,7 @@ public sealed class Encart
 
     public void Montrer(Reference lue, Rect pres, Rect? voisin = null, Func<Task<Reference>>? verifier = null)
     {
+        accordEnLigne = false;
         ancre = pres;
         this.voisin = voisin;
         deplacee = false;
@@ -618,6 +662,9 @@ public sealed class Encart
     }
 
     private bool suitTaille;
+
+    /// <summary>L'utilisateur a demandé d'aller en ligne : l'accord vaut pour cet encart et sa référence, candidats compris, pas pour les suivants.</summary>
+    private bool accordEnLigne;
 
     /// <summary>Un clic ailleurs ferme l'encart, sauf s'il est épinglé.</summary>
     private void SurveillerClics()
@@ -651,7 +698,7 @@ public sealed class Encart
 
     private void MontrerEpingle() => epingle.Changer(Epinglee ? "croix" : "epingle");
 
-    private void MontrerCopie(bool faite) => copier.Changer(faite ? "coche" : "copier", faite ? Theme.Vert : null);
+    private void MontrerCopie(bool faite) => copier.Changer(faite ? "coche" : "copier");
 
     private void Epingler()
     {
@@ -665,11 +712,17 @@ public sealed class Encart
 
     private void Charger(Reference lue, Func<Task<Reference>>? verifier = null)
     {
+        var avant = avantEnLigne;
+        var clavier = depuisCadre;
+        depuisCadre = false;
+        avantEnLigne = null;
+        cadreEnLigne.Visibility = Visibility.Collapsed;
         int numero = ++demande;
         enQuestion = false;
         ancienne = null;
         largeurSimple = null;
-        Remplir(new Contenu { Titre = lue.Titre, Corps = "Recherche en cours…" }, lue);
+        attente = new Contenu { Titre = lue.Titre, Corps = accordEnLigne ? $"Recherche sur internet en cours… ({Bibliotheque.DelaiEnLigne} secondes au plus)" : "Recherche en cours…" };
+        Remplir(attente, lue);
         Poursuivre().ContinueWith(t => { if (t.Exception is { } e) Journal.Ecrire(e); }, TaskScheduler.Default);
 
         async Task Poursuivre()
@@ -683,13 +736,15 @@ public sealed class Encart
                 return;
             }
             Contenu c;
-            try { c = await bibliotheque.Chercher(r); }
+            try { c = await bibliotheque.Chercher(r, accordEnLigne); }
             catch (Exception e)
             {
                 bool legifrance = r.EstArticle || r.Juridiction != null;
                 c = new Contenu
                 {
                     Titre = r.Titre, Corps = $"La recherche a échoué : {e.Message}.",
+                    // Réseau coupé après le clic : le cadre reste, pour réessayer.
+                    EnLigne = accordEnLigne ? "Chercher sur internet" : null,
                     Lien = legifrance ? Bibliotheque.RechercheLegifrance(r) : Bibliotheque.RechercheJudilibre(r), NomLien = legifrance ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre",
                 };
             }
@@ -700,10 +755,19 @@ public sealed class Encart
                 c.Lien = Bibliotheque.RechercheWeb(r);
                 c.NomLien = "Chercher sur Google";
             }
+            if (avant != null && c.Corps == avant.Corps)
+            {
+                c = c.Copie();
+                c.Details.Add("Cherché aussi sur internet : rien de plus précis");
+            }
             if (numero == demande && fenetre.IsVisible)
             {
                 Remplir(c, r);
                 Devoiler();
+                // Toujours introuvable : le clavier reste au champ, pour corriger encore ; trouvé, il retourne au document.
+                if (clavier && !c.Trouve && c.Candidats is not { Count: > 0 } && cadreEnLigne.Visibility == Visibility.Visible)
+                    _ = fenetre.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { fenetre.PrendreClavier(); champEnLigne.Focus(); champEnLigne.SelectAll(); });
+                else if (clavier) _ = fenetre.Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Flottante.RendreClavier());
             }
         }
     }
@@ -724,6 +788,117 @@ public sealed class Encart
             champSource.Focus();
             if (champSource.Template.FindName("PART_EditableTextBox", champSource) is TextBox t) { t.Focus(); t.SelectAll(); }
         });
+    }
+
+    /// <summary>La référence tapée dans le cadre : celle d'origine si rien n'a changé, sinon relue comme à l'écran.</summary>
+    private Reference? SaisieEnLigne()
+    {
+        var s = champEnLigne.Text.Trim();
+        if (reference is not { } r) return null;
+        if (s == r.Titre) return r;
+        if (s.Length == 0 || (Lire?.Invoke(s) ?? Lire?.Invoke("art. " + s)) is not { } lu) return null;
+        // Le voisinage reste pour classer les résultats sur ce PC.
+        return lu with { Voisinage = r.Voisinage?.ToList() };
+    }
+
+    /// <summary>Regroupe les intitulés par texte, sans « (VD) » ni « v. init. », articles triés ; une ligne vide entre deux textes.</summary>
+    private static string Manquantes(List<string> l)
+    {
+        var groupes = new List<(string texte, List<string> articles)>();
+        var seuls = new List<string>();
+        foreach (var brut in l)
+        {
+            var x = System.Text.RegularExpressions.Regex.Replace(brut, @"\s*\(VD\)|,\s*v\.\s*init\.", "").Trim();
+            var i = x.LastIndexOf(" - art. ", StringComparison.Ordinal);
+            if (i < 0) { if (!seuls.Contains(x)) seuls.Add(x); continue; }
+            var (texte, article) = (x[..i].Trim(), x[(i + 8)..].Trim());
+            var g = groupes.FirstOrDefault(y => y.texte == texte);
+            if (g.texte == null) { g = (texte, new List<string>()); groupes.Add(g); }
+            if (!g.articles.Contains(article)) g.articles.Add(article);
+        }
+        static string Cle(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"\d+", m => m.Value.PadLeft(8, '0'));
+        return string.Join("\n\n", groupes.Select(g => $"{g.texte} : art. {string.Join(", ", g.articles.OrderBy(Cle, StringComparer.Ordinal))}").Concat(seuls));
+    }
+
+    /// <summary>Un i gris dans un rond ; sa bulle s'ouvre sans délai au survol et se ferme quand la souris s'en va.</summary>
+    private static FrameworkElement Information(string bulle) => Infos.Icone(bulle);
+
+    private void MontrerEnvoi()
+    {
+        var r = SaisieEnLigne();
+        var sites = r != null ? Bibliotheque.Sites(r) : null;
+        boutonReessayer.IsEnabled = r != null;
+        boutonEnLigne.IsEnabled = sites != null;
+        boutonEnLigne.Content = sites != null ? $"Chercher sur internet ({sites})" : "Chercher sur internet";
+        champEnLigne.Foreground = r == null ? Theme.Secondaire : Theme.Texte;
+        champEnLigne.CaretBrush = Theme.Texte;
+        champEnLigne.Background = Brushes.Transparent;
+        champEnLigne.SelectionBrush = Theme.Secondaire;
+        ligneEnLigne.Background = Theme.Survol;
+        ligneEnLigne.BorderBrush = Theme.Separateur;
+        boutonReessayer.Template = BoutonPlat(Theme.Separateur);
+        boutonEnLigne.Template = BoutonPlat(Theme.Separateur);
+        boutonReessayer.Background = Brushes.Transparent;
+        boutonEnLigne.Background = Brushes.Transparent;
+        boutonReessayer.Foreground = Theme.Texte;
+        boutonEnLigne.Foreground = Theme.Texte;
+    }
+
+    /// <summary>Un champ sans cadre : la barre autour en tient lieu.</summary>
+    private static ControlTemplate ChampPlat()
+    {
+        var t = new ControlTemplate(typeof(TextBox));
+        var fond = new FrameworkElementFactory(typeof(Border));
+        fond.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        fond.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var hote = new FrameworkElementFactory(typeof(ScrollViewer), "PART_ContentHost");
+        hote.SetValue(ScrollViewer.VerticalAlignmentProperty, VerticalAlignment.Center);
+        hote.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Hidden);
+        hote.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Disabled);
+        fond.AppendChild(hote);
+        t.VisualTree = fond;
+        return t;
+    }
+
+    /// <summary>Bouton à texte, plat et arrondi, un peu plus foncé au survol, comme les icônes de l'encart.</summary>
+    private static ControlTemplate BoutonPlat(Brush survol)
+    {
+        var t = new ControlTemplate(typeof(Button));
+        var fond = new FrameworkElementFactory(typeof(Border), "fond");
+        fond.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        fond.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        fond.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        var c = new FrameworkElementFactory(typeof(ContentPresenter));
+        c.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        c.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        fond.AppendChild(c);
+        t.VisualTree = fond;
+        var dessus = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        dessus.Setters.Add(new Setter(Border.BackgroundProperty, survol, "fond"));
+        t.Triggers.Add(dessus);
+        var inactif = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+        inactif.Setters.Add(new Setter(UIElement.OpacityProperty, 0.4));
+        t.Triggers.Add(inactif);
+        return t;
+    }
+
+    /// <summary>Le clic qui autorise internet, pour cet encart seulement.</summary>
+    private void ChercherEnLigne()
+    {
+        if (cadreEnLigne.Visibility != Visibility.Visible || SaisieEnLigne() is not { } r || Bibliotheque.Sites(r) == null) return;
+        accordEnLigne = true;
+        avantEnLigne = contenu is { Trouve: true } a ? a : null;
+        depuisCadre = true;
+        Charger(r);
+    }
+
+    /// <summary>La référence corrigée, cherchée sur ce PC seulement, comme à l'ouverture.</summary>
+    private void Reessayer()
+    {
+        if (cadreEnLigne.Visibility != Visibility.Visible || SaisieEnLigne() is not { } r) return;
+        accordEnLigne = false;
+        depuisCadre = true;
+        Charger(r);
     }
 
     private void DonnerSource()
@@ -907,7 +1082,9 @@ public sealed class Encart
         pyramide.Visibility = place == null || ancienne != null || enQuestion ? Visibility.Collapsed : Visibility.Visible;
         pyramide.IsEnabled = true;
         if (place is not { } p) return;
-        pyramide.Changer("pyramide", p.etage == null ? null : Theme.Accent);
+        // Grise, elle se remplit par le bas à mesure qu'on remonte dans le plan.
+        pyramide.Changer("pyramide");
+        pyramide.Remplir(p.etage is { } niveau ? (niveau + 1.0) / p.etages.Count : 0);
         var nom = $"l'article {p.article.NumeroLisible}";
         pyramide.ToolTip = p.etage is { } e
             ? p.etages[e].Titre + "\n" + (e + 1 < p.etages.Count ? $"Cliquer pour remonter à : {p.etages[e + 1].Titre}" : $"Cliquer pour revenir à {nom}")
@@ -947,7 +1124,7 @@ public sealed class Encart
         pyramide.IsEnabled = false;
         try
         {
-            var c = e == null ? await bibliotheque.Chercher(r) : await bibliotheque.Groupe(r, voir: voir);
+            var c = e == null ? await bibliotheque.Chercher(r, accordEnLigne) : await bibliotheque.Groupe(r, voir: voir);
             if (numero != demande || !fenetre.IsVisible) return;
             place = (p.article, p.etages, e);
             // La pyramide reste sous la souris : on peut cliquer plusieurs fois de suite.
@@ -1133,7 +1310,7 @@ public sealed class Encart
         }
         var premier = choisis[0];
         var autres = new List<(Correspondance lien, Contenu contenu)>();
-        foreach (var x in choisis) autres.Add((x, await bibliotheque.Chercher(x.Reference(r, BaseLegi.Habituelle))));
+        foreach (var x in choisis) autres.Add((x, await bibliotheque.Chercher(x.Reference(r, BaseLegi.Habituelle), accordEnLigne)));
         (int, int, List<VersionArticle>)? rangs = null;
         // Un seul ancien article : les flèches remontent dans ses propres versions.
         if (autres.Count == 1 && premier.Ancien && autres[0].contenu.Versions is { } vs && autres[0].contenu.Indice is { } dernier)
@@ -1259,7 +1436,7 @@ public sealed class Encart
             var e = x.Explication(r.NumeroLisible);
             return $"{x.Phrase} : {(e.Length > 0 ? char.ToLower(e[0]) + e[1..] : e)}";
         }));
-        comparer.Changer(ancienne == null ? "comparer" : "compare-plein", ancienne == null ? null : Theme.Accent);
+        comparer.Changer(ancienne == null ? "comparer" : "compare-plein");
         comparer.ToolTip = ancienne == null ? (liens.Count == 0 ? "Comparer avec la version précédente" : "Comparer avec une autre version, ou avec un ancien numéro")
             : "Quitter la comparaison\nEn rouge, ce qui a été supprimé ; en vert, ce qui a été ajouté";
         var d = c.Details.ToList();
@@ -1279,18 +1456,33 @@ public sealed class Encart
             lignePeriode.Visibility = choixComparaison.Visibility == Visibility.Collapsed && avant.Visibility == Visibility.Collapsed ? Visibility.Collapsed : Visibility.Visible;
         }
         ligneSource.Visibility = enQuestion ? Visibility.Visible : Visibility.Collapsed;
+        // Le cadre pour corriger la référence et chercher encore, dès que le texte exact manque :
+        // introuvable, panne de réseau, plusieurs arrêts possibles, ou résultat local qu'internet pourrait préciser.
+        bool exact = c.Trouve && c.Candidats is not { Count: > 0 } && c.EnLigne == null;
+        bool cadre = !exact && !enQuestion && ancienne == null && c != attente && c.Groupe == null && !r.EstGroupe;
+        if (cadre && cadreEnLigne.Visibility != Visibility.Visible) champEnLigne.Text = r.Titre;
+        cadreEnLigne.Visibility = cadre ? Visibility.Visible : Visibility.Collapsed;
+        if (cadre) MontrerEnvoi();
         if (r.CodeSuppose == true && r.Code != null) d.Insert(0, "Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.Contexte is { } ctx ? $"\nLu à l'écran : « …{ctx}… »" : ""));
         if (r.Alinea is { } al) d.Add($"Mention de l'alinéa {al}");
 
         titre.Inlines.Clear();
         titre.Inlines.Add(new Run(c.Titre.Replace("n° ", "n° ")) { FontWeight = FontWeights.Bold, FontSize = 15, Foreground = Theme.Texte });
-        // Date inconnue : signalée en rouge aussi, puisqu'on ne peut pas garantir le texte.
+        // Date inconnue : signalée comme une date périmée, puisqu'on ne peut pas garantir le texte.
         var date = c.Fraicheur() ?? (r.EstArticle && c.Trouve && r.Ancien != true && r.Nature != "traite" ? ("(date inconnue)", true) : null);
-        if (date is { } x) titre.Inlines.Add(new Run("  " + x.texte) { FontSize = 12, Foreground = x.perimee ? Theme.Rouge : Theme.Secondaire });
+        // Une date périmée ou inconnue se distingue sans couleur : plus foncée que la date à jour.
+        if (date is { } x) titre.Inlines.Add(new Run("  " + x.texte) { FontSize = 12, Foreground = x.perimee ? Theme.Texte : Theme.Secondaire });
         titre.ToolTip = date?.perimee == true ? (c.HorsVigueur == true ? "Version consultée pour mémoire : les flèches ramènent à la version en vigueur."
             : "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance.") : null;
         details.Text = string.Join("\n", d);
-        details.Visibility = d.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // Correspondances hors de la base : une phrase courte, la liste au survol du (i).
+        bool manque = c.Manquantes is { Count: > 0 } && ancienne == null && !enQuestion;
+        if (manque)
+        {
+            details.Inlines.Add(new Run((d.Count > 0 ? "\n" : "") + "Certaines dispositions liées sont manquantes dans la base locale "));
+            details.Inlines.Add(new InlineUIContainer(Information(Manquantes(c.Manquantes!))) { BaselineAlignment = BaselineAlignment.Center });
+        }
+        details.Visibility = d.Count == 0 && !manque ? Visibility.Collapsed : Visibility.Visible;
 
         renvois = (c.Groupe ?? new()).Select(g => r.Seul(g.Numero)).ToList();
         if (ancienne is { } a2)
@@ -1355,7 +1547,8 @@ public sealed class Encart
             {
                 if (v == texte || v == defilementColonnes || v.Visibility != Visibility.Visible) continue;
                 v.Measure(new Size(v == titre ? titre.MaxWidth : interieur, double.PositiveInfinity));
-                autour += v.DesiredSize.Height + v.Margin.Bottom;
+                // La taille voulue compte déjà la marge de l'élément.
+                autour += v.DesiredSize.Height;
             }
             autour += 8;
             double hauteurTexte;
@@ -1451,6 +1644,7 @@ public sealed class Encart
         double Mesure(FrameworkElement v) { v.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return v.DesiredSize.Width; }
         if (lignePeriode.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(lignePeriode));
         if (ligneSource.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(ligneSource));
+        if (cadreEnLigne.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(ligneEnLigne));
         if (boutons.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(boutons));
         if (sommaire.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(numeros));
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.

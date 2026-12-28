@@ -61,6 +61,7 @@ public sealed class Application
         encart = new Encarts(bibliotheque, d.Codes);
         encart.Completer = (r, s) => d.Completer(r, s);
         encart.Citer = (t, r) => t.Length > 200_000 ? new() : Renvois.Resoudre(d.Detecter(t, ""), t, r);
+        encart.Lire = s => d.Detecter(s, Reglages.CodeParDefaut).FirstOrDefault(x => !x.EstArticle || x.Code != null);
         encart.QuandEchappe = () => recherche.Fermer();
         recherche = new Recherche();
         recherche.Chercher = OuvrirSaisie;
@@ -102,7 +103,8 @@ public sealed class Application
             try
             {
                 var c = await bibliotheque.Chercher(r);
-                if (c.Trouve && c.AVerifier != true)
+                // Un résultat que seul internet pourrait confirmer s'ouvre aussi dans l'encart, avec son lien.
+                if (c.Trouve && c.AVerifier != true && c.EnLigne == null)
                 {
                     PressePapiers.Deposer(c);
                     return true;
@@ -132,24 +134,39 @@ public sealed class Application
         Unique.QuandRelance = () => recherche.Basculer(PositionIcone());
         // Une minuterie, et non une attente : la lecture de l'écran continue pendant que le message attend sa réponse.
         var minuterie = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        minuterie.Tick += (_, _) => { minuterie.Stop(); ProposerPlans(); };
+        minuterie.Tick += (_, _) => { minuterie.Stop(); ProposerPlans(); if (!Preferences.Booleen("sourcesProposees")) ProposerSources(); };
         minuterie.Start();
+    }
+
+    /// <summary>Sans source locale, les textes arrivent en ligne, avec du retard : le téléchargement est proposé une fois, au lancement,
+    /// puis reste dans le menu de l'icône tant que rien n'est installé.</summary>
+    private void ProposerSources()
+    {
+        if (gardien.Presentes.Count > 0 || gardien.EnCours) return;
+        Preferences.Ecrire("sourcesProposees", true);
+        var r = Dialogue.Choisir("Télécharger les textes officiels ?",
+            "Oculuris peut garder les codes, les lois et les arrêts publiés sur ce PC. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
+            + "Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps.",
+            "Télécharger (recommandé)", "Choisir les textes…", "Plus tard");
+        if (r == 0) gardien.Lancer(true);
+        if (r is 0 or 1) MontrerReglages(Reglages.Onglet.Textes);
     }
 
     /// <summary>Version 1.1.0 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.</summary>
     private void ProposerPlans()
     {
-        const string cle = "plansProposes";
-        if (!BaseLegi.Habituelle.SansPlans || Preferences.Booleen(cle)) return;
-        Preferences.Ecrire(cle, true);
-        var r = Dialogue.Demander("Retélécharger les codes et les lois ?",
-            "Les dernières fonctionnalités ont besoin d'une base plus complète :\n\n"
-            + "• la pyramide, qui remonte d'un article à son chapitre, puis au titre et au livre ;\n"
-            + "• le lien vers la page de Légifrance qui contient toute une plage d'articles.\n\n"
-            + "Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
-            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.",
-            "Télécharger", "Plus tard");
-        if (r != true) return;
+        // Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.
+        var b = BaseLegi.Habituelle;
+        var manques = b.Manques;
+        if (manques.Count == 0 || gardien.EnCours) return;
+        var cles = (b.SansPlans ? new[] { "plansProposes" } : Array.Empty<string>()).Concat(b.CodesAbsents.Select(c => "codePropose." + c)).ToList();
+        if (cles.All(c => Preferences.Booleen(c))) return;
+        foreach (var c in cles) Preferences.Ecrire(c, true);
+        var r = Dialogue.Choisir("Retélécharger les codes et les lois ?",
+            "Ta base date d'avant cette version. Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
+            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nLa retélécharger permettra de :",
+            Infos.Lignes(manques), "Télécharger", "Plus tard");
+        if (r != 0) return;
         gardien.CompleterCodes();
         MontrerReglages(Reglages.Onglet.Textes);
     }
@@ -160,6 +177,7 @@ public sealed class Application
     private readonly Forms.ToolStripMenuItem etat = new() { Enabled = false };
     private readonly Forms.ToolStripMenuItem pause = new();
     private readonly Forms.ToolStripMenuItem fermerEncarts = new();
+    private readonly Forms.ToolStripMenuItem telecharger = new() { Text = "Télécharger les textes officiels…" };
     private readonly Forms.ToolStripMenuItem nouveaute = new();
 
     private void CreerIcone()
@@ -168,6 +186,7 @@ public sealed class Application
         DessinerIcone();
         pause.Click += (_, _) => { EnPause = !EnPause; Actualiser(); };
         fermerEncarts.Click += (_, _) => encart.FermerEpingles();
+        telecharger.Click += (_, _) => { if (gardien.EnCours) MontrerReglages(Reglages.Onglet.Textes); else ProposerSources(); };
         nouveaute.Click += (_, _) => miseAJour.Proposer();
         var ouvrirReglages = new Forms.ToolStripMenuItem("Réglages…");
         ouvrirReglages.Click += (_, _) => MontrerReglages();
@@ -175,7 +194,7 @@ public sealed class Application
         redemarrer.Click += (_, _) => Redemarrer();
         var quitter = new Forms.ToolStripMenuItem("Quitter Oculuris");
         quitter.Click += (_, _) => Quitter();
-        options.Items.AddRange(new Forms.ToolStripItem[] { etat, pause, fermerEncarts, nouveaute, new Forms.ToolStripSeparator(), ouvrirReglages, new Forms.ToolStripSeparator(), redemarrer, quitter });
+        options.Items.AddRange(new Forms.ToolStripItem[] { etat, pause, fermerEncarts, nouveaute, telecharger, new Forms.ToolStripSeparator(), ouvrirReglages, new Forms.ToolStripSeparator(), redemarrer, quitter });
         options.Opening += (_, _) => PreparerMenu();
         options.Font = new System.Drawing.Font("Segoe UI", 9f);
         icone.MouseUp += (_, e) =>
@@ -216,6 +235,8 @@ public sealed class Application
         int n = encart.NombreEpingles;
         fermerEncarts.Visible = n > 0;
         fermerEncarts.Text = n == 1 ? "Fermer l'encart épinglé" : $"Fermer les {n} encarts épinglés";
+        telecharger.Visible = gardien.Presentes.Count == 0 || gardien.EnCours;
+        telecharger.Text = gardien.EnCours ? "Voir le téléchargement des textes…" : "Télécharger les textes officiels…";
         nouveaute.Visible = miseAJour.Disponible != null;
         nouveaute.Enabled = !miseAJour.Occupe;
         nouveaute.Text = miseAJour.Occupe ? "Mise à jour en cours…" : $"Mettre à jour vers la version {miseAJour.Disponible?.Version}…";
@@ -385,6 +406,7 @@ public static class Programme
     {
         if (args.Length > 0 && args[0] == "--essai-ocr") { Essais.Ocr(args[1]); return; }
         if (args.Length > 0 && args[0] == "--essai-chercher") { EssaisRecherche.Chercher(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-tests-detecteur") { EssaisDetecteur.Lancer(args[1], args[2], args[3], args[4]); return; }
         if (args.Length > 0 && args[0] == "--essai-verre") { EssaiVerre.Montrer(); return; }
         if (args.Length > 0 && args[0] == "--essai-detecteur") { Essais.Detecteur(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-capture") { Essais.Capture_(args[1]); return; }

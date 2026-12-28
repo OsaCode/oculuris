@@ -19,7 +19,8 @@ public static class Symboles
         "epingle" => "M10,1.8 L14.2,6 M11.8,4.2 L8.6,7.4 M5,6.4 L9.6,11 M7.3,8.7 L2.5,13.5 M5,6.4 C6.4,5.6 8,5.8 8.6,7.4 M9.6,11 C10.4,9.6 10.2,8 8.6,7.4",
         "croix" => "M4,4 L12,12 M12,4 L4,12",
         "comparer" => "M2,3 H14 V13 H2 Z M8,3 V13",
-        "compare-plein" => "M2,3 H7.3 V13 H2 Z M8.7,3 H14 V13 H8.7 Z",
+        // Une reliure assez large pour se voir une fois les deux pages remplies.
+        "compare-plein" => "M2,3 H6.6 V13 H2 Z M9.4,3 H14 V13 H9.4 Z",
         "pyramide" => "M8,2 L1.2,13.5 H14.8 Z M3.4,9.6 H12.6 M5.6,5.9 H10.4",
         "gauche" => "M10,3 L5,8 L10,13",
         "droite" => "M6,3 L11,8 L6,13",
@@ -47,7 +48,7 @@ public static class Symboles
         p.LayoutTransform = new ScaleTransform(taille / 16, taille / 16);
         p.Width = p.Height = 16;
         p.SetBinding(Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Control), 1) });
-        if (nom == "compare-plein") p.SetBinding(Shape.FillProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Control), 1) });
+        if (nom == "compare-plein") p.Fill = Theme.Rempli;
         return p;
     }
 }
@@ -61,7 +62,6 @@ public sealed class BoutonIcone : Button
         Width = Height = 24;
         Padding = new Thickness(0);
         Focusable = false;
-        Cursor = System.Windows.Input.Cursors.Hand;
         Template = Gabarit();
         Foreground = Theme.Secondaire;
         Changer(symbole);
@@ -72,6 +72,22 @@ public sealed class BoutonIcone : Button
     {
         if (symbole != nom) { nom = symbole; Content = Symboles.Dessin(symbole); }
         Foreground = couleur ?? Theme.Secondaire;
+    }
+
+    /// <summary>Remplit le dessin par le bas, en gris foncé, sur la part donnée (0 : vide, 1 : plein).</summary>
+    public void Remplir(double part)
+    {
+        if (Content is not Path p) return;
+        part = Math.Clamp(part, 0, 1);
+        if (part <= 0) { p.Fill = null; return; }
+        var plein = ((SolidColorBrush)Theme.Rempli).Color;
+        var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0, 1) };
+        g.GradientStops.Add(new GradientStop(Colors.Transparent, 0));
+        g.GradientStops.Add(new GradientStop(Colors.Transparent, 1 - part));
+        g.GradientStops.Add(new GradientStop(plein, 1 - part));
+        g.GradientStops.Add(new GradientStop(plein, 1));
+        g.Freeze();
+        p.Fill = g;
     }
 
     private static ControlTemplate? gabarit;
@@ -89,7 +105,7 @@ public sealed class BoutonIcone : Button
         fond.AppendChild(c);
         t.VisualTree = fond;
         var survol = new Trigger { Property = IsMouseOverProperty, Value = true };
-        survol.Setters.Add(new Setter(Border.BackgroundProperty, Theme.Survol, "fond"));
+        survol.Setters.Add(new Setter(Border.BackgroundProperty, Theme.SurvolFonce, "fond"));
         t.Triggers.Add(survol);
         var inactif = new Trigger { Property = IsEnabledProperty, Value = false };
         inactif.Setters.Add(new Setter(OpacityProperty, 0.35));

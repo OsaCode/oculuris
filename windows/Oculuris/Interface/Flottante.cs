@@ -30,13 +30,18 @@ public static class Theme
     public static Brush Texte => Sombre ? Pinceau(242, 242, 242) : Pinceau(28, 28, 30);
     public static Brush Secondaire => Sombre ? Pinceau(168, 168, 172) : Pinceau(110, 110, 115);
     public static Brush Separateur => Sombre ? Pinceau(255, 255, 255, 40) : Pinceau(0, 0, 0, 34);
-    public static Brush Lien => Sombre ? Pinceau(96, 165, 255) : Pinceau(0, 102, 214);
+    /// <summary>Aucune couleur : un lien a la couleur du texte, et se reconnaît à son soulignement.</summary>
+    public static Brush Lien => Texte;
+    /// <summary>Gris foncé : le remplissage des icônes actives, qui restent grises.</summary>
+    public static Brush Rempli => Sombre ? Pinceau(205, 205, 210) : Pinceau(80, 80, 85);
     public static Brush Accent => Pinceau(Couleurs.Accent.R, Couleurs.Accent.G, Couleurs.Accent.B);
     public static Brush Rouge => Sombre ? Pinceau(255, 105, 97) : Pinceau(196, 40, 28);
     public static Brush Vert => Sombre ? Pinceau(48, 209, 88) : Pinceau(22, 128, 52);
     /// <summary>Fond des fenêtres, comme windowBackgroundColor sur Mac.</summary>
     public static Color Fond => Sombre ? Color.FromRgb(50, 50, 52) : Color.FromRgb(246, 246, 247);
     public static Brush Survol => Sombre ? Pinceau(255, 255, 255, 26) : Pinceau(0, 0, 0, 18);
+    /// <summary>Le fond d'une icône survolée : assez sombre pour qu'on voie qu'elle réagit.</summary>
+    public static Brush SurvolFonce => Sombre ? Pinceau(255, 255, 255, 46) : Pinceau(0, 0, 0, 36);
 
     public static readonly FontFamily Systeme = new("Segoe UI Variable Text, Segoe UI");
     /// <summary>Le texte des articles et des arrêts, comme sur Mac.</summary>

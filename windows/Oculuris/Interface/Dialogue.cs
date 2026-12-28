@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.Diagnostics;
 using System.Windows;
@@ -10,9 +11,16 @@ namespace Oculuris;
 public static class Dialogue
 {
     /// <summary>Vrai : premier bouton. Faux : second. Null : fermée sans répondre.</summary>
-    public static bool? Demander(string titre, string texte, string oui, string? non)
+    public static bool? Demander(string titre, string texte, string oui, string? non) =>
+        (non == null ? Choisir(titre, texte, oui) : Choisir(titre, texte, oui, non)) switch { 0 => true, 1 => false, _ => null };
+
+    /// <summary>Le numéro du bouton choisi, ou -1 si la fenêtre est fermée sans répondre. Le premier est celui par défaut, à droite.</summary>
+    public static int Choisir(string titre, string texte, params string[] choix) => Choisir(titre, texte, null, choix);
+
+    /// <summary>Avec `suite` sous le texte, par exemple des lignes à icône d'information.</summary>
+    public static int Choisir(string titre, string texte, UIElement? suite, params string[] choix)
     {
-        bool? reponse = null;
+        int reponse = -1;
         var f = new Window
         {
             Title = "Oculuris", SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterScreen,
@@ -26,25 +34,60 @@ public static class Dialogue
         tete.Children.Add(image);
         tete.Children.Add(new TextBlock { Text = titre, FontSize = 15, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Texte, VerticalAlignment = VerticalAlignment.Center });
         pile.Children.Add(tete);
-        if (texte.Length > 0) pile.Children.Add(new TextBlock { Text = texte, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Texte, Margin = new Thickness(0, 0, 0, 18) });
+        if (texte.Length > 0) pile.Children.Add(new TextBlock { Text = texte, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Theme.Texte, Margin = new Thickness(0, 0, 0, suite == null ? 18 : 8) });
+        if (suite is FrameworkElement s) { s.Margin = new Thickness(0, 0, 0, 18); pile.Children.Add(s); }
         var boutons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        if (non != null)
+        Button? o = null;
+        // De droite à gauche : le premier choix, celui par défaut, à droite ; Échap vaut le dernier.
+        for (int i = choix.Length - 1; i >= 0; i--)
         {
-            var b = new Button { Content = non, MinWidth = 96, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
-            b.Click += (_, _) => { reponse = false; f.Close(); };
+            int k = i;
+            var b = new Button { Content = choix[i], MinWidth = 96, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, i == 0 ? 0 : 8, 0), IsDefault = i == 0, IsCancel = i == choix.Length - 1 };
+            b.Click += (_, _) => { reponse = k; f.Close(); };
             boutons.Children.Add(b);
+            if (i == 0) o = b;
         }
-        var o = new Button { Content = oui, MinWidth = 96, Padding = new Thickness(12, 4, 12, 4), IsDefault = true, IsCancel = non == null };
-        o.Click += (_, _) => { reponse = true; f.Close(); };
-        boutons.Children.Add(o);
         pile.Children.Add(boutons);
         f.Content = pile;
-        f.Loaded += (_, _) => { f.Activate(); o.Focus(); };
+        f.Loaded += (_, _) => { f.Activate(); o?.Focus(); };
         f.ShowDialog();
         return reponse;
     }
 
     public static void Dire(string titre, string texte) => Demander(titre, texte, "OK", null);
+}
+
+/// <summary>Petit « i » cerclé : son détail s'affiche au survol, sans délai.</summary>
+public static class Infos
+{
+    public static FrameworkElement Icone(string bulle, double taille = 13)
+    {
+        var rond = new Border
+        {
+            Width = taille, Height = taille, CornerRadius = new CornerRadius(taille / 2), BorderThickness = new Thickness(1), BorderBrush = Theme.Secondaire,
+            Background = Brushes.Transparent, Margin = new Thickness(4, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { Text = "i", FontFamily = Theme.Systeme, FontSize = taille * 0.7, FontWeight = FontWeights.Bold, Foreground = Theme.Secondaire, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, -1, 0, 0) },
+            ToolTip = new ToolTip { Content = new TextBlock { Text = bulle, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, FontFamily = Theme.Systeme, FontSize = 12 } },
+        };
+        ToolTipService.SetInitialShowDelay(rond, 0);
+        ToolTipService.SetBetweenShowDelay(rond, 0);
+        ToolTipService.SetShowDuration(rond, int.MaxValue);
+        return rond;
+    }
+
+    /// <summary>Une ligne courte par nouveauté, suivie de l'icône qui en donne le détail.</summary>
+    public static StackPanel Lignes(IEnumerable<(string texte, List<string> detail)> l, string avant = "• ", double taille = 13, Brush? couleur = null)
+    {
+        var pile = new StackPanel();
+        foreach (var (t, d) in l)
+        {
+            var ligne = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
+            ligne.Children.Add(new TextBlock { Text = avant + t, FontSize = taille, Foreground = couleur ?? Theme.Texte, VerticalAlignment = VerticalAlignment.Center });
+            ligne.Children.Add(Icone(string.Join("\n", d), taille));
+            pile.Children.Add(ligne);
+        }
+        return pile;
+    }
 }
 
 public static class Liens
