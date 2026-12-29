@@ -13,6 +13,102 @@ Elle reconnaît les écritures complètes et abrégées : `article 637 code civi
 
 **Une philosophie local-first.** Oculuris vise à vous permettre de vous passer d'internet le plus possible, pour ne pas exposer votre activité en ligne : les textes officiels sont gardés et cherchés sur votre ordinateur. En contrepartie, ils y occupent quelques Go ([place nécessaire](#place-nécessaire)).
 
+<details>
+<summary><b>Illustrations</b></summary>
+
+Les encarts, d'après la référence lue à l'écran. Cliquez sur une image pour l'agrandir.
+
+<table>
+<tr><th>Mac</th><th>Windows</th></tr>
+<tr><th colspan="2">Article de code : <code>art. 1240 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/article.png" width="420" alt="Article de code, sur Mac"></td>
+<td><img src="images/encarts/windows/article.png" width="420" alt="Article de code, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Version antérieure d'un article : <code>art. L. 1132-1 C. trav.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/version.png" width="420" alt="Version antérieure d'un article, sur Mac"></td>
+<td><img src="images/encarts/windows/version.png" width="420" alt="Version antérieure d'un article, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Comparaison de deux versions : <code>art. 37 de la loi n° 91-647</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/versions.png" width="420" alt="Comparaison de deux versions, sur Mac"></td>
+<td><img src="images/encarts/windows/versions.png" width="420" alt="Comparaison de deux versions, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Comparaison avec l'ancien article : <code>art. 1240 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/correspondance.png" width="420" alt="Comparaison avec l'ancien article, sur Mac"></td>
+<td><img src="images/encarts/windows/correspondance.png" width="420" alt="Comparaison avec l'ancien article, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Plage d'articles : <code>art. 1103 à 1105 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/plage.png" width="420" alt="Plage d'articles, sur Mac"></td>
+<td><img src="images/encarts/windows/plage.png" width="420" alt="Plage d'articles, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Partie du code où se trouve l'article : <code>art. 1240 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/partie.png" width="420" alt="Partie du code où se trouve l'article, sur Mac"></td>
+<td><img src="images/encarts/windows/partie.png" width="420" alt="Partie du code où se trouve l'article, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Article d'une loi : <code>art. 37 de la loi n° 91-647</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/loi.png" width="420" alt="Article d'une loi, sur Mac"></td>
+<td><img src="images/encarts/windows/loi.png" width="420" alt="Article d'une loi, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Article d'une convention : <code>art. 8 CEDH</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/convention.png" width="420" alt="Article d'une convention, sur Mac"></td>
+<td><img src="images/encarts/windows/convention.png" width="420" alt="Article d'une convention, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Code non précisé : <code>article 1240</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/question.png" width="420" alt="Code non précisé, sur Mac"></td>
+<td><img src="images/encarts/windows/question.png" width="420" alt="Code non précisé, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Arrêt de la Cour de cassation : <code>Ass. plén., 6 oct. 2006, n° 05-13.255</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/cassation.png" width="420" alt="Arrêt de la Cour de cassation, sur Mac"></td>
+<td><img src="images/encarts/windows/cassation.png" width="420" alt="Arrêt de la Cour de cassation, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Décision du Conseil d'État : <code>CE, ass., 20 oct. 1989, Nicolo, n° 108243</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/etat.png" width="420" alt="Décision du Conseil d'État, sur Mac"></td>
+<td><img src="images/encarts/windows/etat.png" width="420" alt="Décision du Conseil d'État, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Décision du Conseil constitutionnel : <code>Cons. const., n° 71-44 DC</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/constit.png" width="420" alt="Décision du Conseil constitutionnel, sur Mac"></td>
+<td><img src="images/encarts/windows/constit.png" width="420" alt="Décision du Conseil constitutionnel, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Plusieurs arrêts possibles : <code>Civ. 1re, 12 janv. 2022</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/choix.png" width="420" alt="Plusieurs arrêts possibles, sur Mac"></td>
+<td><img src="images/encarts/windows/choix.png" width="420" alt="Plusieurs arrêts possibles, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Article absent de la source installée : <code>art. 9999 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/introuvable.png" width="420" alt="Article absent de la source installée, sur Mac"></td>
+<td><img src="images/encarts/windows/introuvable.png" width="420" alt="Article absent de la source installée, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Source non installée : <code>art. 1240 C. civ.</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/absente.png" width="420" alt="Source non installée, sur Mac"></td>
+<td><img src="images/encarts/windows/absente.png" width="420" alt="Source non installée, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Arrêt de la CJUE : <code>CJUE, 13 mai 2014, Google Spain, C-131/12</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/cjue.png" width="420" alt="Arrêt de la CJUE, sur Mac"></td>
+<td><img src="images/encarts/windows/cjue.png" width="420" alt="Arrêt de la CJUE, sur Windows"></td>
+</tr>
+<tr><th colspan="2">Arrêt de la CourEDH : <code>CEDH, 9 oct. 1979, Airey c. Irlande, n° 6289/73</code></th></tr>
+<tr valign="top">
+<td><img src="images/encarts/mac/cedh.png" width="420" alt="Arrêt de la CourEDH, sur Mac"></td>
+<td><img src="images/encarts/windows/cedh.png" width="420" alt="Arrêt de la CourEDH, sur Windows"></td>
+</tr>
+</table>
+
+</details>
+
 ## Installation
 
 Cliquez sur votre système pour afficher les étapes.
@@ -114,7 +210,7 @@ Pour désinstaller : **Paramètres**, **Applications**, **Applications installé
 
 </details>
 
-> ⚠️ **Acceptez les textes officiels.** À la première ouverture, Oculuris propose de télécharger les codes, les lois, les arrêts publiés et, sur Mac, les arrêts européens : répondez **Télécharger (recommandé)**. Les textes s'ouvrent ensuite aussitôt, même hors connexion, avec leurs versions antérieures. Sans eux, chaque texte est cherché en ligne. Le téléchargement pèse environ 2,9 Go sur Mac, 1,5 Go sur Windows, et se fait en arrière-plan ; s'il est interrompu, il reprend à l'ouverture suivante. Vous avez répondu « Plus tard » ? Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), puis **Télécharger les textes officiels…**. Le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
+> ⚠️ **Acceptez les textes officiels.** À la première ouverture, Oculuris propose de télécharger les codes, les lois, les arrêts publiés et les arrêts européens : répondez **Télécharger (recommandé)**. Les textes s'ouvrent ensuite aussitôt, même hors connexion, avec leurs versions antérieures. Sans eux, chaque texte demande un clic sur **Chercher sur internet**. Le téléchargement pèse environ 2,9 Go et se fait en arrière-plan ; s'il est interrompu, il reprend à l'ouverture suivante. Vous avez répondu « Plus tard » ? Faites un clic droit sur l'icône d'Oculuris (barre des menus sur Mac, zone de notification sur Windows), puis **Télécharger les textes officiels…**. Le détail est dans [Place nécessaire](#place-nécessaire) et [Sources locales](#sources-locales-recommandées).
 
 ## Place nécessaire
 
@@ -127,16 +223,16 @@ Sans source locale, Oculuris prend moins de 10 Mo, plus les textes consultés, g
 | Convention européenne des droits de l'homme | 102 ko | 1 Mo (estimation) |
 | Traités et Charte de l'Union | 688 ko | 2 Mo (estimation) |
 | Règlements et directives de l'Union | 8,8 Mo | 30 Mo (estimation) |
-| Arrêts de la CJUE, liste (Mac) | 16,1 Mo | 16 Mo |
-| Arrêts de la CJUE, tous les textes (Mac) | 340 Mo | 1,2 Go (estimation) |
-| Arrêts de la CourEDH, liste (Mac) | 5,4 Mo | 1 Mo |
-| Arrêts de la CourEDH, tous les textes (Mac) | 165 Mo | 220 Mo (estimation) |
+| Arrêts de la CJUE, liste | 16,1 Mo | 16 Mo |
+| Arrêts de la CJUE, tous les textes | 340 Mo (Windows : 520 Mo) | 1,2 Go (estimation) |
+| Arrêts de la CourEDH, liste | 5,4 Mo | 1 Mo |
+| Arrêts de la CourEDH, tous les textes | 165 Mo (Windows : 250 Mo) | 220 Mo (estimation) |
 | Codes, lois et anciens numéros | 1,01 Go | 1,2 Go |
 | Cour de cassation, arrêts publiés | 606,2 Mo | 250 Mo |
 | *Cour de cassation, arrêts inédits* | 1,4 Go | 660 Mo |
 | *Jurisprudence administrative* : Conseil d'État, Tribunal des conflits et cours administratives d'appel | 2,65 Go (681,6 Mo sans les cours d'appel) | 1,2 Go |
-| **Sources cochées par défaut** (hors italique) | **2,2 Go** (Windows : 1,7 Go) | **2,9 Go** (Windows : 1,5 Go) |
-| **Toutes les sources** | **6,2 Go** (Windows : 5,71 Go) | **4,8 Go** (Windows : 3,4 Go) |
+| **Sources cochées par défaut** (hors italique) | **2,2 Go** (Windows : 2,5 Go) | **2,9 Go** |
+| **Toutes les sources** | **6,2 Go** (Windows : 6,5 Go) | **4,8 Go** |
 
 Tailles relevées en décembre 2026, sauf mention contraire. L'onglet **Textes et sources** des réglages affiche la taille réelle. Prévoyez 5 Go libres pendant leur installation, car l'archive et la base coexistent un moment.
 
@@ -172,7 +268,7 @@ L'onglet **Copiage** fait l'inverse : cochez **Personnaliser**, puis choisissez 
 
 ## Vie privée
 
-La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, le texte est lu dans les sources locales. Si elles ne sont pas installées, ou si vous cliquez sur **Chercher sur internet**, seule la référence part vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et les sites officiels d'où viennent les textes si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
+La lecture de l'écran se fait sur le Mac, avec la reconnaissance de texte de macOS. Aucune image n'est enregistrée ni envoyée. Quand on clique sur une loupe, le texte est lu dans les sources locales. Rien n'est cherché en ligne sans un clic sur **Chercher sur internet** ; seule la référence part alors vers la source interrogée. Oculuris interroge aussi GitHub une fois par jour pour savoir s'il existe une nouvelle version, et les sites officiels d'où viennent les textes si des sources locales sont installées. Les textes consultés sont gardés deux semaines par défaut dans `~/Library/Application Support/Oculuris`.
 
 ### Arrêts sans numéro de pourvoi
 
@@ -188,11 +284,9 @@ L'arrêt que vous choisissez est retenu pour cette date et cette chambre. **Copi
 
 ### Arrêts européens
 
-**Sur Mac seulement pour l'instant** : la version Windows ignore ces arrêts.
-
 Oculuris reconnaît les arrêts de la Cour de justice de l'Union (CJCE, puis CJUE), de son Tribunal et de la Cour européenne des droits de l'homme : « CJUE, 26 mars 2015, C More Entertainment, C-279/13 », « CJCE, 31 janv. 1984, Luisi et Carbone, aff. 286/82 », « CEDH, 10 nov. 2015, Couderc c. France, n° 40454/07 ». Une cinquantaine de grands arrêts se reconnaissent aussi à leur nom : « l'arrêt Costa c. ENEL ».
 
-La liste des arrêts, installée sur votre ordinateur, retrouve l'arrêt par son numéro, vérifié avec la date. Sans numéro, le nom et la date suffisent souvent ; sinon, l'encart propose les arrêts du jour. Les textes en français sont téléchargés aussi, sauf si vous décochez **Tous les textes** dans les réglages. S'il en manque un, un clic sur **Chercher sur internet** le demande au site officiel de la cour, puis il est gardé (sans clic si la liste n'est pas installée).
+La liste des arrêts, installée sur votre ordinateur, retrouve l'arrêt par son numéro, vérifié avec la date. Sans numéro, le nom et la date suffisent souvent ; sinon, l'encart propose les arrêts du jour. Les textes en français sont téléchargés aussi, sauf si vous décochez **Tous les textes** dans les réglages. S'il en manque un, un clic sur **Chercher sur internet** le demande au site officiel de la cour, puis il est gardé.
 
 Plus de la moitié des arrêts de la Cour européenne des droits de l'homme n'ont pas de texte français officiel : l'encart le dit et donne le lien. C'est aussi le cas d'environ 1 460 arrêts du Tribunal de l'Union, surtout des années 2010. Les ordonnances, les décisions d'irrecevabilité et les conclusions des avocats généraux ne sont pas prises en charge.
 
@@ -206,7 +300,7 @@ Oculuris reconnaît « article 37 de la loi n° 91-647 du 10 juillet 1991 », «
 
 Il reconnaît aussi « art. 6 § 1 CEDH », « art. 1er du Protocole n° 1 », « art. 101 TFUE », « art. 47 de la Charte », « art. 4 DDHC » et « al. 8 du Préambule de 1946 ». La Déclaration de 1789 et le Préambule de 1946 sont livrés avec l'application ; les autres textes viennent de l'Office des publications de l'Union européenne, de la Cour européenne des droits de l'homme et, pour la Constitution, du Conseil constitutionnel.
 
-Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac se télécharge depuis l'encart, d'un clic sur **Chercher sur internet**, puis il est gardé (sans clic si aucune source de l'Union n'est installée). La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
+Pour les règlements et directives, écrivez le numéro ou le nom courant : « art. 17 RGPD », « art. 7 du règlement (UE) n° 1215/2012 », « art. 5 Bruxelles I bis », « art. 6 bis de la directive 2011/83/UE ». Oculuris affiche la dernière version consolidée applicable et sa date. Un acte absent du Mac se télécharge depuis l'encart, d'un clic sur **Chercher sur internet**, puis il est gardé, ou seulement jusqu'à la fermeture d'Oculuris si aucune source de l'Union n'est installée. La liste des actes installés d'office est `ACTES`, dans `detecteur.js`.
 
 Pour un article cité sans code ni loi, Oculuris **demande la source au clic** : la loupe s'affiche, et l'encart demande d'où vient l'article (« code civil », « cciv », « loi n° 85-677 »…). Les réglages permettent aussi d'ignorer ces articles, ou de les rattacher toujours au même code.
 
@@ -221,8 +315,8 @@ Dans les réglages, onglet **Textes et sources**, cochez les textes à garder su
 | Normes de la CEDH | Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16 |
 | Union européenne : traités et Charte | TUE, TFUE, Charte des droits fondamentaux |
 | Union européenne : règlements et directives | 74 actes de l'Union parmi les plus cités (RGPD, Rome I et II, Bruxelles I bis, consommation, travail, concurrence, numérique…), et tous ceux que vous ouvrez |
-| Arrêts de la CJUE (Mac) | liste des arrêts de la Cour de justice et du Tribunal de l'Union depuis 1954, et tous leurs textes français |
-| Arrêts de la CourEDH (Mac) | liste des arrêts de la Cour européenne des droits de l'homme, et tous leurs textes français |
+| Arrêts de la CJUE | liste des arrêts de la Cour de justice et du Tribunal de l'Union depuis 1954, et tous leurs textes français |
+| Arrêts de la CourEDH | liste des arrêts de la Cour européenne des droits de l'homme, et tous leurs textes français |
 | Codes, lois, anciens numéros | codes ; Constitution, lois, ordonnances et décrets en vigueur ; avec leurs versions antérieures ; correspondances entre anciens et nouveaux articles |
 | CE et TC, CAA | Conseil d'État, Tribunal des conflits, cours administratives d'appel |
 | Arrêts publiés | Cour de cassation, arrêts publiés au Bulletin |
@@ -236,7 +330,7 @@ Les sources locales apportent :
 - une consultation immédiate, même hors connexion ;
 - toutes les versions antérieures des articles, avec deux flèches pour passer de l'une à l'autre.
 
-**Internet seulement si vous le demandez.** Quand une source est installée, Oculuris ne cherche plus ses textes en ligne de lui-même. S'il ne trouve pas un article ou un arrêt, ou s'il propose plusieurs arrêts possibles, l'encart affiche la référence dans un champ que vous pouvez corriger. **Réessayer en local** (**Réessayer** sur Windows), ou la touche Entrée, la cherche de nouveau sur votre ordinateur ; **Chercher sur internet** l'envoie aux sites nommés sur le bouton : rien ne part sans ce clic. Le texte autour de la mention reste toujours sur votre ordinateur ; il sert seulement à classer les résultats. Les sources non installées, elles, restent cherchées en ligne automatiquement.
+**Internet seulement si vous le demandez.** Oculuris ne cherche jamais un texte en ligne de lui-même, même quand sa source n'est pas installée. S'il ne trouve pas un article ou un arrêt, ou s'il propose plusieurs arrêts possibles, l'encart affiche la référence dans un champ que vous pouvez corriger. **Réessayer en local**, ou la touche Entrée, la cherche de nouveau sur votre ordinateur ; **Chercher sur internet** l'envoie aux sites nommés sur le bouton : rien ne part sans ce clic. Le texte autour de la mention reste toujours sur votre ordinateur ; il sert seulement à classer les résultats.
 
 Un téléchargement interrompu reprend où il s'est arrêté. Décocher une source puis cliquer sur le même bouton la retire du Mac.
 
@@ -261,7 +355,7 @@ Aucun de ces textes n'est inclus dans ce dépôt ; ils gardent leurs propres lic
 
 - L'accès PISTE n'a pas encore été testé avec de vrais identifiants.
 - Les traités de l'Union sont donnés dans leur version consolidée de 2016. Pour les règlements et directives, les annexes et les considérants ne sont pas affichés, et une version consolidée n'a pas de valeur officielle : seul le Journal officiel fait foi.
-- Les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge. Sur Windows, les arrêts de la CJUE et de la CourEDH non plus.
+- Les cours d'appel judiciaires et les tribunaux ne sont pas pris en charge.
 - Les arrêts de la Cour européenne des droits de l'homme viennent de l'accès qu'utilise le site HUDOC lui-même : s'il change, il faudra une mise à jour d'Oculuris.
 - Les arrêtés, et les lois, ordonnances et décrets entièrement abrogés, ne sont pas dans la base installée.
 - Les versions antérieures des articles demandent la source locale ou un accès PISTE.

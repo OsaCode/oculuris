@@ -158,8 +158,22 @@ enum SiteEurope {
     static func adresse(_ a: ArretEurope) -> String { a.juge == "CEDH" ? "https://hudoc.echr.coe.int/app/conversion/docx/html/body?library=ECHR&id=\(a.id)" : "https://publications.europa.eu/resource/celex/" + a.id.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29") }
     static let entetes = ["-H", "Accept: application/xhtml+xml, text/html", "-H", "Accept-Language: fra"]
 
+    /// Pour certains arrêts, l'Office des publications répond par une page qui propose plusieurs documents (« 300 Multiple-Choice »).
+    private static func choix(_ d: Data) -> [String] {
+        guard d.prefix(200).range(of: Data("300 Multiple-Choice".utf8)) != nil else { return [] }
+        return capture("href=\"https?://publications\\.europa\\.eu/(resource/cellar/[0-9a-f.-]+/DOC_\\d+)\"", String(decoding: d, as: UTF8.self)).prefix(6).map { "https://publications.europa.eu/" + $0[1] }
+    }
+
     static func texte(_ a: ArretEurope) throws -> String {
-        guard let t = miseEnForme(try lire(entetes + [adresse(a)]), a.juge) else { throw Erreur("le site officiel n'a pas donné le texte de cet arrêt") }
+        let d = try lire(entetes + [adresse(a)]), documents = choix(d)
+        var t = documents.isEmpty ? miseEnForme(d, a.juge) : nil
+        if !documents.isEmpty {
+            // Deux copies de l'arrêt, ou l'arrêt et le rapport d'audience : seul l'arrêt a un dispositif. Entre deux copies, la plus complète.
+            let l = try documents.compactMap { miseEnForme(try lire(entetes + [$0]), a.juge) }
+            let arrets = l.filter { dispositif($0) != nil }
+            t = (arrets.isEmpty ? l : arrets).max { $0.count < $1.count }
+        }
+        guard let t else { throw Erreur("le site officiel n'a pas donné le texte de cet arrêt") }
         return t
     }
 
@@ -184,17 +198,20 @@ enum SiteEurope {
             Thread.sleep(forTimeInterval: 0.05)
         }
         nonisolated(unsafe) var lus = [String?](repeating: nil, count: l.count)
+        nonisolated(unsafe) var aChoisir = false
         let verrou = NSLock()
         DispatchQueue.concurrentPerform(iterations: l.count) { i in
             // Sans cela, la mémoire de chaque lecture s'accumule pendant tout le téléchargement.
             enLiberant {
-                guard let d = try? Data(contentsOf: tmp.appendingPathComponent("\(i)")), let t = miseEnForme(d, l[i].juge) else { return }
+                guard let d = try? Data(contentsOf: tmp.appendingPathComponent("\(i)")) else { return }
+                guard choix(d).isEmpty else { return verrou.withLock { aChoisir = true } }
+                guard let t = miseEnForme(d, l[i].juge) else { return }
                 verrou.withLock { lus[i] = t }
             }
         }
         let manquants = l.indices.filter { lus[$0] == nil }
         // Tout manque : le site est en panne, inutile d'insister document par document.
-        if manquants.count < l.count {
+        if manquants.count < l.count || aChoisir {
             for i in manquants {
                 if Task.isCancelled { throw CancellationError() }
                 lus[i] = try? texte(l[i])

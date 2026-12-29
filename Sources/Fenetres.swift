@@ -879,6 +879,11 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
     private var titresGroupe: [NSRange] = []
     private let copierReference = NSButton(title: "Copier la référence", target: nil, action: nil)
     private let hauteurTexte: NSLayoutConstraint
+    /// Au moins une ligne de texte, sauf quand l'encart ne fait que demander le code.
+    private let texteAuMoins: NSLayoutConstraint
+    private let pile = NSStackView()
+    /// La question prend toute la largeur ; cachée, elle ne doit pas empêcher l'encart de rétrécir.
+    private lazy var largeurSource = ligneSource.widthAnchor.constraint(equalTo: pile.widthAnchor)
     private let largeurFenetre: NSLayoutConstraint
     private let verre: NSView
     private let voile = VueVoile()
@@ -899,6 +904,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         // Priorités basses : elles donnent la taille de départ, mais cèdent quand on étire la fenêtre.
         hauteurTexte = defilement.heightAnchor.constraint(equalToConstant: 60)
         hauteurTexte.priority = NSLayoutConstraint.Priority(250)
+        texteAuMoins = defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24)
         verre = Verre.installer(dans: fenetre)
         largeurFenetre = fond.widthAnchor.constraint(equalToConstant: 420)
         largeurFenetre.priority = NSLayoutConstraint.Priority(490)
@@ -1011,7 +1017,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         champSource.placeholderString = "code civil, cciv, loi n° 85-677…"
         // Entrée ou un choix dans la liste lancent la recherche, pas un simple clic ailleurs.
         champSource.cell?.sendsActionOnEndEditing = false
-        champSource.widthAnchor.constraint(equalToConstant: 250).isActive = true
+        // 250 points au départ, puis le champ suit la largeur de l'encart.
+        let largeurChamp = champSource.widthAnchor.constraint(equalToConstant: 250)
+        largeurChamp.priority = NSLayoutConstraint.Priority(100)
+        champSource.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
+        champSource.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(90), for: .horizontal)
+        boutonSource.setContentHuggingPriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([largeurChamp, champSource.widthAnchor.constraint(greaterThanOrEqualToConstant: 170)])
         for c in [champSource, boutonSource] as [NSControl] {
             c.target = self
             c.action = #selector(donnerSource)
@@ -1046,7 +1058,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             numeros.leadingAnchor.constraint(equalTo: sommaire.contentView.leadingAnchor), numeros.topAnchor.constraint(equalTo: sommaire.contentView.topAnchor),
             sommaire.heightAnchor.constraint(equalToConstant: Self.hautSommaire),
         ])
-        let pile = NSStackView(views: [titre, lignePeriode, details, ligneManques, sommaire, ligneSource, defilement, champInternet, boutons])
+        for v in [titre, lignePeriode, details, ligneManques, sommaire, ligneSource, defilement, champInternet, boutons] as [NSView] { pile.addArrangedSubview(v) }
         pile.orientation = .vertical
         // Par défaut, la pile laisse la place libre en bas au lieu d'étirer le texte.
         pile.distribution = .fill
@@ -1066,7 +1078,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             pile.topAnchor.constraint(equalTo: fond.topAnchor, constant: 14),
             pile.bottomAnchor.constraint(equalTo: fond.bottomAnchor, constant: -14),
             defilement.widthAnchor.constraint(equalTo: pile.widthAnchor), champInternet.widthAnchor.constraint(equalTo: pile.widthAnchor), champInternet.heightAnchor.constraint(equalTo: boutonReessayer.heightAnchor), sommaire.widthAnchor.constraint(equalTo: pile.widthAnchor),
-            defilement.heightAnchor.constraint(greaterThanOrEqualToConstant: 24),
+            texteAuMoins,
             hauteurTexte, largeurFenetre,
         ])
         for (b, action) in [(epingle, #selector(cliquerEpingle)), (comparer, #selector(basculerComparaison)), (horloge, #selector(ouvrirCorrespondances)), (pyramide, #selector(monter)),
@@ -1111,7 +1123,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             self.retirerMarge()
             // Le titre et les précisions gardent leur place : seul le texte peut se réduire, jusqu'à une ligne.
             let mini = self.fenetre.contentMinSize, fixe = self.cadre.height - self.defilement.frame.height
-            self.etirement = (self.cadre, NSSize(width: mini.width, height: min(self.cadre.height, max(mini.height, fixe + 24))))
+            self.etirement = (self.cadre, NSSize(width: mini.width, height: min(self.cadre.height, max(mini.height, fixe + self.texteAuMoins.constant))))
         }
         bordures.etirer = { [weak self] cotes, d in
             guard let self, let depart = self.etirement else { return }
@@ -1910,6 +1922,15 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             lignePeriode.isHidden = choixComparaison.isHidden && avant.isHidden
         }
         ligneSource.isHidden = !enQuestion
+        largeurSource.isActive = enQuestion
+        // Rien à lire : la zone de texte, vide, passe sous le titre. Étiré, l'encart garde ainsi la question et son champ en bas.
+        texteAuMoins.constant = enQuestion ? 0 : 24
+        let place = enQuestion ? 1 : pile.arrangedSubviews.count - 3
+        if pile.arrangedSubviews.firstIndex(of: defilement) != place {
+            pile.removeArrangedSubview(defilement)
+            pile.insertArrangedSubview(defilement, at: place)
+        }
+        pile.setCustomSpacing(enQuestion ? 0 : pile.spacing, after: defilement)
         if r.codeSuppose == true, r.code != nil { d.insert("Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.contexte.map { "\nLu à l'écran : « …\($0)… »" } ?? ""), at: 0) }
         if let a = r.alinea { d.append("Mention de l'alinéa \(a)") }
         let t = NSMutableAttributedString(string: c.titre.replacingOccurrences(of: "n° ", with: "n°\u{a0}"), attributes: [.font: NSFont.boldSystemFont(ofSize: 15), .foregroundColor: NSColor.labelColor])
@@ -1968,7 +1989,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         let hautDetails = d.isEmpty ? 0 : details.intrinsicContentSize.height + 8
         let hautPeriode = lignePeriode.isHidden ? 0 : lignePeriode.fittingSize.height + 8
         let autour = 14 + titre.intrinsicContentSize.height + 8 + hautPeriode + hautDetails + (ligneManques.isHidden ? 0 : ligneManques.fittingSize.height + 8) + (sommaire.isHidden ? 0 : Self.hautSommaire + 8)
-            + (internetCache ? 0 : boutonReessayer.fittingSize.height + 8) + (enQuestion ? ligneSource.fittingSize.height + 8 : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
+            + (internetCache ? 0 : boutonReessayer.fittingSize.height + 8) + (enQuestion ? ligneSource.fittingSize.height : boutons.isHidden ? 0 : boutons.fittingSize.height + 8) + 14
         var limite: CGFloat = 0
         if ancienne != nil {
             defilement.hasVerticalScroller = true
@@ -1979,13 +2000,13 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
             let plafond = etiree?.hauteurTexte ?? max(Self.texteMinimum, ecran.height * LimitesEncart.hauteur - autour)
             let besoin = mesurer(largeur - 32).hauteur
             limite = plafond
-            hauteurTexte.constant = min(plafond, besoin)
+            hauteurTexte.constant = enQuestion ? etiree?.hauteurTexte ?? 0 : min(plafond, besoin)
             // Un texte qui tient en entier n'a pas de barre : sa place obligerait à passer à la ligne, donc à défiler.
             defilement.hasVerticalScroller = besoin > plafond
         }
         fenetre.contentView?.layoutSubtreeIfNeeded()
         // Un texte court garde un encart court, même après un long arrêt.
-        let taille = NSSize(width: largeur, height: min(max(autour + hauteurTexte.constant, enQuestion ? 120 : 96), ecran.height - 16))
+        let taille = NSSize(width: largeur, height: min(max(autour + hauteurTexte.constant, 96), ecran.height - 16))
         var x = ancre.minX
         var y = ancre.minY - taille.height - 22
         if y < ecran.minY + 8 { y = ancre.maxY + 6 }
@@ -2030,7 +2051,7 @@ final class Encart: NSObject, NSWindowDelegate, NSTextViewDelegate, NSTextFieldD
         fenetre.contentView?.layoutSubtreeIfNeeded()
         let visible = defilement.contentSize.width
         if ancienne == nil, visible > 0, abs(texte.frame.width - visible) > 0.5 { texte.setFrameSize(NSSize(width: visible, height: texte.frame.height)) }
-        if ancienne == nil { completerHauteur(limite, ecran, fixe: fixe) }
+        if ancienne == nil, !enQuestion { completerHauteur(limite, ecran, fixe: fixe) }
         if ancienne == nil { texte.scrollToBeginningOfDocument(nil) } else { colonnes.scroll(.zero) }
     }
 

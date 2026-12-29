@@ -16,4 +16,7 @@ sed -i '' -E 's/^( *static func lire\(_ nom: String\) -> String \{)/\1 return ""
 grep -q 'lire(_ nom: String) -> String { return ""' "$T/src/Sources.swift" || { echo "La lecture du Trousseau a changé de forme."; exit 1; }
 cp images/encarts/captures.swift "$T/src/main.swift"
 xcrun swiftc -O -swift-version 5 "$T"/src/*.swift -o "$T/captures" 2> "$T/erreurs" || { grep error "$T/erreurs"; exit 1; }
-CFFIXED_USER_HOME="$T/maison" "$T/captures" images/encarts/mac
+mkdir "$T/vide"
+CFFIXED_USER_HOME="$T/maison" "$T/captures" images/encarts/mac &
+CFFIXED_USER_HOME="$T/vide" "$T/captures" images/encarts/mac vide
+wait

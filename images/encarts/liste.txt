@@ -1,7 +1,7 @@
 # Encarts photographiés pour le menu « Illustrations » du README, sur Mac et sur Windows.
 # fichier | légende | mention lue | geste
 # Encarts d'au plus 640 points sur 420, en apparence claire, images à l'échelle 2.
-# Gestes : rien, partie (la pyramide), avant (version précédente), comparer (les deux colonnes).
+# Gestes : rien, partie (la pyramide), avant (version précédente), comparer (les deux colonnes), sans source (aucun texte installé).
 article | Article de code | art. 1240 C. civ. | rien
 version | Version antérieure d'un article | art. L. 1132-1 C. trav. | avant
 versions | Comparaison de deux versions | art. 37 de la loi n° 91-647 | comparer
@@ -15,6 +15,7 @@ cassation | Arrêt de la Cour de cassation | Ass. plén., 6 oct. 2006, n° 05-13
 etat | Décision du Conseil d'État | CE, ass., 20 oct. 1989, Nicolo, n° 108243 | rien
 constit | Décision du Conseil constitutionnel | Cons. const., n° 71-44 DC | rien
 choix | Plusieurs arrêts possibles | Civ. 1re, 12 janv. 2022 | rien
-introuvable | Texte introuvable | art. 9999 C. civ. | rien
+introuvable | Article absent de la source installée | art. 9999 C. civ. | rien
+absente | Source non installée | art. 1240 C. civ. | sans source
 cjue | Arrêt de la CJUE | CJUE, 13 mai 2014, Google Spain, C-131/12 | rien
 cedh | Arrêt de la CourEDH | CEDH, 9 oct. 1979, Airey c. Irlande, n° 6289/73 | rien

@@ -282,7 +282,7 @@ final class Reglages: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         for b in livres { sourcesConstitutionnelles.addArrangedSubview(b) }
         textes = [
             intitule("Sources locales"),
-            note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour. Quand une source est là, Oculuris ne cherche ses textes sur internet que si tu cliques sur « Chercher sur internet »."),
+            note("Textes officiels gardés sur ce Mac : ils s'ouvrent aussitôt, même hors connexion, et se mettent à jour chaque jour. Oculuris ne cherche un texte sur internet que si tu cliques sur « Chercher sur internet »."),
             sourcesConstitutionnelles,
             source("Conseil constitutionnel", [.constit]),
             source("Normes de la CEDH", [.cedh]),

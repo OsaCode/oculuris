@@ -132,7 +132,7 @@ final class GardienBase {
     /// Place prise, au total et par source.
     var bilan: String {
         let l = bases.filter(\.base.installee)
-        guard !l.isEmpty else { return "Rien sur ce Mac pour l'instant : les textes sont cherchés en ligne, avec du retard." }
+        guard !l.isEmpty else { return "Rien sur ce Mac pour l'instant : chaque texte demande un clic sur « Chercher sur internet »." }
         let f = { (n: Int64) in ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
         return "Place prise sur ce Mac : \(f(l.reduce(0) { $0 + $1.base.octets }))\n" + l.map { b in
             "• \(b.nom) : \(f(b.base.octets)), à jour au \(b.base.date.flatMap { dateLisible(jourISO($0)) } ?? "date inconnue")"

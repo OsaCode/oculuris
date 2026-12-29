@@ -38,7 +38,8 @@ func redemarrer() {}
 }
 
 MainActor.assumeIsolated {
-    let dossier = CommandLine.arguments[1], app = NSApplication.shared
+    // Deux passages : avec les sources, puis « vide », pour les encarts d'une source absente.
+    let dossier = CommandLine.arguments[1], vide = CommandLine.arguments.contains("vide"), app = NSApplication.shared
     app.setActivationPolicy(.prohibited)
     app.appearance = NSAppearance(named: .aqua)
     // Mêmes dimensions quel que soit l'écran, et des lignes assez courtes pour rester lisibles dans une colonne du README.
@@ -47,6 +48,7 @@ MainActor.assumeIsolated {
     let detecteur = Detecteur(script: try! String(contentsOfFile: "detecteur.js", encoding: .utf8))!
     for ligne in try! String(contentsOfFile: "images/encarts/liste.txt", encoding: .utf8).split(separator: "\n") where !ligne.hasPrefix("#") {
         let c = ligne.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }
+        if c.count == 4, (c[3] == "sans source") != vide { continue }
         guard c.count == 4, let r = detecteur.detecter(c[2], codeParDefaut: "").first else { print("pas reconnu :", ligne); continue }
         let encarts = Encarts(bibliotheque: Bibliotheque(), codes: detecteur.codes)
         encarts.citer = { t, r in t.utf16.count > 200_000 ? [] : Renvois.resoudre(detecteur.detecter(t, codeParDefaut: ""), dans: t, depuis: r) }

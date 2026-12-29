@@ -147,7 +147,7 @@ actor Bibliotheque {
     /// Vrai le temps d'une recherche demandée par un clic sur « Chercher sur internet ».
     @TaskLocal static var internetPermis = false
 
-    /// Avec la source locale installée, rien ne part sur internet sans `internet`. Sans elle, la recherche en ligne reste automatique.
+    /// Rien ne part sur internet sans `internet`, que la source soit installée ou non.
     func chercher(_ r: Reference, internet: Bool = false) async throws -> Contenu {
         try await Self.$limite.withValue(Self.limite ?? Date().addingTimeInterval(Self.attenteMaximale)) {
             try await Self.$internetPermis.withValue(internet || Self.internetPermis) {
@@ -156,18 +156,35 @@ actor Bibliotheque {
         }
     }
 
-    private func exigerInternet(_ sourceInstallee: Bool) throws {
-        if sourceInstallee, !Self.internetPermis { throw SansInternet() }
+    private func exigerInternet() throws {
+        if !Self.internetPermis { throw SansInternet() }
+    }
+
+    private static var arretsInstalles: Bool { BaseDecisions.cassation.installee || BaseDecisions.inedits.installee }
+
+    /// La source qui devrait contenir ce texte est-elle sur ce Mac ?
+    private static func sourceInstallee(_ r: Reference) -> Bool {
+        if r.code?.hasPrefix("ue:") == true { return BaseActes.habituelle.installee }
+        if let t = traiteATelecharger(r) { return BaseTraites.pour(t.id).contient(t.id) }
+        if let b = BaseEurope.pour(r.juridiction) { return b.installee }
+        return r.estArticle ? BaseLegi.habituelle.parties.contains(.codes) : arretsInstalles
+    }
+
+    /// Le traité dont le texte viendrait d'un site officiel : ni ceux livrés avec Oculuris, ni la Constitution quand la base des lois la contient.
+    private static func traiteATelecharger(_ r: Reference) -> Traite? {
+        guard let t = r.nature == "constitution" ? (BaseLegi.habituelle.contientLois ? nil : Traite.const58) : r.nature == "traite" ? Traite.trouver(r.code) : nil else { return nil }
+        return Traite.integres[t.id] == nil ? t : nil
     }
 
     private static func absent(_ r: Reference) -> Contenu {
         // Code ajouté à Oculuris après l'installation de la base : le numéro n'y est pour rien.
         let tropRecent = r.code.map(BaseLegi.habituelle.codesAbsents.contains) ?? false
-        return Contenu(titre: r.titre, corps: tropRecent ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce Mac, retélécharge les codes dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.",
+        let corps = tropRecent ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce Mac, retélécharge les codes dans les réglages, onglet Textes et sources."
+            : sourceInstallee(r) ? "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus."
+            : "Absent de tes sources locales : cette source n'est pas encore sur ce Mac. Tu peux l'ajouter dans les réglages, onglet Textes et sources."
+        return Contenu(titre: r.titre, corps: corps,
                 lien: siteOfficiel(r).lien, nomLien: siteOfficiel(r).nom, internet: true)
     }
-
-    private var arretsInstalles: Bool { BaseDecisions.cassation.installee || BaseDecisions.inedits.installee }
 
     private func trouver(_ r: Reference) async throws -> Contenu {
         if r.estArticle, r.code == nil { return Contenu(titre: r.titre, corps: "Le texte d'où vient cet article n'est pas précisé.") }
@@ -300,7 +317,7 @@ actor Bibliotheque {
         let base = BaseActes.habituelle, lu = r.numero ?? "", page = URL(string: "https://eur-lex.europa.eu/legal-content/FR/TXT/?uri=CELEX:\(celex)")
         var acte = base.acte(celex) ?? actesLus[celex]
         if acte == nil {
-            if base.installee, !Self.internetPermis {
+            if !Self.internetPermis {
                 var c = Self.absent(r)
                 (c.lien, c.nomLien) = (page, "Ouvrir sur EUR-Lex")
                 return c
@@ -349,7 +366,12 @@ actor Bibliotheque {
         } else {
             let base = BaseTraites.pour(t.id)
             if !base.contient(t.id) {
-                // Trois mégaoctets : autant les télécharger au premier clic que de renvoyer vers les réglages.
+                guard Self.internetPermis else {
+                    var c = Self.absent(r)
+                    (c.lien, c.nomLien) = (lien, nomLien)
+                    return c
+                }
+                // Trois mégaoctets : autant prendre tout le texte, il reste ensuite sur ce Mac.
                 do { try await Task.detached { try base.actualiser(complete: true, voulues: [base.partie]) { _ in } }.value } catch where !base.contient(t.id) {
                     return Contenu(titre: r.titre, corps: "Le texte n'a pas pu être téléchargé : \(error.localizedDescription).", lien: lien, nomLien: nomLien)
                 } catch {}
@@ -491,7 +513,7 @@ actor Bibliotheque {
         var l = numero.map { base.arrets(numero: $0) } ?? [], duJour: [ArretEurope] = []
         if l.isEmpty, let jour { duJour = base.arrets(date: jour) }
         if l.isEmpty, duJour.isEmpty {
-            try exigerInternet(base.installee)
+            try exigerInternet()
             // Seuls le numéro et la date partent, vers le site officiel de la cour.
             (l, duJour) = try await Task.detached {
                 let l = try numero.map { try SiteEurope.parNumero(base.juge, $0) } ?? []
@@ -546,7 +568,7 @@ actor Bibliotheque {
         var c = Contenu(titre: [a.nomJuge, a.formation.isEmpty ? nil : a.formation, dateLisible(a.date), a.num.isEmpty ? nil : a.numeroCite].compactMap { $0 }.joined(separator: ", "), corps: "", lien: a.lien, nomLien: a.nomLien, trouve: true)
         c.details = (a.parties.isEmpty ? [] : [a.parties]) + remarques
         var texte = base.texte(a.id) ?? arretsLus[a.id]
-        if texte == nil, a.francais, base.installee, !Self.internetPermis {
+        if texte == nil, a.francais, !Self.internetPermis {
             // Rien ne part sans un clic : la liste locale donne déjà l'affaire, son objet et sa référence.
             c.corps = (a.objet.isEmpty ? "" : "OBJET\n" + a.objet + "\n\n") + "Le texte de cet arrêt n'est pas encore sur ce Mac. « Chercher sur internet » le demande au site officiel, puis il est gardé ici."
             c.internet = true
@@ -686,7 +708,7 @@ actor Bibliotheque {
     // MARK: Articles
 
     private func article(_ r: Reference) async throws -> Contenu {
-        try exigerInternet(base.parties.contains(.codes))
+        try exigerInternet()
         var erreurPiste: Error?
         if pisteConfigure {
             do { return try await articleLegifrance(r) } catch { erreurPiste = error }
@@ -829,7 +851,7 @@ actor Bibliotheque {
     }
 
     private func arret(_ r: Reference) async throws -> Contenu {
-        try exigerInternet(arretsInstalles)
+        try exigerInternet()
         var erreurPiste: Error?
         if pisteConfigure {
             do { return try await arretJudilibre(r) } catch { erreurPiste = error }
@@ -876,7 +898,7 @@ actor Bibliotheque {
                                lien: Self.rechercheWeb(r), nomLien: "Chercher sur Google")
             }
             return Contenu(titre: r.titre,
-                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. \(arretsInstalles ? "" : "Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. ")La planète, en haut à droite, le cherche sur Google."
+                           corps: trouves.isEmpty ? "Arrêt absent de la base ouverte, qui s'arrête à mars 2025. \(Self.arretsInstalles ? "" : "Pour les arrêts récents, coche la Cour de cassation dans les réglages, onglet Textes et sources. ")La planète, en haut à droite, le cherche sur Google."
                                : "Plusieurs arrêts ont été rendus ce jour-là par cette formation. Ajoute le numéro de pourvoi, ou choisis sur Judilibre.",
                            lien: trouves.isEmpty ? Self.rechercheWeb(r) : Self.rechercheJudilibre(r), nomLien: trouves.isEmpty ? "Chercher sur Google" : "Chercher sur Judilibre")
         }
@@ -926,7 +948,7 @@ actor Bibliotheque {
         let p = try await arretsPossibles(r)
         let arrets = p.arrets, elargie = p.elargie
         // Un arrêt d'une autre chambre que les notes ne confirment pas : PISTE a peut-être celui de la bonne, plus récent.
-        if elargie, !p.confirme, pisteConfigure, Self.internetPermis || !arretsInstalles, let c = try? await arretJudilibre(r), c.trouve { return c }
+        if elargie, !p.confirme, pisteConfigure, Self.internetPermis, let c = try? await arretJudilibre(r), c.trouve { return c }
         // Ce que la base n'a pas pu confirmer : l'encart propose d'aller voir en ligne, ou dit que c'est fait.
         func completer(_ c: inout Contenu) {
             if p.internet { c.internet = true }
@@ -998,7 +1020,7 @@ actor Bibliotheque {
         return Possibles(arrets: c.ordre.map { l[$0] }, elargie: elargie, net: c.net, mots: c.mots)
     }
 
-    /// La base de ce Mac d'abord, toutes formations comprises, car une chambre est vite mal notée ou mal lue ; internet ensuite, sur un clic si la base est là.
+    /// La base de ce Mac d'abord, toutes formations comprises, car une chambre est vite mal notée ou mal lue ; internet ensuite, sur un clic.
     private func arretsPossibles(_ r: Reference) async throws -> Possibles {
         var toutes = r
         toutes.formation = nil
@@ -1043,7 +1065,7 @@ actor Bibliotheque {
 
     private func arretsEnLigne(_ r: Reference) async throws -> [Decision] {
         if let j = jours[r.cle] { return j }
-        try exigerInternet(arretsInstalles)
+        try exigerInternet()
         guard let base = filtreJour(r) else { return [] }
         var l: [Decision] = try await filtrer("antoinejeannot/jurisprudence", "cour_de_cassation", base + " AND \"summary\" IS NOT NULL", 60)
         l.removeAll { ($0.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -1164,6 +1186,9 @@ actor Bibliotheque {
         if r.code?.hasPrefix("ue:") == true { return ["Office des publications de l'UE"] }
         if r.juridiction == "CEDH" { return ["HUDOC"] }
         if r.estUnion { return ["Office des publications de l'UE"] }
+        if let t = traiteATelecharger(r), !BaseTraites.pour(t.id).contient(t.id) {
+            return t.id == "const58" ? ["Conseil constitutionnel"] : BaseTraites.pour(t.id).partie == .cedh ? ["Fedlex", "Cour européenne"] : ["Office des publications de l'UE"]
+        }
         guard r.nature == nil, r.juridiction == nil else { return [] }
         let piste = !Trousseau.lire("id").isEmpty && !Trousseau.lire("secret").isEmpty
         return (piste ? [r.estArticle ? "Légifrance" : "Judilibre"] : []) + ["Hugging Face"]
