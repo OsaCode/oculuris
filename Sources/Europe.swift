@@ -177,19 +177,20 @@ enum SiteEurope {
         return t
     }
 
-    /// Plusieurs textes à la fois ; ceux qui manquent sont absents du résultat.
-    static func textes(_ l: [ArretEurope], dans dossier: URL) throws -> [String: String] {
+    /// Plusieurs textes à la fois ; ceux qui manquent sont absents du résultat. `panne` : rien n'est venu, et le site n'a pas dit que ces arrêts lui manquent.
+    static func textes(_ l: [ArretEurope], dans dossier: URL) throws -> (lus: [String: String], panne: Bool) {
         let tmp = dossier.appendingPathComponent("textes.partiel", isDirectory: true), f = FileManager.default
         try? f.removeItem(at: tmp)
         try f.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? f.removeItem(at: tmp) }
-        let config = tmp.appendingPathComponent("liste.txt")
+        let config = tmp.appendingPathComponent("liste.txt"), reponses = tmp.appendingPathComponent("reponses.txt")
+        f.createFile(atPath: reponses.path, contents: nil)
         try l.enumerated().map { "url = \"\(adresse($1))\"\noutput = \"\(tmp.appendingPathComponent("\($0)").path)\"" }.joined(separator: "\n").write(to: config, atomically: true, encoding: .utf8)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
         // En HTTP/2, le curl de macOS se fige parfois quand un document du lot répond par une erreur (constaté sur HUDOC) : HTTP/1.1 l'évite. Les manquants sont redemandés un à un.
-        p.arguments = curl + entetes + ["--http1.1", "--parallel", "--parallel-max", "4", "-K", config.path]
-        (p.standardOutput, p.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
+        p.arguments = curl + entetes + ["--http1.1", "--parallel", "--parallel-max", "4", "-w", "%{urlnum} %{http_code}\\n", "-K", config.path]
+        (p.standardOutput, p.standardError) = (try FileHandle(forWritingTo: reponses), FileHandle.nullDevice)
         try p.run()
         defer { if p.isRunning { p.terminate() } }
         let limite = Date().addingTimeInterval(180)
@@ -209,15 +210,20 @@ enum SiteEurope {
                 verrou.withLock { lus[i] = t }
             }
         }
-        let manquants = l.indices.filter { lus[$0] == nil }
-        // Tout manque : le site est en panne, inutile d'insister document par document.
-        if manquants.count < l.count || aChoisir {
-            for i in manquants {
+        var statuts: [Int: Int] = [:]
+        for x in ((try? String(contentsOf: reponses, encoding: .utf8)) ?? "").split(separator: "\n").map({ $0.split(separator: " ").compactMap { Int($0) } }) where x.count == 2 && x[1] > 0 { statuts[x[0]] = x[1] }
+        // 404 : l'Office des publications n'a pas ce texte. Tout un lot peut être dans ce cas, surtout quand les anciens échecs sont redemandés.
+        func absent(_ i: Int) -> Bool { [404, 410].contains(statuts[i] ?? 0) }
+        let repond = aChoisir || l.indices.contains { lus[$0] != nil || absent($0) || (200..<300).contains(statuts[$0] ?? 0) }
+        // Aucune vraie réponse : inutile d'insister document par document.
+        if repond {
+            for i in l.indices where lus[i] == nil && !absent(i) {
                 if Task.isCancelled { throw CancellationError() }
                 lus[i] = try? texte(l[i])
             }
         }
-        return Dictionary(zip(l, lus).compactMap { a, t in t.map { (a.id, $0) } }, uniquingKeysWith: { a, _ in a })
+        // HUDOC répond 500 pour un texte qu'il n'a pas : quelques erreurs de ce genre ne sont pas une panne.
+        return (Dictionary(zip(l, lus).compactMap { a, t in t.map { (a.id, $0) } }, uniquingKeysWith: { a, _ in a }), !repond && (l.count > 5 || statuts.isEmpty))
     }
 
     private static let latin = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml"
@@ -417,11 +423,11 @@ struct BaseEurope: SourceOfficielle {
             try verifierAnnulation()
             progres(.lecture(articles: Int(total) - l.count + i, part: (total - Double(l.count - i)) / total))
             let lot = Array(l[i..<min(i + 40, l.count)])
-            var recus: [String: String] = [:]
-            try enLiberant { recus = try SiteEurope.textes(lot, dans: dossier) }
+            var recus: [String: String] = [:], panne = false
+            try enLiberant { (recus, panne) = try SiteEurope.textes(lot, dans: dossier) }
             try garder(recus, consulte: false, db)
             // Un site en panne, ou qui demande d'attendre : inutile d'insister.
-            if recus.isEmpty, lot.count > 5 { throw Erreur("le site officiel ne répond plus ; le téléchargement reprendra où il s'est arrêté") }
+            if panne { throw Erreur("le site officiel ne répond plus ; le téléchargement reprendra où il s'est arrêté") }
             // Un document illisible n'est redemandé qu'un mois plus tard.
             for a in lot where recus[a.id] == nil { try db.modifier("REPLACE INTO echecs VALUES(?,?)", [.texte(a.id), .texte(aujourdhui())]) }
         }
