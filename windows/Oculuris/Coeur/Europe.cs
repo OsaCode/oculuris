@@ -298,15 +298,29 @@ public static class SiteEurope
     }
 
     /// <summary>Plusieurs textes à la fois, quatre en parallèle ; ceux qui manquent sont absents du résultat.</summary>
-    public static Dictionary<string, string> Textes(List<ArretEurope> l)
+    public static Dictionary<string, string> Textes(List<ArretEurope> l) => Textes(l, out _, out _);
+
+    /// <summary>
+    /// <paramref name="reponses"/> : les documents dont le site a vraiment répondu, texte ou absence (« 404 »).
+    /// Un lot d'arrêts absents du site n'est pas une panne.
+    /// </summary>
+    public static Dictionary<string, string> Textes(List<ArretEurope> l, out int reponses, out int http)
     {
         var lus = new string?[l.Count];
         var jeton = Annulation.Jeton;
+        int n = 0, h = 0;
         Parallel.For(0, l.Count, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = jeton }, i =>
         {
             Annulation.Jeton = jeton;
-            try { lus[i] = LireTexte(l[i], 2); } catch (OperationCanceledException) { throw; } catch { }
+            try { lus[i] = LireTexte(l[i], 2); System.Threading.Interlocked.Increment(ref n); System.Threading.Interlocked.Increment(ref h); }
+            catch (OperationCanceledException) { throw; }
+            catch (Erreur e) when (e.Message.Contains("erreur 404") || e.Message.Contains("erreur 410")) { System.Threading.Interlocked.Increment(ref n); System.Threading.Interlocked.Increment(ref h); }
+            // Une autre réponse du serveur (HUDOC répond 500 pour un texte qu'il n'a pas) : le site est joignable.
+            catch (Erreur e) when (e.Message.Contains("répondu par l'erreur")) { System.Threading.Interlocked.Increment(ref h); }
+            catch { }
         });
+        reponses = n;
+        http = h;
         return l.Select((a, i) => (a.Id, t: lus[i])).Where(x => x.t != null).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().t!);
     }
 
@@ -549,9 +563,9 @@ public sealed class BaseEurope : SourceOfficielle
             Annulation.Verifier();
             progres(new EtapeBase.Lecture((int)total - l.Count + i, (total - (l.Count - i)) / total));
             var lot = l.GetRange(i, Math.Min(40, l.Count - i));
-            var recus = SiteEurope.Textes(lot);
-            // Les absents sont redemandés un à un, sauf si tout manque : le site est alors en panne.
-            if (recus.Count > 0)
+            var recus = SiteEurope.Textes(lot, out int reponses, out int http);
+            // Les absents sont redemandés un à un, sauf si le site n'a rien répondu : il est alors en panne.
+            if (reponses > 0)
                 foreach (var a in lot.Where(a => !recus.ContainsKey(a.Id)))
                 {
                     Annulation.Verifier();
@@ -559,7 +573,8 @@ public sealed class BaseEurope : SourceOfficielle
                 }
             Garder(recus, false, db);
             // Un site en panne, ou qui demande d'attendre : inutile d'insister.
-            if (recus.Count == 0 && lot.Count > 5) throw new Erreur("le site officiel ne répond plus ; le téléchargement reprendra où il s'est arrêté");
+            // Comme sur Mac : sans texte ni absence franche, panne si le lot est grand, ou si aucune réponse n'est arrivée.
+            if (reponses == 0 && (lot.Count > 5 || http == 0)) throw new Erreur("le site officiel ne répond plus ; le téléchargement reprendra où il s'est arrêté");
             // Un document illisible n'est redemandé qu'un mois plus tard.
             foreach (var a in lot.Where(a => !recus.ContainsKey(a.Id))) db.Modifier("REPLACE INTO echecs VALUES(?,?)", a.Id, Dates.Aujourdhui());
         }

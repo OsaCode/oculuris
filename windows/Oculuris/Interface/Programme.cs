@@ -415,6 +415,9 @@ public static class Programme
         if (args.Length > 0 && args[0] == "--essai-ocr") { Essais.Ocr(args[1]); return; }
         if (args.Length > 0 && args[0] == "--essai-chercher") { EssaisRecherche.Chercher(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-captures") { EssaiCaptures.Lancer(args[1], args.Length > 2 ? args[2] : null); return; }
+        if (args.Length > 0 && args[0] == "--essai-oublier-echecs") { EssaisEurope.OublierEchecs(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-actualiser-europe") { EssaisEurope.Actualiser(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-vieillir-echecs") { EssaisEurope.VieillirEchecs(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-compter-europe") { EssaisEurope.Compter(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-liste-europe") { EssaisEurope.Liste(args[1], args[2], args[3], args[4]); return; }
         if (args.Length > 0 && args[0] == "--essai-europe") { EssaisEurope.Texte(args[1], args[2], args[3]); return; }

@@ -82,13 +82,42 @@ public static class Essais
 /// <summary>Le texte d'un arrêt européen, lu sur le site officiel, ou l'erreur rencontrée.</summary>
 public static class EssaisEurope
 {
+    /// <summary>Une mise à jour ordinaire de la base CJUE, comme au lancement (à lancer avec OCULURIS_DONNEES vers une copie).</summary>
+    public static void Actualiser(string juge, string sortie)
+    {
+        var w = new StringWriter();
+        var debut = DateTime.Now;
+        try { (juge == "CEDH" ? Oculuris.BaseEurope.Edh : Oculuris.BaseEurope.Cjue).Actualiser(false, new(), e => { }); w.WriteLine("fini"); }
+        catch (Exception e) { w.WriteLine("ERREUR " + e); }
+        w.WriteLine($"{(DateTime.Now - debut).TotalSeconds:0} s");
+        File.WriteAllText(sortie, w.ToString());
+    }
+
+    /// <summary>Pour les essais sur une copie : date les échecs de l'an 2000, pour qu'ils soient redemandés.</summary>
+    public static void VieillirEchecs(string fichier, string sortie)
+    {
+        using var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={fichier}");
+        c.Open();
+        using var k = c.CreateCommand(); k.CommandText = "UPDATE echecs SET jour='2000-01-01'";
+        File.WriteAllText(sortie, k.ExecuteNonQuery() + " échecs vieillis");
+    }
+
+    /// <summary>Vide la liste des échecs d'une base européenne, et elle seule : ses textes seront redemandés au prochain passage.</summary>
+    public static void OublierEchecs(string fichier, string sortie)
+    {
+        using var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={fichier}");
+        c.Open();
+        using var k = c.CreateCommand(); k.CommandText = "DELETE FROM echecs";
+        File.WriteAllText(sortie, k.ExecuteNonQuery() + " échecs oubliés");
+    }
+
     /// <summary>Compte, en lecture seule, les arrêts et les textes gardés d'une base européenne.</summary>
     public static void Compter(string fichier, string sortie)
     {
         using var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={fichier};Mode=ReadOnly");
         c.Open();
         var w = new StringWriter();
-        foreach (var q in new[] { "SELECT count(*) FROM textes WHERE id LIKE '%(%'", "SELECT count(*) FROM echecs WHERE id LIKE '%(%'", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id NOT LIKE '%(%' ORDER BY random() LIMIT 25)", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id LIKE '%(%' LIMIT 10)", "SELECT group_concat(jour || ':' || n, ' ') FROM (SELECT jour, count(*) n FROM echecs GROUP BY jour)", "SELECT count(*) FROM arrets", "SELECT count(*) FROM arrets WHERE francais=1", "SELECT count(*) FROM textes", "SELECT count(*) FROM echecs", "SELECT coalesce(sum(length(texte)),0) FROM textes" })
+        foreach (var q in new[] { "SELECT group_concat(cle || '=' || valeur, ' ; ') FROM infos", "SELECT count(*) FROM textes WHERE id LIKE '%(%'", "SELECT count(*) FROM echecs WHERE id LIKE '%(%'", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id NOT LIKE '%(%' ORDER BY random() LIMIT 25)", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id LIKE '%(%' LIMIT 10)", "SELECT group_concat(jour || ':' || n, ' ') FROM (SELECT jour, count(*) n FROM echecs GROUP BY jour)", "SELECT count(*) FROM arrets", "SELECT count(*) FROM arrets WHERE francais=1", "SELECT count(*) FROM textes", "SELECT count(*) FROM echecs", "SELECT coalesce(sum(length(texte)),0) FROM textes" })
         {
             using var k = c.CreateCommand(); k.CommandText = q;
             w.WriteLine(q + " = " + k.ExecuteScalar());
