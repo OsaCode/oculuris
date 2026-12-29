@@ -12,11 +12,22 @@ namespace Oculuris;
 public static class CorrectionsOcr
 {
     // Un groupe fait de chiffres et de caractères qui leur ressemblent, entre deux non-lettres.
-    private static readonly Regex groupe = new(@"(?<![\p{L}\d@])[\d@oOøaeêéèsSlI][\d@oOøaeêéèsSlI/.\-]*[\d@oOøaeêéèsSlI](?![\p{L}\d@])", RegexOptions.Compiled);
+    // Sans « I » : entre des chiffres, c'est presque toujours un chiffre romain (« article 75-I », « CEDH 2004-I »).
+    private static readonly Regex groupe = new(@"(?<![\p{L}\d@])[\d@oOøaeêéèsSl][\d@oOøaeêéèsSl/.\-]*[\d@oOøaeêéèsSl](?![\p{L}\d@])", RegexOptions.Compiled);
     private static readonly Regex cour = new(@"\bC[)\]|DO0Il]([UC]E)\b", RegexOptions.Compiled);
     private static readonly Regex affaire = new(@"(?<![\p{L}])([ct])-(?=\d)", RegexOptions.Compiled);
     // Après « n° », un numéro de requête (« 40454/07 ») : le 4 ouvert de Cascadia Mono est lu « u », « g » ou « q ».
     private static readonly Regex requete = new(@"(?<=\bn[o°º•] )[\dugqoOaeêés@]{1,6}/[\dugqoOaeêés@]{2}(?![\p{L}\d])", RegexOptions.Compiled);
+    // Après « n° », un pourvoi « 05-13.255 » dont un segment n'a gardé aucun vrai chiffre (« as-13.255 »).
+    private static readonly Regex pourvoi = new(@"(?<=\bn[o°º•] )[\d@oOøaeêésSl]{2}-[\d@oOøaeêésSl]{2}\.[\d@oOøaeêésSl]{3}(?![\p{L}\d])", RegexOptions.Compiled);
+
+    private static string Chiffres(string m) => new(m.Select(c => c switch
+    {
+        '@' or 'o' or 'O' or 'ø' or 'a' or 'e' or 'ê' or 'é' or 'è' => '0',
+        's' or 'S' => '5',
+        'l' => '1',
+        _ => c,
+    }).ToArray());
 
     public static string Corriger(string s)
     {
@@ -27,14 +38,22 @@ public static class CorrectionsOcr
             // Assez de vrais chiffres, et un séparateur ou une année : sinon, c'est un mot.
             bool annee = v.Length == 4 && (v[0] is '1' or '2') && chiffres >= 2;
             if (chiffres < 2 || chiffres * 2 < v.Count(c => c is not ('/' or '.' or '-')) || !(annee || v.IndexOfAny(new[] { '/', '-', '.' }) > 0)) return v;
-            return new string(v.Select(c => c switch
+            // Segment par segment, entre « / », « . » et « - » : « 6.1.a » ou « 29-1a » sont des références justes.
+            var morceaux = Regex.Split(v, "([/.\\-])");
+            for (int i = 0; i < morceaux.Length; i += 2)
             {
-                '@' or 'o' or 'O' or 'ø' or 'a' or 'e' or 'ê' or 'é' or 'è' => '0',
-                's' or 'S' => '5',
-                'l' or 'I' => '1',
-                _ => c,
-            }).ToArray());
+                var m2 = morceaux[i];
+                if (!m2.Any(char.IsDigit)) continue;
+                // « 1a » : un chiffre puis une lettre n'est un chiffre mal lu qu'après « / » (« /7e » pour « /70 »).
+                if (m2.Length == 2 && char.IsDigit(m2[0]) && char.IsLetter(m2[1]) && !(i > 0 && morceaux[i - 1] == "/")) continue;
+                morceaux[i] = Chiffres(m2);
+            }
+            var r = string.Concat(morceaux);
+            // Une année : seulement si le résultat en est une (« 127a » n'est pas « 1270 »).
+            if (annee && v.IndexOfAny(new[] { '/', '-', '.' }) < 0 && !(int.TryParse(r, out var an) && an is >= 1800 and <= 2099)) return v;
+            return r;
         });
+        s = pourvoi.Replace(s, m => m.Value.Count(char.IsDigit) >= 3 ? Chiffres(m.Value) : m.Value);
         s = requete.Replace(s, m => new string(m.Value.Select(c => c switch
         {
             'u' or 'g' or 'q' => '4',

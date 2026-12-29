@@ -434,6 +434,25 @@ public static class EssaiEcran
     }
 }
 
+/// <summary>Chaque ligne « lu => attendu » du fichier passe par CorrectionsOcr.Corriger.</summary>
+public static class EssaiCorrections
+{
+    public static void Lancer(string fichier, string sortie)
+    {
+        var w = new StringWriter();
+        int ok = 0, n = 0;
+        foreach (var l in File.ReadAllLines(fichier).Where(x => x.Contains(" => ")))
+        {
+            var p = l.Split(" => ");
+            var r = Oculuris.CorrectionsOcr.Corriger(p[0]);
+            n++;
+            if (r == p[1]) ok++; else w.WriteLine($"ÉCHEC « {p[0]} » → « {r} », attendu « {p[1]} »");
+        }
+        w.WriteLine($"{ok}/{n}");
+        File.WriteAllText(sortie, w.ToString());
+    }
+}
+
 /// <summary>Lit une capture d'écran enregistrée comme si c'était l'écran : les lignes reconnues et les références trouvées.</summary>
 public static class EssaiImage
 {
