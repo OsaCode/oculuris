@@ -309,7 +309,7 @@ public sealed class Guetteur
             List<LigneLue> lus;
             try { lus = await Reconnaitre(image, zoom); } catch { continue; }
             var lignes = lus.Select(o => new Ligne(o.Texte, o.Cadre)).ToList();
-            var texte = string.Concat(Modele.Ordonner(lignes, (double)l / h).Select(x => x.separateur + lignes[x.indice].Texte));
+            var texte = CorrectionsOcr.Corriger(string.Concat(Modele.Ordonner(lignes, (double)l / h).Select(x => x.separateur + lignes[x.indice].Texte)));
             var code = CodeParDefaut;
             relectures.Add(await Task.Run(() => detecteur.Detecter(texte, code)));
         }
@@ -417,6 +417,7 @@ public sealed class Guetteur
         }
         var s = texte.ToString();
         var code = CodeParDefaut;
+        s = CorrectionsOcr.Corriger(s);
         var detectees = await Task.Run(() => detecteur.Detecter(s, code));
         var trouvees = new List<Trouvaille>();
         foreach (var trouvee in detectees)

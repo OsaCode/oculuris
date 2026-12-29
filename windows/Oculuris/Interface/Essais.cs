@@ -434,6 +434,30 @@ public static class EssaiEcran
     }
 }
 
+/// <summary>Lit une capture d'écran enregistrée comme si c'était l'écran : les lignes reconnues et les références trouvées.</summary>
+public static class EssaiImage
+{
+    public static void Lancer(string fichier, double echelle, string sortie)
+    {
+        var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
+        var g = new Guetteur(d) { CodeParDefaut = Reglages.CodeParDefaut };
+        using var b = new System.Drawing.Bitmap(fichier);
+        var r = b.LockBits(new System.Drawing.Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        var p = new byte[b.Width * b.Height * 4];
+        for (int y = 0; y < b.Height; y++) System.Runtime.InteropServices.Marshal.Copy(r.Scan0 + y * r.Stride, p, y * b.Width * 4, b.Width * 4);
+        b.UnlockBits(r);
+        var image = new Oculuris.Image(b.Width, b.Height, p);
+        // OCULURIS_ZOOM : la même page, plus grande ou plus petite, comme au zoom du navigateur.
+        if (double.TryParse(Environment.GetEnvironmentVariable("OCULURIS_ZOOM"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z) && z != 1)
+            image = image.Redimensionner((int)(b.Width * z), (int)(b.Height * z));
+        var (trouvees, lignes) = g.LireImage(image, echelle).GetAwaiter().GetResult();
+        var w = new StringWriter();
+        foreach (var l in lignes) w.WriteLine($"LU {1 - l.Cadre.Bottom:0.000} {l.Texte}");
+        foreach (var t in trouvees) w.WriteLine($"TROUVÉ {t.Reference.Titre}");
+        File.WriteAllText(sortie, w.ToString());
+    }
+}
+
 /// <summary>Un encart sans code, en bas de l'écran : sa liste de codes déborde sous lui.</summary>
 public static class EssaiEncart
 {

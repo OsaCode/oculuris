@@ -426,6 +426,7 @@ public static class Programme
         if (args.Length > 0 && args[0] == "--essai-detecteur") { Essais.Detecteur(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-capture") { Essais.Capture_(args[1]); return; }
         if (args.Length > 0 && args[0] == "--essai-tailles") { EssaiTailles.Lancer(args[1], args[2], double.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture)); return; }
+        if (args.Length > 0 && args[0] == "--essai-image") { EssaiImage.Lancer(args[1], double.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture), args[3]); return; }
         if (args.Length > 0 && args[0] == "--essai-ecran") { EssaiEcran.Lancer(args[1], args[2]); return; }
         if (args.Length > 0 && args[0] == "--essai-encart") { EssaiEncart.Montrer(double.Parse(args[1]), double.Parse(args[2])); return; }
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
