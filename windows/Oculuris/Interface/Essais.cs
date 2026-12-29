@@ -79,6 +79,171 @@ public static class Essais
 }
 
 /// <summary>tests/detecteur.test.js, exécuté dans le moteur V8 de Windows, avec ce qu'il attend de Node.</summary>
+/// <summary>Le texte d'un arrêt européen, lu sur le site officiel, ou l'erreur rencontrée.</summary>
+public static class EssaisEurope
+{
+    public static void Texte(string id, string juge, string sortie)
+    {
+        string r;
+        try { r = Oculuris.SiteEurope.Texte(new Oculuris.ArretEurope { Id = id, Juge = juge }); }
+        catch (Exception e) { r = "ERREUR " + e; }
+        File.WriteAllText(sortie, r);
+    }
+
+    /// <summary>Télécharge la liste d'une cour dans un dossier d'essai, puis y cherche un numéro.</summary>
+    public static void Liste(string juge, string dossier, string numero, string sortie)
+    {
+        var w = new StringWriter();
+        var chrono = Stopwatch.StartNew();
+        try
+        {
+            var b = (Oculuris.BaseEurope)Activator.CreateInstance(typeof(Oculuris.BaseEurope), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance, null, new object[] { juge, dossier, "" }, null)!;
+            b.Actualiser(true, new() { b.PartieListe }, e => { if (e is EtapeBase.MisesAJour m && m.Faites % 10 == 0) w.WriteLine($"{chrono.Elapsed.TotalSeconds:0} s : tranche {m.Faites}/{m.Total}"); });
+            w.WriteLine($"fini en {chrono.Elapsed.TotalSeconds:0} s, {new FileInfo(b.Fichier).Length / 1024} Ko, parties {string.Join(",", b.Parties)}");
+            foreach (var a in b.Arrets(numero)) w.WriteLine($"{a.Id} {a.Date} {a.Num} {a.Parties} francais={a.Francais}");
+            var jour = b.ArretsDuJour(juge == "CEDH" ? "2015-11-10" : "2015-03-26");
+            var t0 = chrono.Elapsed.TotalSeconds;
+            var lus = Oculuris.SiteEurope.Textes(jour);
+            foreach (var a in jour.Where(a => !lus.ContainsKey(a.Id))) w.WriteLine("manque " + a.Id + " francais=" + a.Francais);
+            w.WriteLine($"du jour : {jour.Count}, textes reçus {lus.Count} en {chrono.Elapsed.TotalSeconds - t0:0.0} s ; dispositifs {lus.Values.Count(x => Oculuris.SiteEurope.Dispositif(x) != null)}");
+        }
+        catch (Exception e) { w.WriteLine("ERREUR " + e); }
+        File.WriteAllText(sortie, w.ToString());
+    }
+}
+
+/// <summary>Une image de chaque sorte d'encart, pour le README : apparence claire, réglages d'origine, encart seul à l'échelle 2.
+/// Relançable : `Oculuris.exe --essai-captures <dossier>`.</summary>
+public static class EssaiCaptures
+{
+    private static readonly (string fichier, string mention, string geste)[] liste =
+    {
+        ("article", "art. 1240 C. civ.", ""),
+        ("version", "art. L. 1132-1 C. trav.", "avant"),
+        ("versions", "art. 37 de la loi n° 91-647", "comparer"),
+        ("correspondance", "art. 1240 C. civ.", "comparer"),
+        ("plage", "art. 1103 à 1105 C. civ.", ""),
+        ("partie", "art. 1240 C. civ.", "pyramide"),
+        ("loi", "art. 37 de la loi n° 91-647", ""),
+        ("convention", "art. 8 CEDH", ""),
+        ("question", "article 1240", ""),
+        ("cassation", "Ass. plén., 6 oct. 2006, n° 05-13.255", ""),
+        ("etat", "CE, ass., 20 oct. 1989, Nicolo, n° 108243", ""),
+        ("constit", "Cons. const., n° 71-44 DC", ""),
+        ("choix", "Civ. 1re, 12 janv. 2022", ""),
+        ("introuvable", "art. 9999 C. civ.", ""),
+        ("cjue", "CJUE, 13 mai 2014, Google Spain, C-131/12", ""),
+        ("cedh", "CEDH, 9 oct. 1979, Airey c. Irlande, n° 6289/73", ""),
+    };
+
+    private static object? Champ(object o, string nom) => o.GetType().GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(o);
+
+    public static void Lancer(string dossier, string? seulement)
+    {
+        Directory.CreateDirectory(dossier);
+        // Réglages d'origine, dans un fichier à part : ceux de l'utilisateur ne sont ni lus ni modifiés.
+        var reglages = Path.Combine(Path.GetTempPath(), "oculuris-captures-reglages.json");
+        var zone = System.Windows.SystemParameters.WorkArea;
+        // La même zone que celle d'où l'encart tire ses limites : la barre des tâches masquée y compte.
+        var principal = System.Windows.Forms.Screen.PrimaryScreen!;
+        var utile = Ecrans.ZoneUtile(principal);
+        double echelle = Natif.Echelle(principal);
+        File.WriteAllText(reglages, System.Text.Json.JsonSerializer.Serialize(new System.Collections.Generic.Dictionary<string, object>
+        {
+            ["largeurMaxEncart"] = 640 / (utile.Width / echelle), ["hauteurMaxEncart"] = 420 / (utile.Height / echelle), ["sourcesProposees"] = true, ["europePropose"] = true,
+        }));
+        Environment.SetEnvironmentVariable("OCULURIS_REGLAGES", reglages);
+        Environment.SetEnvironmentVariable("OCULURIS_SOMBRE", "0");
+        var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
+#pragma warning disable WPF0001
+        app.ThemeMode = System.Windows.ThemeMode.Light;
+#pragma warning restore WPF0001
+        var journal = new StringWriter();
+        app.Startup += async (_, _) =>
+        {
+            try
+            {
+                var d = Oculuris.Detecteur.Creer(Oculuris.Detecteur.Script())!;
+                d.Configurer(new System.Collections.Generic.List<Abreviation>());
+                BaseLegi.Codes = d.Codes.GroupBy(c => BaseLegi.Cle(c.Nom)).ToDictionary(g => g.Key, g => g.First().Id);
+                BaseLegi.Noms = d.Codes.GroupBy(c => c.Id).ToDictionary(g => g.Key, g => g.First().Nom);
+                Souris.Demarrer();
+                var encarts = new Encarts(new Bibliotheque(), d.Codes);
+                encarts.Completer = (r, s) => d.Completer(r, s);
+                encarts.Lire = s => d.Detecter(s, "").FirstOrDefault(x => !x.EstArticle || x.Code != null);
+                encarts.Citer = (t, r) => t.Length > 200_000 ? new() : Renvois.Resoudre(d.Detecter(t, ""), t, r);
+                foreach (var (fichier, mention, geste) in liste)
+                {
+                    if (seulement != null && !seulement.Split(',').Contains(fichier)) continue;
+                    var r = d.Detecter(mention, "").FirstOrDefault();
+                    if (r == null) { journal.WriteLine($"{fichier} : « {mention} » non lu"); continue; }
+                    encarts.Montrer(r, new System.Windows.Rect(zone.Left + 200, zone.Top + 120, 40, 40));
+                    var e = (Encart)Champ(encarts, "courant")!;
+                    await Attendre(e);
+                    if (geste.Length > 0 && Champ(e, geste) is System.Windows.Controls.Button b)
+                    {
+                        b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                        await Task.Delay(400);
+                        await Attendre(e);
+                    }
+                    await Task.Delay(700);
+                    var f = (FenetreVerre)Champ(e, "fenetre")!;
+                    var (l, h) = Photographier(f, Path.Combine(dossier, fichier + ".png"));
+                    journal.WriteLine($"{fichier} : {l}×{h} — {((Contenu?)Champ(e, "contenu"))?.Titre}");
+                    if (Environment.GetEnvironmentVariable("OCULURIS_MESURES") != null) { var me = typeof(Encart).GetMethod("Mesurer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!; var tr = (TexteRiche)Champ(e, "texteRiche")!; journal.WriteLine("   naturelle=" + tr.LargeurNaturelle(1) + " " + string.Join(" ", new[] { 465.0, 467, 469, 471, 473, 475, 477, 479 }.Select(x => x + ":" + me.Invoke(e, new object[] { x })))); }
+                    if (Environment.GetEnvironmentVariable("OCULURIS_MESURES") != null && Champ(e, "pile") is System.Windows.Controls.Panel pl) foreach (var v in pl.Children.OfType<System.Windows.FrameworkElement>().Where(v => v.Visibility == System.Windows.Visibility.Visible)) journal.WriteLine($"   {v.GetType().Name} haut={v.ActualHeight:0.#} voulu={v.DesiredSize.Height:0.#} marge={v.Margin.Bottom}" + (v is System.Windows.Controls.RichTextBox rt ? " [" + new System.Windows.Documents.TextRange(rt.Document.ContentStart, rt.Document.ContentEnd).Text.Replace("\r", "\\r").Replace("\n", "\\n") + "] blocs=" + rt.Document.Blocks.Count + " pad=" + rt.Padding + " bord=" + rt.BorderThickness : ""));
+                    e.Cacher();
+                    await Task.Delay(300);
+                }
+            }
+            catch (Exception x) { journal.WriteLine("ERREUR " + x); }
+            File.WriteAllText(Path.Combine(dossier, "captures.txt"), journal.ToString());
+            app.Shutdown();
+        };
+        app.Run();
+    }
+
+    /// <summary>Jusqu'à ce que l'encart ne dise plus « Recherche en cours… ».</summary>
+    private static async Task Attendre(Encart e)
+    {
+        for (int i = 0; i < 300; i++)
+        {
+            var c = (Contenu?)Champ(e, "contenu");
+            if (c != null && !c.Corps.StartsWith("Recherche ")) return;
+            await Task.Delay(200);
+        }
+    }
+
+    /// <summary>L'encart seul, sur son fond clair et opaque, coins arrondis transparents, à l'échelle 2.</summary>
+    private static (int, int) Photographier(FenetreVerre f, string chemin)
+    {
+        var racine = (System.Windows.FrameworkElement)f.Content;
+        var derriere = racine is System.Windows.Controls.Panel p ? p.Children.OfType<System.Windows.Controls.Image>().FirstOrDefault() : null;
+        var ancienFond = f.Fond.Background;
+        if (derriere != null) derriere.Visibility = System.Windows.Visibility.Hidden;
+        f.Fond.Background = new System.Windows.Media.SolidColorBrush(Theme.Fond);
+        racine.UpdateLayout();
+        double w = racine.ActualWidth, h = racine.ActualHeight;
+        int lp = (int)Math.Round(w * 2), hp = (int)Math.Round(h * 2);
+        var brut = new System.Windows.Media.Imaging.RenderTargetBitmap(lp, hp, 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        brut.Render(racine);
+        var v = new System.Windows.Media.DrawingVisual();
+        using (var dc = v.RenderOpen())
+        {
+            dc.PushClip(new System.Windows.Media.RectangleGeometry(new System.Windows.Rect(0, 0, w, h), FenetreVerre.RayonCoins, FenetreVerre.RayonCoins));
+            dc.DrawImage(brut, new System.Windows.Rect(0, 0, w, h));
+        }
+        var fin = new System.Windows.Media.Imaging.RenderTargetBitmap(lp, hp, 192, 192, System.Windows.Media.PixelFormats.Pbgra32);
+        fin.Render(v);
+        var enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(fin));
+        using (var s = File.Create(chemin)) enc.Save(s);
+        f.Fond.Background = ancienFond;
+        if (derriere != null) derriere.Visibility = System.Windows.Visibility.Visible;
+        return (lp, hp);
+    }
+}
+
 public static class EssaisDetecteur
 {
     public static void Lancer(string harnais, string detecteur, string tests, string sortie)
@@ -116,6 +281,8 @@ public static class EssaisRecherche
                 w.WriteLine($"{chrono.ElapsedMilliseconds} ms trouvé={c.Trouve} titre={c.Titre} periode={c.Periode} lien={c.Lien}");
                 w.WriteLine(string.Join(" | ", c.Details));
                 if (c.Manquantes != null) w.WriteLine("BULLE\n" + typeof(Encart).GetMethod("Manquantes", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.Invoke(null, new object[] { c.Manquantes }));
+                if (c.Citation is { } ci) w.WriteLine("CITATION " + ci.Reference(Copie.Niveau.Courte) + " /// " + ci.Reference(Copie.Niveau.Entiere));
+                if (c.Candidats is { } ca) w.WriteLine("CANDIDATS " + string.Join(" ; ", ca.Take(4).Select(x => (x.Titre ?? x.Numero) + " [" + x.Publication + "]")) + (c.MemeAffaire == true ? " (même affaire)" : ""));
                 w.WriteLine(c.Corps.Length > 300 ? c.Corps[..300] : c.Corps);
             }
         }

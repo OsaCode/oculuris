@@ -120,7 +120,11 @@ public sealed partial class Reglages
             (PartieLocale.Const58, "Const. 1958", "Constitution du 4 octobre 1958, dans sa version en vigueur. La source « Lois » y ajoute les versions antérieures"),
             (PartieLocale.Cedh, "Convention et protocoles", "Convention européenne des droits de l'homme et ses Protocoles n° 1, 4, 6, 7, 12, 13 et 16"),
             (PartieLocale.Traites, "Traités et Charte", "TUE, TFUE et Charte des droits fondamentaux de l'Union européenne"),
-            (PartieLocale.Ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte est téléchargé au premier clic, puis gardé"),
+            (PartieLocale.Ue, "Règl. et directives", "Les principaux actes de l'Union européenne (RGPD, Rome I, Bruxelles I bis, directives de consommation, de droit du travail…), dans leur dernière version consolidée. Tout autre acte se télécharge depuis l'encart, d'un clic, puis reste sur ce PC"),
+            (PartieLocale.Cjue, "Liste des arrêts", "Tous les arrêts de la Cour de justice (CJCE, puis CJUE) et du Tribunal de l'Union. Sans « Tous les textes », chacun se télécharge depuis l'encart, d'un clic, puis reste sur ce PC"),
+            (PartieLocale.CjueTextes, "Tous les textes", "Télécharge aussi d'avance le texte de chaque arrêt, pour les ouvrir sans internet. Environ 1,2 Go à télécharger, 340 Mo sur le disque, 45 minutes"),
+            (PartieLocale.Edh, "Liste des arrêts", "Tous les arrêts de la Cour européenne des droits de l'homme. Sans « Tous les textes », chacun se télécharge depuis l'encart, d'un clic, puis reste sur ce PC. Plus de la moitié n'existent qu'en anglais : Oculuris le dit et donne le lien"),
+            (PartieLocale.EdhTextes, "Tous les textes", "Télécharge aussi d'avance les 11 900 arrêts qui ont un texte français, pour les ouvrir sans internet. Environ 220 Mo à télécharger, 170 Mo sur le disque, 10 minutes"),
             (PartieLocale.Codes, "Codes", "Tous les codes, avec leurs versions antérieures"),
             (PartieLocale.Lois, "Lois", "Constitution, lois, ordonnances et décrets en vigueur, avec leurs versions antérieures"),
             (PartieLocale.Concorde, "Anciens numéros", "Correspondances entre anciens et nouveaux articles : le 1240 du Code civil est l'ancien 1382"),
@@ -248,7 +252,19 @@ public sealed partial class Reglages
         foreach (var (p, c) in casesSources)
         {
             var partie = p;
-            c.Click += (_, _) => { partie.Choisir(c.IsChecked == true); ActualiserBase(); };
+            c.Click += (_, _) =>
+            {
+                partie.Choisir(c.IsChecked == true);
+                // Les textes d'une cour ne servent à rien sans sa liste.
+                switch (partie, c.IsChecked == true)
+                {
+                    case (PartieLocale.CjueTextes, true): PartieLocale.Cjue.Choisir(true); break;
+                    case (PartieLocale.EdhTextes, true): PartieLocale.Edh.Choisir(true); break;
+                    case (PartieLocale.Cjue, false): PartieLocale.CjueTextes.Choisir(false); break;
+                    case (PartieLocale.Edh, false): PartieLocale.EdhTextes.Choisir(false); break;
+                }
+                ActualiserBase();
+            };
         }
         boutonBase.Click += (_, _) => { if (gardien.EnCours) gardien.Annuler(); else gardien.Lancer(true); };
         gardien.QuandChange += ActualiserBase;
@@ -307,6 +323,8 @@ public sealed partial class Reglages
             Source("Conseil constitutionnel", new[] { PartieLocale.Constit }),
             Source("Normes de la CEDH", new[] { PartieLocale.Cedh }),
             Source("Textes de l'Union européenne", new[] { PartieLocale.Traites, PartieLocale.Ue }),
+            Source("Arrêts de la CJUE", new[] { PartieLocale.Cjue, PartieLocale.CjueTextes }),
+            Source("Arrêts de la CourEDH", new[] { PartieLocale.Edh, PartieLocale.EdhTextes }),
             Source("Dispositions légales", new[] { PartieLocale.Codes, PartieLocale.Lois, PartieLocale.Concorde }),
             Source("Jurisprudence administrative", new[] { PartieLocale.Ce, PartieLocale.Caa }),
             Source("Jurisprudence judiciaire", new[] { PartieLocale.Cass, PartieLocale.Inca }),

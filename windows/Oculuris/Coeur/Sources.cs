@@ -36,6 +36,8 @@ public sealed class Contenu
     public int? Indice { get; set; }
     public bool? HorsVigueur { get; set; }
     public List<Candidat>? Candidats { get; set; }
+    /// <summary>Vrai si ces autres arrêts portent le même numéro, et non la même date.</summary>
+    public bool? MemeAffaire { get; set; }
     public List<ArticleGroupe>? Groupe { get; set; }
     public string? Suite { get; set; }
     public List<Correspondance>? Correspondances { get; set; }
@@ -160,15 +162,17 @@ public sealed partial class Bibliotheque
     }
 
     /// <summary>Ce que l'utilisateur a permis pour cette recherche, et ce qui lui a été refusé en route.</summary>
-    private sealed class Permission { public bool Accordee; public bool Refusee; }
+    private sealed class Permission { public bool Accordee; public bool Refusee; public bool SourceAbsente; }
     private static readonly AsyncLocal<Permission?> permission = new();
     private sealed class HorsLigne : Exception { }
 
-    /// <summary>Quand la source locale qui devrait contenir le texte est installée, internet attend un clic de l'utilisateur.</summary>
+    /// <summary>Local d'abord : rien ne part sur internet sans un clic sur « Chercher sur internet », que la source locale soit installée ou non.
+    /// Hors d'une recherche (essais, tâches de fond), rien n'est retenu.</summary>
     private static void Autoriser(bool sourceLocale)
     {
-        if (!sourceLocale || permission.Value is { Accordee: true }) return;
-        if (permission.Value is { } p) p.Refusee = true;
+        if (permission.Value is not { } p || p.Accordee) return;
+        p.Refusee = true;
+        if (!sourceLocale) p.SourceAbsente = true;
         throw new HorsLigne();
     }
 
@@ -190,7 +194,7 @@ public sealed partial class Bibliotheque
         catch (HorsLigne)
         {
             // Code ajouté à Oculuris après l'installation de la base : le numéro n'y est pour rien.
-            return new Contenu { Titre = r.Titre, Corps = r.Code is { } code && BaseLegi.Habituelle.CodesAbsents.Contains(code) ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce PC, retélécharge les codes dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.", Lien = r.EstArticle ? RechercheLegifrance(r) : RechercheJudilibre(r), NomLien = r.EstArticle ? "Chercher sur Légifrance" : "Chercher sur Judilibre", EnLigne = "Chercher sur internet" };
+            return new Contenu { Titre = r.Titre, Corps = r.Code is { } code && BaseLegi.Habituelle.CodesAbsents.Contains(code) ? "Ta base a été installée avant l'ajout de ce code à Oculuris. Pour l'avoir sur ce PC, retélécharge les codes dans les réglages, onglet Textes et sources." : p.SourceAbsente ? "Absent de tes sources locales : cette source n'est pas encore sur ce PC. Tu peux l'ajouter dans les réglages, onglet Textes et sources." : "Absent de tes sources locales. Le numéro ou la date ont peut-être été mal lus.", Lien = SiteOfficiel(r).lien, NomLien = SiteOfficiel(r).nom, EnLigne = "Chercher sur internet" };
         }
         // Un résultat local, alors qu'une vérification en ligne a été retenue : l'utilisateur peut la demander.
         if (p.Refusee && !p.Accordee && c.EnLigne == null) { c = c.Copie(); c.EnLigne = "Chercher aussi sur internet"; }
@@ -202,11 +206,181 @@ public sealed partial class Bibliotheque
     public static string? Sites(Reference r)
     {
         if (r.Nature == "traite" && r.Code is { } ue && ue.StartsWith("ue:")) return "Office des publications de l'UE";
+        if (r.Juridiction == "CEDH") return "HUDOC";
+        // Les traités se téléchargent depuis leur site officiel ; la Déclaration de 1789 et le Préambule de 1946 sont livrés avec Oculuris.
+        if (r.Nature == "traite" && Traite.Trouver(r.Code) is { } tr)
+            return Traite.Integres.ContainsKey(tr.Id) ? null : tr.Id is "tue" or "tfue" or "charte" ? "Office des publications de l'UE" : "Fedlex, Cour européenne";
+        if (r.Nature == "constitution" && !BaseLegi.Habituelle.ContientLois) return "Conseil constitutionnel";
+        if (r.EstUnion) return "Office des publications de l'UE";
         // Lois, traités, Conseil d'État, Conseil constitutionnel… : rien en ligne.
         if (r.Nature != null || r.Juridiction != null) return null;
         if (r.EstArticle) return r.Code == null ? null : PisteConfigure ? "Légifrance, Hugging Face" : "Hugging Face";
         if (r.Pourvoi == null && (r.Date == null || Dates.DateISO(r.Date) == null)) return null;
         return PisteConfigure ? "Judilibre, Hugging Face" : "Hugging Face";
+    }
+
+    /// <summary>Textes lus sans que la liste soit installée : gardés jusqu'à la fermeture d'Oculuris.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> arretsLus = new();
+
+    /// <summary>Arrêt de la Cour de justice, du Tribunal de l'Union ou de la Cour européenne des droits de l'homme.
+    /// La liste locale désigne l'arrêt ; son texte vient du site officiel, sur un clic, puis reste sur ce PC.</summary>
+    private async Task<Contenu> ArretEuropeen(Reference r, BaseEurope b)
+    {
+        var jour = r.Date != null ? Dates.DateISO(r.Date) : null;
+        var numero = r.Pourvoi;
+        var site = SiteOfficiel(r);
+        Contenu Echec(string m) => new() { Titre = r.Titre, Corps = m, Lien = site.lien, NomLien = site.nom };
+        if (numero == null && jour == null) return Echec("Référence incomplète.");
+        var remarques = new List<string>();
+        bool douteux = false;
+        var l = numero != null ? b.Arrets(numero) : new();
+        var duJour = new List<ArretEurope>();
+        if (l.Count == 0 && jour != null) duJour = b.ArretsDuJour(jour);
+        if (l.Count == 0 && duJour.Count == 0)
+        {
+            Autoriser(b.Installee);
+            // Seuls le numéro et la date partent, vers le site officiel de la cour.
+            try
+            {
+                (l, duJour) = await Task.Run(() =>
+                {
+                    var x = numero != null ? SiteEurope.ParNumero(b.Juge, numero) : new();
+                    return (x, x.Count == 0 && jour != null ? SiteEurope.Liste(b.Juge, jour, jour) : new List<ArretEurope>());
+                });
+            }
+            catch (Exception e) when (e is not HorsLigne) { return Echec($"La recherche a échoué : {e.Message}."); }
+        }
+        bool parNumero = l.Count > 0;
+        var autres = new List<ArretEurope>();
+        if (parNumero)
+        {
+            l = l.OrderByDescending(a => a.Date, StringComparer.Ordinal).ToList();
+            var choix = ChoixArrets.Lire(r) is { } n ? l.FirstOrDefault(a => a.Id == n) : null;
+            if ((choix ?? (jour == null ? null : l.FirstOrDefault(a => a.Date == jour))) is { } a0) l = new[] { a0 }.Concat(l.Where(a => a.Id != a0.Id)).ToList();
+            else if (jour != null)
+            {
+                remarques.Add($"Attention : ce numéro correspond à un arrêt du {Dates.DateLisible(l[0].Date) ?? "?"}");
+                douteux = true;
+            }
+            autres = l.Skip(1).ToList();
+        }
+        else
+        {
+            if (duJour.Count == 0) return Echec("Aucun arrêt ne correspond. Les ordonnances, les décisions d'irrecevabilité et les conclusions des avocats généraux n'y sont pas. Vérifie la date et le numéro.");
+            if (numero != null)
+            {
+                remarques.Add($"Attention : aucun arrêt sous le numéro {numero} ; recherche d'après la date");
+                douteux = true;
+            }
+            l = duJour.Where(a => a.Juge == r.Juridiction).ToList();
+            if (l.Count == 0) l = duJour;
+            var nommes = r.Parties != null ? MemesParties(r.Parties, l) : new();
+            if (ChoixArrets.Lire(r) is { } n && l.FirstOrDefault(a => a.Id == n) is { } choisi)
+            {
+                autres = l.Where(a => a.Id != n).ToList();
+                l = new() { choisi };
+                remarques.Insert(0, "Arrêt que tu as choisi pour cette mention");
+            }
+            else if (nommes.Count == 1)
+            {
+                autres = l.Where(a => a.Id != nommes[0].Id).ToList();
+                l = nommes;
+                remarques.Add("Retrouvé d'après sa date et son nom");
+            }
+            else if (l.Count == 1 && numero == null) remarques.Add("Retrouvé sans numéro : seul arrêt rendu ce jour-là");
+            else
+            {
+                var v = r.Voisinage ?? new() { "", "" };
+                var c0 = Contexte.Classer((r.Parties ?? "") + " " + v[0], v.Count > 1 ? v[1] : "", l.Select(a => (a.Parties, a.Objet, "")).ToList());
+                var rang = nommes.Select(a => a.Id).ToHashSet();
+                l = c0.Ordre.Select(i => l[i]).ToList();
+                l = l.Where(a => rang.Contains(a.Id)).Concat(l.Where(a => !rang.Contains(a.Id))).ToList();
+                if (c0.Net && rang.Count == 0)
+                {
+                    autres = l.Skip(1).ToList();
+                    remarques.Add($"Retrouvé d'après tes notes ({string.Join(", ", c0.Mots)}) : vérifie que c'est le bon");
+                    douteux = true;
+                }
+                else
+                {
+                    var x = Echec("");
+                    x.Details = remarques.Append((numero == null ? "Pas de numéro : " : "") + (l.Count == 1 ? "un seul arrêt rendu ce jour-là" : $"{l.Count} arrêts possibles, les plus proches de tes notes en premier")).ToList();
+                    x.Candidats = l.Select(CandidatEurope).ToList();
+                    return x;
+                }
+            }
+        }
+        var a1 = l[0];
+        var c = new Contenu
+        {
+            Titre = string.Join(", ", new[] { a1.NomJuge, a1.Formation.Length == 0 ? null : a1.Formation, Dates.DateLisible(a1.Date), a1.Num.Length == 0 ? null : a1.NumeroCite }.Where(x => x != null)),
+            Lien = a1.Lien, NomLien = a1.NomLien, Trouve = true,
+        };
+        c.Details = (a1.Parties.Length == 0 ? new List<string>() : new List<string> { a1.Parties }).Concat(remarques).ToList();
+        var objet = a1.Objet.Length == 0 ? "" : "OBJET\n" + a1.Objet + "\n\n";
+        var texte = b.Texte(a1.Id) ?? arretsLus.GetValueOrDefault(a1.Id);
+        if (texte == null && a1.Francais && permission.Value is not { Accordee: true })
+        {
+            // Rien ne part sans un clic : la liste locale donne déjà l'affaire, son objet et sa référence.
+            if (permission.Value is { } p) p.Refusee = true;
+            c.Corps = objet + "Le texte de cet arrêt n'est pas encore sur ce PC. « Chercher sur internet » le demande au site officiel, puis il est gardé ici.";
+            c.EnLigne = "Chercher sur internet";
+        }
+        else if (texte == null && a1.Francais)
+        {
+            try
+            {
+                texte = await Task.Run(() =>
+                {
+                    var t = SiteEurope.Texte(a1);
+                    if (b.Installee) try { b.Garder(new() { [a1.Id] = t }, true); } catch { }
+                    return t;
+                });
+                arretsLus[a1.Id] = texte;
+            }
+            catch
+            {
+                c.Corps = objet + "Le texte n'a pas pu être téléchargé : le site officiel ne répond pas, ou n'a pas de texte français pour cet arrêt. Le globe, en haut de l'encart, ouvre sa page.";
+            }
+        }
+        var decide = texte != null ? SiteEurope.Dispositif(texte) : null;
+        if (texte != null)
+        {
+            c.Corps = string.Join("\n\n", new[] { a1.Objet.Length == 0 ? null : "OBJET\n" + a1.Objet, decide != null ? "DISPOSITIF\n" + decide : null, a1.Objet.Length == 0 && decide == null ? texte : "TEXTE INTÉGRAL\n" + texte }.Where(x => x != null));
+            c.Details.Add(a1.Juge == "CEDH" ? "Source : HUDOC, © Conseil de l'Europe / Cour européenne des droits de l'homme" : "Source : Office des publications de l'Union européenne");
+        }
+        else if (!a1.Francais) c.Corps = "Cet arrêt n'a pas de texte français officiel. Le globe, en haut de l'encart, ouvre sa page, dans la langue où la Cour l'a publié.";
+        if (douteux) c.AVerifier = true;
+        if (autres.Count > 0) { c.Candidats = autres.Select(CandidatEurope).ToList(); c.MemeAffaire = parNumero; }
+        c.Citation = new Citation { Texte = decide ?? a1.Parties, Lien = a1.Lien, Formation = a1.Formation.Length == 0 ? null : a1.Formation, Date = a1.Date, Pourvoi = a1.Num.Length == 0 ? null : a1.Num, Juridiction = a1.Juge, Parties = a1.PartiesCitees };
+        return c;
+    }
+
+    private static Candidat CandidatEurope(ArretEurope a) => new(a.Id, string.Join(", ", new[] { a.NumeroCite, Dates.DateLisible(a.Date) ?? "", a.Formation }.Where(x => x.Length > 0)), new(),
+        a.Objet.Length == 0 ? (a.Francais ? "" : "Pas de texte français.") : a.Objet.Length > 260 ? a.Objet[..260] + "…" : a.Objet, a.Parties.Length == 0 ? a.NumeroCite : a.Parties);
+
+    /// <summary>Les arrêts dont le nom partage le plus de mots avec celui qui a été lu.</summary>
+    public static List<ArretEurope> MemesParties(string lu, List<ArretEurope> l)
+    {
+        var vides = new HashSet<string> { "contre", "autres", "commission", "conseil", "parlement", "france", "les", "des", "and", "the", "gmbh", "sarl", "ltd" };
+        HashSet<string> Mots(string s) => System.Text.RegularExpressions.Regex.Split(Oculuris.Texte.Plie(s), @"[^\p{L}]+").Where(m => m.Length > 2 && !vides.Contains(m)).ToHashSet();
+        var m = Mots(lu);
+        var notes = l.Select(a => m.Intersect(Mots(a.Parties)).Count()).ToList();
+        if (notes.Count == 0 || notes.Max() == 0) return new();
+        var haut = notes.Max();
+        return l.Where((a, i) => notes[i] == haut).ToList();
+    }
+
+    /// <summary>La page où chercher cette référence, et le nom du bouton qui l'ouvre.</summary>
+    public static (string? lien, string nom) SiteOfficiel(Reference r)
+    {
+        if (r.Juridiction == "CEDH")
+        {
+            var q = r.Pourvoi != null ? "{\"appno\":[\"" + r.Pourvoi + "\"]}" : "{\"fulltext\":[\"" + (r.Parties ?? r.Date ?? "") + "\"]}";
+            return ("https://hudoc.echr.coe.int/fre#" + Uri.EscapeDataString(q), "Chercher sur HUDOC");
+        }
+        if (r.EstUnion) return ("https://eur-lex.europa.eu/search.html?scope=EURLEX&lang=fr&text=" + Uri.EscapeDataString(r.Pourvoi ?? r.Parties ?? r.Date ?? ""), "Chercher sur EUR-Lex");
+        return r.EstArticle || r.Juridiction != null ? (RechercheLegifrance(r), "Chercher sur Légifrance") : (RechercheJudilibre(r), "Chercher sur Judilibre");
     }
 
     private async Task<Contenu> Trouver(Reference r)
@@ -217,6 +391,7 @@ public sealed partial class Bibliotheque
         if (ArretAncien.Trouver(r) is { } ancien) return ancien.Contenu();
         if (r.Nature == "traite") return await ArticleDeTraite(r);
         if (r.Nature != null) return await ArticleDeLoi(r);
+        if (BaseEurope.Pour(r.Juridiction) is { } be) return await ArretEuropeen(r, be);
         if (r.Juridiction != null) return DecisionPublique(r);
         if (!r.EstArticle && r.Pourvoi is { } p && ArretLocal(r, p) is { } c0) return c0;
         if (!r.EstArticle && r.Pourvoi == null && r.Date != null && Dates.DateISO(r.Date) != null) return await ArretSansNumero(r);
@@ -404,6 +579,8 @@ public sealed partial class Bibliotheque
             var b = BaseTraites.Pour(t.Id);
             if (!b.Contient(t.Id))
             {
+                // Local d'abord : le texte ne se télécharge que sur un clic sur « Chercher sur internet ».
+                Autoriser(false);
                 try { await Task.Run(() => b.Actualiser(true, new() { b.Partie }, _ => { })); }
                 catch (Exception e) when (!b.Contient(t.Id)) { return new Contenu { Titre = r.Titre, Corps = $"Le texte n'a pas pu être téléchargé : {e.Message}.", Lien = lien, NomLien = nomLien }; }
                 catch { }

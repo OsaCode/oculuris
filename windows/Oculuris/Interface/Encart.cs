@@ -349,7 +349,7 @@ public sealed class Encart
     {
         IsReadOnly = true, IsDocumentEnabled = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0),
         VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsUndoEnabled = false,
-        FocusVisualStyle = null, CaretBrush = Brushes.Transparent, Template = TexteLibre.Modele,
+        FocusVisualStyle = null, CaretBrush = Brushes.Transparent, Template = TexteLibre.Modele, MinHeight = 0,
     };
     private readonly ScrollViewer defilementColonnes = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly Grid colonnes = new();
@@ -369,14 +369,42 @@ public sealed class Encart
     private readonly Button boutonSource = new() { Content = "Chercher", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
     private readonly StackPanel ligneSource = new() { Orientation = Orientation.Horizontal };
     /// <summary>Recherche en ligne, quand la source locale aurait dû suffire : la référence à envoyer, modifiable, ce qui partira et ce qui reste sur le PC.</summary>
-    private readonly TextBox champEnLigne = new() { FontFamily = Theme.Systeme, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(0), Padding = new Thickness(6, 0, 6, 0), MinWidth = 220 };
-    private readonly Button boutonEnLigne = new() { Content = "Chercher sur internet", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0), ToolTip = "Seule la référence est envoyée, jamais le texte de ton document" };
-    private readonly Button boutonReessayer = new() { Content = "Réessayer", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly TextBox champEnLigne = new() { FontFamily = Theme.Systeme, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Corrige la référence avant de l'envoyer" };
+    /// <summary>Le texte d'exemple du champ vide, comme sur Mac.</summary>
+    private readonly TextBlock exempleEnLigne = new() { Text = "art. 1240 C. civ., Com., 8 mars 2017…", FontFamily = Theme.Systeme, FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0) };
+    private readonly Button boutonEnLigne = new() { Content = "Chercher sur internet", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Focusable = false, ToolTip = "Seule la référence est envoyée, jamais le texte de ton document" };
+    private readonly Button boutonReessayer = new() { Content = "Réessayer en local", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Focusable = false };
     /// <summary>La recherche suivante vient du cadre : le clavier y revient si elle échoue encore.</summary>
     private bool depuisCadre;
     private readonly StackPanel cadreEnLigne = new();
     /// <summary>Une barre arrondie, comme la recherche : le champ à gauche, les deux boutons plats à droite.</summary>
     private readonly Border ligneEnLigne = new() { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Stretch };
+    /// <summary>Le cadre blanc du champ, de la hauteur des boutons, comme sur Mac.</summary>
+    private readonly Border cadreChamp = new() { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Height = 26 };
+
+    private static Brush FondBouton => new SolidColorBrush(Theme.Sombre ? Color.FromArgb(34, 255, 255, 255) : Color.FromArgb(20, 0, 0, 0));
+    private static Brush SurvolBouton => new SolidColorBrush(Theme.Sombre ? Color.FromArgb(52, 255, 255, 255) : Color.FromArgb(36, 0, 0, 0));
+
+    /// <summary>Les boutons à texte du Mac : gris clair, sans bord, arrondis, 24 de haut, en 13.</summary>
+    private void HabillerBoutons()
+    {
+        Brush fond = FondBouton, survol = SurvolBouton;
+        foreach (var b in new[] { boutonReessayer, boutonEnLigne, copierReference, boutonSource, choixComparaison })
+        {
+            b.Template = BoutonPlat(survol);
+            b.Background = fond;
+            b.Foreground = Theme.Texte;
+            b.FontSize = 13;
+            b.Height = 24;
+            b.Padding = new Thickness(12, 0, 12, 0);
+        }
+        cadreChamp.Background = new SolidColorBrush(Theme.Sombre ? Color.FromRgb(30, 30, 32) : Colors.White);
+        cadreChamp.BorderBrush = new SolidColorBrush(Theme.Sombre ? Color.FromRgb(84, 84, 88) : Color.FromRgb(211, 213, 213));
+        champEnLigne.Background = Brushes.Transparent;
+        champEnLigne.CaretBrush = Theme.Texte;
+        champEnLigne.SelectionBrush = Theme.Secondaire;
+    }
+
     /// <summary>« Recherche en cours… » : pas de cadre pendant ce temps.</summary>
     private Contenu? attente;
     /// <summary>Le résultat local montré avant le clic, pour dire si internet n'a rien trouvé de mieux.</summary>
@@ -466,13 +494,26 @@ public sealed class Encart
         defilementColonnes.Visibility = Visibility.Collapsed;
 
         copierReference.Click += (_, _) => CopierSeule();
-        boutons.Children.Add(copierReference);
+        // Comme sur Mac : une seule ligne de boutons, tout en bas.
+        foreach (var bouton in new[] { boutonReessayer, boutonEnLigne, copierReference })
+        {
+            bouton.Margin = new Thickness(0, 0, 8, 0);
+            boutons.Children.Add(bouton);
+        }
         champSource.ItemsSource = new[] { "Constitution" }.Concat(codes.Select(c => c.Nom)).Concat(Traite.Codes.Select(c => c.Nom)).Concat(BaseActes.Principaux.Select(c => c.Nom)).ToList();
         champSource.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; DonnerSource(); } };
         champSource.DropDownClosed += (_, _) => { if (champSource.SelectedIndex >= 0) DonnerSource(); };
         champSource.PreviewMouseLeftButtonDown += (_, _) => fenetre.PrendreClavier();
         boutonSource.Click += (_, _) => DonnerSource();
-        ligneSource.Children.Add(champSource);
+        // Le texte d'exemple du champ vide, comme sur Mac.
+        var exempleSource = new TextBlock { Text = "code civil, cciv, loi n° 85-677…", FontFamily = Theme.Systeme, FontSize = 13, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), Foreground = Theme.Secondaire };
+        void Exemple() => exempleSource.Visibility = string.IsNullOrEmpty(champSource.Text) ? Visibility.Visible : Visibility.Collapsed;
+        champSource.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => Exemple()));
+        champSource.SelectionChanged += (_, _) => Exemple();
+        var grilleSource = new Grid();
+        grilleSource.Children.Add(champSource);
+        grilleSource.Children.Add(exempleSource);
+        ligneSource.Children.Add(grilleSource);
         ligneSource.Children.Add(boutonSource);
         ligneSource.Visibility = Visibility.Collapsed;
         champEnLigne.TextChanged += (_, _) => MontrerEnvoi();
@@ -480,25 +521,25 @@ public sealed class Encart
         champEnLigne.PreviewMouseLeftButtonDown += (_, _) => fenetre.PrendreClavier();
         boutonReessayer.Click += (_, _) => Reessayer();
         boutonEnLigne.Click += (_, _) => ChercherEnLigne();
+        // Comme sur Mac : le champ seul, sur toute la largeur, blanc et arrondi ; les boutons sont dans la ligne du bas.
         var grille = new Grid();
-        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grille.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(boutonReessayer, 1);
-        Grid.SetColumn(boutonEnLigne, 2);
-        grille.Children.Add(champEnLigne);
-        grille.Children.Add(boutonReessayer);
-        grille.Children.Add(boutonEnLigne);
-        ligneEnLigne.Child = grille;
         champEnLigne.Template = ChampPlat();
-        cadreEnLigne.Children.Add(ligneEnLigne);
+        champEnLigne.Padding = new Thickness(6, 0, 6, 0);
+        champEnLigne.MinHeight = 0;
+        champEnLigne.VerticalAlignment = VerticalAlignment.Center;
+        grille.Children.Add(champEnLigne);
+        grille.Children.Add(exempleEnLigne);
+        exempleEnLigne.Margin = new Thickness(8, 0, 0, 0);
+        cadreChamp.Child = grille;
+        champEnLigne.TextChanged += (_, _) => exempleEnLigne.Visibility = champEnLigne.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        cadreEnLigne.Children.Add(cadreChamp);
         cadreEnLigne.Visibility = Visibility.Collapsed;
         sommaire.Content = numeros;
         sommaire.Visibility = Visibility.Collapsed;
         // Une souris n'a souvent qu'une molette verticale : elle fait défiler la ligne de côté.
         sommaire.PreviewMouseWheel += (_, e) => { sommaire.ScrollToHorizontalOffset(sommaire.HorizontalOffset - e.Delta / 3.0); e.Handled = true; };
 
-        foreach (var v in new FrameworkElement[] { titre, lignePeriode, details, sommaire, ligneSource, texte, cadreEnLigne, defilementColonnes, boutons })
+        foreach (var v in new FrameworkElement[] { titre, lignePeriode, details, sommaire, ligneSource, texte, defilementColonnes, cadreEnLigne, boutons })
         {
             v.Margin = new Thickness(0, 0, 0, 8);
             v.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -739,13 +780,12 @@ public sealed class Encart
             try { c = await bibliotheque.Chercher(r, accordEnLigne); }
             catch (Exception e)
             {
-                bool legifrance = r.EstArticle || r.Juridiction != null;
                 c = new Contenu
                 {
                     Titre = r.Titre, Corps = $"La recherche a échoué : {e.Message}.",
                     // Réseau coupé après le clic : le cadre reste, pour réessayer.
                     EnLigne = accordEnLigne ? "Chercher sur internet" : null,
-                    Lien = legifrance ? Bibliotheque.RechercheLegifrance(r) : Bibliotheque.RechercheJudilibre(r), NomLien = legifrance ? "Ouvrir sur Légifrance" : "Chercher sur Judilibre",
+                    Lien = Bibliotheque.SiteOfficiel(r).lien, NomLien = Bibliotheque.SiteOfficiel(r).nom,
                 };
             }
             // Un arrêt introuvable dans les bases l'est souvent aussi sur les sites officiels : le web a plus de chances.
@@ -831,17 +871,7 @@ public sealed class Encart
         boutonEnLigne.IsEnabled = sites != null;
         boutonEnLigne.Content = sites != null ? $"Chercher sur internet ({sites})" : "Chercher sur internet";
         champEnLigne.Foreground = r == null ? Theme.Secondaire : Theme.Texte;
-        champEnLigne.CaretBrush = Theme.Texte;
-        champEnLigne.Background = Brushes.Transparent;
-        champEnLigne.SelectionBrush = Theme.Secondaire;
-        ligneEnLigne.Background = Theme.Survol;
-        ligneEnLigne.BorderBrush = Theme.Separateur;
-        boutonReessayer.Template = BoutonPlat(Theme.Separateur);
-        boutonEnLigne.Template = BoutonPlat(Theme.Separateur);
-        boutonReessayer.Background = Brushes.Transparent;
-        boutonEnLigne.Background = Brushes.Transparent;
-        boutonReessayer.Foreground = Theme.Texte;
-        boutonEnLigne.Foreground = Theme.Texte;
+        exempleEnLigne.Foreground = Theme.Secondaire;
     }
 
     /// <summary>Un champ sans cadre : la barre autour en tient lieu.</summary>
@@ -927,7 +957,7 @@ public sealed class Encart
         var t = new TexteRiche();
         if (c.Trouve)
         {
-            t.Ajouter($"Pas le bon {(reference?.EstArticle == true ? "texte" : "arrêt")} ? Voir {(l.Count == 1 ? "l'autre" : $"les {l.Count} autres")} de ce jour", LienSysteme("autres"));
+            t.Ajouter($"Pas le bon {(reference?.EstArticle == true ? "texte" : "arrêt")} ? Voir {(l.Count == 1 ? "l'autre" : $"les {l.Count} autres")}{(l.FirstOrDefault()?.Titre == null || c.MemeAffaire != true ? " de ce jour" : " de la même affaire")}", LienSysteme("autres"));
             t.Ajouter("\n\n" + c.Corps, Normal);
             return t;
         }
@@ -935,7 +965,7 @@ public sealed class Encart
         {
             var x = l[i];
             if (i > 0) t.Ajouter("\n\n", Normal);
-            t.Ajouter($"n° {x.Numero}", LienSysteme($"choix:{x.Numero}", 13) with { Graisse = FontWeights.Bold });
+            t.Ajouter(x.Titre ?? $"n° {x.Numero}", LienSysteme($"choix:{x.Numero}", 13) with { Graisse = FontWeights.Bold });
             t.Ajouter($"  {x.Publication}\n", Petit);
             if (x.Themes.Count > 0) t.Ajouter(string.Join(", ", x.Themes.Take(5)) + "\n", Petit);
             t.Ajouter(x.Resume.Length == 0 ? "Pas de résumé." : x.Resume, Normal);
@@ -975,7 +1005,8 @@ public sealed class Encart
         for (int i = 0; i < g.Count; i++)
         {
             int k = i;
-            var b = new Button { Content = r.Seul(g[i].Numero).NumeroLisible, FontFamily = Theme.Systeme, FontSize = 11, Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(0, 0, 4, 0), Focusable = false };
+            // Comme sur Mac : une pastille grise, sans bord.
+            var b = new Button { Content = r.Seul(g[i].Numero).NumeroLisible, FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 0, 10, 0), Height = 20, Margin = new Thickness(0, 0, 4, 0), Focusable = false, Template = BoutonPlat(SurvolBouton), Background = FondBouton, Foreground = Theme.Texte };
             b.Click += (_, _) => Aller(k);
             numeros.Children.Add(b);
         }
@@ -1191,11 +1222,10 @@ public sealed class Encart
         if (reference is not { } r || contenu is not { } c) return;
         if (l == "autres")
         {
-            bool legifrance = r.EstArticle || r.Juridiction != null;
             var liste = new Contenu
             {
                 Titre = r.Titre, Details = new() { $"Choisis {(r.EstArticle ? "le texte" : "l'arrêt")} cité : Oculuris s'en souviendra" }, Corps = "",
-                Lien = legifrance ? Bibliotheque.RechercheLegifrance(r) : Bibliotheque.RechercheJudilibre(r), NomLien = legifrance ? "Chercher sur Légifrance" : "Chercher sur Judilibre",
+                Lien = Bibliotheque.SiteOfficiel(r).lien, NomLien = Bibliotheque.SiteOfficiel(r).nom,
                 Candidats = c.Candidats,
             };
             Remplir(liste, r);
@@ -1334,8 +1364,13 @@ public sealed class Encart
     {
         var l = Comparables(c);
         var anciens = l.Where(x => x.Ancien).ToList();
-        choixComparaison.Content = a.Choisis.Count == 0 ? $"Comparé à l'article {r.NumeroLisible} ▾"
-            : "Comparé à " + (a.Choisis.Count == 1 ? "l'article " : $"{a.Choisis.Count} articles : ") + string.Join(", ", a.Choisis.Select(x => x.Numero)) + " ▾";
+        var libelle = a.Choisis.Count == 0 ? $"Comparé à l'article {r.NumeroLisible}"
+            : "Comparé à " + (a.Choisis.Count == 1 ? "l'article " : $"{a.Choisis.Count} articles : ") + string.Join(", ", a.Choisis.Select(x => x.Numero));
+        // Comme sur Mac : le libellé, puis un chevron vers le bas.
+        var contenuChoix = new TextBlock();
+        contenuChoix.Inlines.Add(new Run(libelle));
+        contenuChoix.Inlines.Add(new Run("   \uE70D") { FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 9, BaselineAlignment = BaselineAlignment.Center });
+        choixComparaison.Content = contenuChoix;
         var menu = Menus.Creer();
         void Ajouter(string titre, bool coche, Action action)
         {
@@ -1406,7 +1441,8 @@ public sealed class Encart
                 var morceaux = cote == 0 ? l.Gauche : l.Droite;
                 // Sélectionnable, comme le texte de l'article.
                 var runs = (morceaux ?? new()).Select(m => { var run = new Run(m.Texte); if (m.Change) run.Foreground = cote == 0 ? Theme.Rouge : Theme.Vert; return (Inline)run; }).ToList();
-                var tb = TexteLibre.Paragraphe(runs, Theme.Serif, 15, Theme.Texte, new Thickness(0, 0, 0, i + 1 < e.Lignes.Count ? 8 : 0));
+                // La zone de texte de Windows garde une marge intérieure : décalée d'autant, la colonne s'aligne sur son titre, comme sur Mac.
+                var tb = TexteLibre.Paragraphe(runs, Theme.Serif, 15, Theme.Texte, new Thickness(-5, 0, 0, i + 1 < e.Lignes.Count ? 8 : 0));
                 tb.PreviewMouseLeftButtonDown += (_, _) => fenetre.PrendreClavier();
                 Case(tb, i + 1, cote * 2);
             }
@@ -1458,10 +1494,12 @@ public sealed class Encart
         ligneSource.Visibility = enQuestion ? Visibility.Visible : Visibility.Collapsed;
         // Le cadre pour corriger la référence et chercher encore, dès que le texte exact manque :
         // introuvable, panne de réseau, plusieurs arrêts possibles, ou résultat local qu'internet pourrait préciser.
-        bool exact = c.Trouve && c.Candidats is not { Count: > 0 } && c.EnLigne == null;
+        // Comme sur Mac : un texte trouvé le cache, même avec d'autres arrêts possibles (le lien « Pas le bon arrêt ? » y mène).
+        bool exact = c.Trouve && c.EnLigne == null;
         bool cadre = !exact && !enQuestion && ancienne == null && c != attente && c.Groupe == null && !r.EstGroupe;
         if (cadre && cadreEnLigne.Visibility != Visibility.Visible) champEnLigne.Text = r.Titre;
         cadreEnLigne.Visibility = cadre ? Visibility.Visible : Visibility.Collapsed;
+        boutonReessayer.Visibility = boutonEnLigne.Visibility = cadreEnLigne.Visibility;
         if (cadre) MontrerEnvoi();
         if (r.CodeSuppose == true && r.Code != null) d.Insert(0, "Aucun code trouvé à côté du numéro : celui-ci est supposé" + (r.Contexte is { } ctx ? $"\nLu à l'écran : « …{ctx}… »" : ""));
         if (r.Alinea is { } al) d.Add($"Mention de l'alinéa {al}");
@@ -1509,10 +1547,11 @@ public sealed class Encart
         // Un arrêt sans résumé : seule sa référence peut être copiée.
         copier.ToolTip = c.Citation?.Texte.Length == 0 ? "Copier la référence (pas de résumé)" : "Copier";
         copierReference.Content = "Copier la référence";
+        HabillerBoutons();
         copierReference.Visibility = c.Citation?.EstArret == true ? Visibility.Visible : Visibility.Collapsed;
         int pages = ancienne?.Liens.Count ?? 0;
         ouvrir.ToolTip = pages == 0 ? c.NomLien : pages == 1 ? "Ouvrir les deux articles sur Légifrance" : $"Ouvrir les {pages + 1} articles sur Légifrance";
-        boutons.Visibility = enQuestion || copierReference.Visibility != Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        boutons.Visibility = enQuestion || copierReference.Visibility != Visibility.Visible && cadreEnLigne.Visibility != Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
         ouvrir.Visibility = c.Lien == null ? Visibility.Collapsed : Visibility.Visible;
         Placer(d.Count == 0);
     }
@@ -1541,6 +1580,10 @@ public sealed class Encart
             titre.MaxWidth = interieur - ReserveTitre;
             texte.Height = double.NaN;
             defilementColonnes.Height = double.NaN;
+            // Comme sur Mac : l'écart sous le texte ne sert que si le champ ou les boutons le suivent.
+            bool suite = cadreEnLigne.Visibility == Visibility.Visible || boutons.Visibility == Visibility.Visible;
+            texte.Margin = new Thickness(-4, 0, -4, suite ? 8 : 0);
+            defilementColonnes.Margin = new Thickness(0, 0, 0, suite ? 8 : 0);
             // Somme des éléments autour du texte.
             double autour = 28;
             foreach (var v in pile.Children.OfType<FrameworkElement>())
@@ -1550,7 +1593,7 @@ public sealed class Encart
                 // La taille voulue compte déjà la marge de l'élément.
                 autour += v.DesiredSize.Height;
             }
-            autour += 8;
+            if (suite) autour += 8;
             double hauteurTexte;
             if (ancienne != null)
             {
@@ -1624,7 +1667,7 @@ public sealed class Encart
     /// <summary>Pose la fenêtre en pixels ; si Windows la remet à l'échelle en changeant d'écran, elle est reposée juste après.</summary>
     private void Poser(Rect px)
     {
-        fenetre.Placer(px);
+        fenetre.Agrandir(px);
         fenetre.Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
             var c = fenetre.Cadre;
@@ -1644,7 +1687,7 @@ public sealed class Encart
         double Mesure(FrameworkElement v) { v.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); return v.DesiredSize.Width; }
         if (lignePeriode.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(lignePeriode));
         if (ligneSource.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(ligneSource));
-        if (cadreEnLigne.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(ligneEnLigne));
+        if (cadreEnLigne.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(boutons));
         if (boutons.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(boutons));
         if (sommaire.Visibility == Visibility.Visible) l = Math.Max(l, Mesure(numeros));
         // Une longue précision passe à la ligne plutôt que d'élargir un article court.
@@ -1655,7 +1698,8 @@ public sealed class Encart
             l = Math.Max(l, Math.Min(420, Mesure(details) + 6));
             details.MaxWidth = max;
         }
-        l = Math.Max(l, Math.Min(texteRiche.LargeurNaturelle(s), maximum - 32));
+        // La zone de texte de Windows garde une dizaine d'unités pour son curseur : sans elles, une ligne tenant tout juste passerait à la ligne.
+        l = Math.Max(l, Math.Min(texteRiche.LargeurNaturelle(s) + 10, maximum - 32));
         // Le titre tient toujours sur une ligne, quitte à dépasser un peu : seul un titre démesuré est coupé.
         var mt = titre.MaxWidth;
         titre.MaxWidth = double.PositiveInfinity;
@@ -1667,10 +1711,15 @@ public sealed class Encart
     /// <summary>Hauteur que prend le texte dans cette largeur.</summary>
     private double Mesurer(double largeur)
     {
+        // La zone de texte déborde de ses marges négatives : elle s'affiche plus large que l'intérieur, elle se mesure de même.
+        largeur -= texte.Margin.Left + texte.Margin.Right;
         texte.Width = largeur;
         texte.Height = double.NaN;
+        // Mesuré sans la place de la barre de défilement : une ligne tenant tout juste passerait sinon à la ligne.
+        texte.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
         texte.Measure(new Size(largeur, double.PositiveInfinity));
-        double h = texte.Document is { } d ? Math.Max(24, texte.DesiredSize.Height + 4) : 24;
+        // La taille voulue compte la marge du dessous, déjà comptée autour du texte.
+        double h = texte.Document is { } d ? Math.Max(24, texte.DesiredSize.Height - texte.Margin.Bottom + 4) : 24;
         texte.Width = double.NaN;
         return h;
     }

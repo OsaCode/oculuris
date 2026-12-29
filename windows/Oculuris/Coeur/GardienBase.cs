@@ -20,6 +20,8 @@ public sealed class GardienBase
         new("Convention européenne des droits de l'homme", "1 Mo", new() { PartieLocale.Cedh }, BaseTraites.Cedh),
         new("Traités et Charte de l'Union", "2 Mo", new() { PartieLocale.Traites }, BaseTraites.Habituelle),
         new("Règlements et directives de l'Union", "30 Mo", new() { PartieLocale.Ue }, BaseActes.Habituelle),
+        new("Arrêts de la CourEDH", "1 Mo, ou environ 220 Mo avec tous les textes", new() { PartieLocale.Edh, PartieLocale.EdhTextes }, BaseEurope.Edh),
+        new("Arrêts de la CJUE", "16 Mo, ou environ 1,2 Go avec tous les textes", new() { PartieLocale.Cjue, PartieLocale.CjueTextes }, BaseEurope.Cjue),
         new("Cour de cassation, arrêts publiés", "250 Mo", new() { PartieLocale.Cass }, BaseDecisions.Cassation),
         new("Cour de cassation, arrêts inédits", "660 Mo", new() { PartieLocale.Inca }, BaseDecisions.Inedits),
         new("Codes et lois", "1,2 Go", new() { PartieLocale.Codes, PartieLocale.Lois, PartieLocale.Concorde }, BaseLegi.Habituelle),
@@ -107,6 +109,17 @@ public sealed class GardienBase
         if (BaseLegi.Habituelle.Manques.Count > 0) Lancer(true, true);
     }
 
+    /// <summary>Télécharge ces sources en plus des autres, sans rien retirer, après le téléchargement en cours.</summary>
+    public async void Ajouter(IEnumerable<PartieLocale> parties)
+    {
+        var l = parties.ToHashSet();
+        foreach (var p in l) p.Choisir(true);
+        Voulu = (Voulu ?? new()).Union(l).ToHashSet();
+        while (tache != null) await Task.Delay(500);
+        // Un téléchargement arrêté par l'utilisateur vide la liste : celui-ci ne part pas non plus.
+        if (Voulu is { Count: > 0 } reprise) Lancer(true, reprise: reprise);
+    }
+
     /// <summary>Ce qu'un nouveau téléchargement des codes ajouterait ; vide si les cases cochées le prévoient déjà ou n'en veulent pas.</summary>
     public List<(string texte, List<string> detail)> ACompleter
     {
@@ -133,6 +146,7 @@ public sealed class GardienBase
                 {
                     if (!b.Parties.Overlaps(presentes)) return $"{b.Nom} ({b.Poids})";
                     var manque = string.Join(" et ", Oculuris.Parties.Toutes.Where(p => b.Parties.Contains(p) && voulues.Contains(p) && !presentes.Contains(p)).Select(p => p.Nom()));
+                    if (b.Base is BaseEurope) return $"{manque} ({b.Poids})";
                     return $"{manque} ({b.Poids} : l'archive officielle est d'un seul bloc, avec ce que tu as déjà)";
                 })) + ".");
             if (retirees.Count > 0) l.Add("À retirer de ce PC : " + string.Join(", ", retirees.Select(p => p.Nom())) + ". Il faudra les retélécharger pour les retrouver.");

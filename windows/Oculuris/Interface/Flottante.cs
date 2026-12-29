@@ -28,7 +28,7 @@ public static class Theme
     private static SolidColorBrush Pinceau(byte r, byte v, byte b, byte a = 255) { var p = new SolidColorBrush(Color.FromArgb(a, r, v, b)); p.Freeze(); return p; }
 
     public static Brush Texte => Sombre ? Pinceau(242, 242, 242) : Pinceau(28, 28, 30);
-    public static Brush Secondaire => Sombre ? Pinceau(168, 168, 172) : Pinceau(110, 110, 115);
+    public static Brush Secondaire => Sombre ? Pinceau(168, 168, 172) : Pinceau(64, 64, 68);
     public static Brush Separateur => Sombre ? Pinceau(255, 255, 255, 40) : Pinceau(0, 0, 0, 34);
     /// <summary>Aucune couleur : un lien a la couleur du texte, et se reconnaît à son soulignement.</summary>
     public static Brush Lien => Texte;

@@ -23,7 +23,10 @@ public sealed record Citation
     public string? Date { get; set; }
     public string? Pourvoi { get; set; }
     public string? Publication { get; set; }
+    /// <summary>« CE », « TC », « CAA », « CC », « CJUE », « TUE » ou « CEDH » ; rien pour la Cour de cassation.</summary>
     public string? Juridiction { get; set; }
+    /// <summary>« Couderc c. France » : un arrêt européen se cite avec son nom.</summary>
+    public string? Parties { get; set; }
     public string? Ville { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore] public bool EstArret => Numero == null;
@@ -78,6 +81,22 @@ public sealed record Citation
             return string.Join(", ", l);
         }
         string? p = Pourvoi != null ? $"{no} {Pourvoi}" : null;
+        if (Juridiction is "CJUE" or "TUE" or "CEDH")
+        {
+            // « CJUE, 26 mars 2015, C More Entertainment AB contre Linus Sandberg, aff. C-279/13 », « CEDH, gr. ch., 10 nov. 2015, Couderc c. France, n° 40454/07 »
+            // Avant le traité de Lisbonne, la Cour s'appelait CJCE et son Tribunal, TPICE.
+            var ju = Juridiction;
+            bool ancienne = string.CompareOrdinal(Date ?? "9", "2009-12-01") < 0;
+            var sigle = ju switch { "CJUE" => ancienne ? "CJCE" : "CJUE", "TUE" => ancienne ? "TPICE" : "Trib. UE", _ => ju };
+            var entier = (ancienne ? ju switch { "CJUE" => "Cour de justice des Communautés européennes", "TUE" => "Tribunal de première instance des Communautés européennes", _ => null } : null)
+                ?? global::Oculuris.Reference.Juridictions.GetValueOrDefault(ju);
+            string? f = Formation != null && Formation.ToLowerInvariant().Contains("grande") ? (n == Copie.Niveau.Entiere ? "grande chambre" : "gr. ch.") : null;
+            bool jointes = Pourvoi != null && new[] { " et ", " à ", ", " }.Any(Pourvoi.Contains);
+            string? num = Pourvoi == null ? null : ju == "CEDH" ? $"{no} {Pourvoi}"
+                : (n == Copie.Niveau.Entiere ? (jointes ? "affaires jointes" : "affaire") : (jointes ? "aff. jtes" : "aff.")) + " " + Pourvoi;
+            return string.Join(", ", new[] { E(ju, n == Copie.Niveau.Entiere ? entier ?? ju : sigle), n == Copie.Niveau.Courte ? null : f,
+                Date != null ? Copie.Jour(Date, n != Copie.Niveau.Entiere) : null, n == Copie.Niveau.Courte ? null : Parties, num }.Where(x => x != null));
+        }
         if (Juridiction is { } j)
         {
             var sigle = j switch { "CC" => "Cons. const.", "TC" => "T. confl.", _ => j };
@@ -184,7 +203,7 @@ public sealed class Copie
             }.Concat(codes.Select(c => new Element("code:" + c.Id, c.Nom))).ToList();
         return new List<Element> { new("cass", "Cour de cassation") }
             .Concat(Chambre.Toutes.Select(c => new Element("ch:" + c.Abrege, Texte.Capitale(c.Entier))))
-            .Concat(new[] { "CC", "CE", "TC", "CAA" }.Select(x => new Element(x, Oculuris.Reference.Juridictions.GetValueOrDefault(x) ?? x)))
+            .Concat(new[] { "CC", "CE", "TC", "CAA", "CJUE", "TUE", "CEDH" }.Select(x => new Element(x, Oculuris.Reference.Juridictions.GetValueOrDefault(x) ?? x)))
             .Concat(new[] { new Element("assemblee", "Assemblée (Conseil d'État)"), new Element("section", "Section (Conseil d'État)"), new Element("numero", "Le signe « n° »") }).ToList();
     }
 
@@ -211,7 +230,7 @@ public sealed class Copie
             "cass" => entier ? "Cour de cassation" : "Cass.",
             "assemblee" => entier ? "Conseil d'État, assemblée" : "CE, ass.",
             "section" => entier ? "Conseil d'État, section" : "CE, sect.",
-            _ => entier ? Oculuris.Reference.Juridictions.GetValueOrDefault(element) ?? element : element switch { "CC" => "Cons. const.", "TC" => "T. confl.", _ => element },
+            _ => entier ? Oculuris.Reference.Juridictions.GetValueOrDefault(element) ?? element : element switch { "CC" => "Cons. const.", "TC" => "T. confl.", "TUE" => "Trib. UE", _ => element },
         };
     }
 
@@ -239,6 +258,11 @@ public sealed class Copie
         if (Chambre.Toutes.FirstOrDefault(c => "ch:" + c.Abrege == e) is { } ch && ch.Abrege != "ass. plén.") a = a with { Formation = ch.Entier, Date = "2017-03-08", Pourvoi = "15-22.987" };
         if (e is "CE" or "assemblee" or "section")
             a = new Citation { Texte = a.Texte, Lien = a.Lien, Formation = e == "section" ? "Section" : "Assemblée", Date = "1989-10-20", Pourvoi = "108243", Publication = "Publié au recueil Lebon", Juridiction = "CE" };
+        if (e is "CJUE" or "TUE" or "CEDH")
+        {
+            var (d, num, parties) = e switch { "CJUE" => ("2015-03-26", "C-279/13", "C More Entertainment"), "TUE" => ("2014-12-17", "T-201/11", "Si.mobil contre Commission"), _ => ("2015-11-10", "40454/07", "Couderc c. France") };
+            a = new Citation { Texte = "Dispositif de l'arrêt…", Lien = e == "CEDH" ? "https://hudoc.echr.coe.int/…" : "https://eur-lex.europa.eu/…", Date = d, Pourvoi = num, Juridiction = e, Parties = parties };
+        }
         if (e is "TC" or "CC" or "CAA")
             a = new Citation { Texte = a.Texte, Lien = a.Lien, Date = e == "CC" ? "1971-07-16" : "2003-07-07", Pourvoi = e switch { "CC" => "71-44 DC", "TC" => "3350", _ => "01PA03752" }, Juridiction = e, Ville = e == "CAA" ? "Paris" : null };
         return a;

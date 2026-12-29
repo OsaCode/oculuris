@@ -33,7 +33,7 @@ public sealed record Reference
     public string? Formation { get; set; }
     public string? Date { get; set; }
     public string? Pourvoi { get; set; }
-    /// <summary>« CE », « TC », « CAA » ou « CC » ; rien pour la Cour de cassation.</summary>
+    /// <summary>« CE », « TC », « CAA », « CC », « CJUE », « TUE » ou « CEDH » ; rien pour la Cour de cassation.</summary>
     public string? Juridiction { get; set; }
     public bool? JugeInconnu { get; set; }
     public string? Ville { get; set; }
@@ -41,6 +41,8 @@ public sealed record Reference
     public string? NumTexte { get; set; }
     public string? Version { get; set; }
     public string? Nom { get; set; }
+    /// <summary>« Couderc c. France », lu à côté d'un arrêt européen.</summary>
+    public string? Parties { get; set; }
     public string? Contexte { get; set; }
     public List<string>? Voisinage { get; set; }
 
@@ -64,7 +66,11 @@ public sealed record Reference
     public static readonly Dictionary<string, string> Juridictions = new()
     {
         ["CE"] = "Conseil d'État", ["TC"] = "Tribunal des conflits", ["CAA"] = "Cour administrative d'appel", ["CC"] = "Conseil constitutionnel",
+        ["CJUE"] = "Cour de justice de l'Union européenne", ["TUE"] = "Tribunal de l'Union européenne", ["CEDH"] = "Cour européenne des droits de l'homme",
     };
+    /// <summary>Arrêt de la Cour de justice ou du Tribunal de l'Union : ses affaires se citent « aff. C-279/13 ».</summary>
+    [JsonIgnore] public bool EstUnion => Juridiction is "CJUE" or "TUE";
+    [JsonIgnore] public bool EstEuropeen => Juridiction is "CJUE" or "TUE" or "CEDH";
 
     [JsonIgnore]
     public string Titre
@@ -82,14 +88,14 @@ public sealed record Reference
             var morceaux = new List<string> { ou };
             if (Formation != null) morceaux.Add(Formation);
             if (Date != null) morceaux.Add(Date);
-            if (Pourvoi != null) morceaux.Add("n° " + Pourvoi);
+            if (Pourvoi != null) morceaux.Add((EstUnion ? "aff. " : "n° ") + Pourvoi);
             return string.Join(", ", morceaux);
         }
     }
 
     [JsonIgnore]
     public string Cle => string.Join("|", new[] { Type, Juridiction, Ville, Code, Numero, Jusqua != null ? "à " + Jusqua : null, EtSuivants == true ? "suivants" : null,
-        Formation, Date, Pourvoi, Ancien == true ? "ancien" : null, Version, Section }.Where(x => x != null));
+        Formation, Date, Pourvoi, Parties, Ancien == true ? "ancien" : null, Version, Section }.Where(x => x != null));
 
     public Reference Copie() => this with { Voisinage = Voisinage?.ToList() };
 }
@@ -158,18 +164,13 @@ public sealed class Detecteur
         return null;
     }
 
-    /// <summary>Cours européennes : le détecteur commun les reconnaît, mais seule l'app Mac sait ouvrir leurs arrêts. Ici, ils sont ignorés.</summary>
-    private static bool PasEncoreSurWindows(Reference r) => r.Juridiction is "CJUE" or "TUE" or "CEDH";
-
     public List<Reference> Detecter(string texte, string codeParDefaut)
     {
         try
         {
             string json;
             lock (verrou) json = (string)moteur.Invoke("_detecter", texte, codeParDefaut);
-            var lues = JsonSerializer.Deserialize<List<Reference>>(json, Json.Options) ?? new();
-            lues.RemoveAll(PasEncoreSurWindows);
-            return lues;
+            return JsonSerializer.Deserialize<List<Reference>>(json, Json.Options) ?? new();
         }
         catch { return new(); }
     }

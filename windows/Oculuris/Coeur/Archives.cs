@@ -15,7 +15,7 @@ using Microsoft.Data.Sqlite;
 namespace Oculuris;
 
 /// <summary>Ce que l'on peut garder sur le PC, dans l'ordre de la hiérarchie des normes.</summary>
-public enum PartieLocale { Constit, Const58, Cedh, Traites, Ue, Codes, Lois, Concorde, Ce, Caa, Cass, Inca }
+public enum PartieLocale { Constit, Const58, Cedh, Traites, Ue, Codes, Lois, Concorde, Cjue, CjueTextes, Edh, EdhTextes, Ce, Caa, Cass, Inca }
 
 public static class Parties
 {
@@ -37,10 +37,14 @@ public static class Parties
         PartieLocale.Ce => "Conseil d'État et Tribunal des conflits",
         PartieLocale.Caa => "cours administratives d'appel",
         PartieLocale.Cass => "arrêts publiés de la Cour de cassation",
+        PartieLocale.Cjue => "liste des arrêts de la CJUE",
+        PartieLocale.CjueTextes => "textes des arrêts de la CJUE",
+        PartieLocale.Edh => "liste des arrêts de la CourEDH",
+        PartieLocale.EdhTextes => "textes des arrêts de la CourEDH",
         _ => "arrêts inédits de la Cour de cassation",
     };
 
-    private static readonly PartieLocale[] parDefaut = { PartieLocale.Constit, PartieLocale.Const58, PartieLocale.Cedh, PartieLocale.Traites, PartieLocale.Ue, PartieLocale.Codes, PartieLocale.Lois, PartieLocale.Concorde, PartieLocale.Cass };
+    private static readonly PartieLocale[] parDefaut = { PartieLocale.Constit, PartieLocale.Const58, PartieLocale.Cedh, PartieLocale.Traites, PartieLocale.Ue, PartieLocale.Codes, PartieLocale.Lois, PartieLocale.Concorde, PartieLocale.Cjue, PartieLocale.CjueTextes, PartieLocale.Edh, PartieLocale.EdhTextes, PartieLocale.Cass };
 
     /// <summary>Case cochée dans les réglages. Elle ne prend effet qu'au clic sur le bouton de téléchargement.</summary>
     public static bool Choisie(this PartieLocale p) => Preferences.Existe("source." + p.Id()) ? Preferences.Booleen("source." + p.Id()) : parDefaut.Contains(p);
@@ -51,6 +55,9 @@ public static class Parties
         get
         {
             var l = Toutes.Where(Choisie).ToHashSet();
+            // Les textes se rangent d'après la liste.
+            if (l.Contains(PartieLocale.CjueTextes)) l.Add(PartieLocale.Cjue);
+            if (l.Contains(PartieLocale.EdhTextes)) l.Add(PartieLocale.Edh);
             if (!l.Contains(PartieLocale.Codes) && !l.Contains(PartieLocale.Lois)) l.Remove(PartieLocale.Concorde);
             return l;
         }

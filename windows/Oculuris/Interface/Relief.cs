@@ -49,6 +49,28 @@ public partial class FenetreVerre
         Natif.DwmSetWindowAttribute(Poignee, 13 /* DWMWA_CLOAK */, ref v, sizeof(int));
     }
 
+    private EventHandler? apresAgrandi;
+
+    /// <summary>Place la fenêtre. Quand elle grandit, Windows montre la partie ajoutée en noir tant que WPF ne l'a pas peinte :
+    /// la fenêtre reste masquée le temps de trois images, puis réapparaît déjà peinte.</summary>
+    public void Agrandir(Rect px)
+    {
+        var c = Cadre;
+        if (!IsVisible || Poignee == IntPtr.Zero || (px.Width <= c.Width + 1 && px.Height <= c.Height + 1)) { Placer(px); return; }
+        if (apresAgrandi != null) CompositionTarget.Rendering -= apresAgrandi;
+        Cacher(true);
+        Placer(px);
+        int images = 0;
+        apresAgrandi = (_, _) =>
+        {
+            if (++images < 3) return;
+            CompositionTarget.Rendering -= apresAgrandi;
+            apresAgrandi = null;
+            Cacher(phase != Phase.Repos);
+        };
+        CompositionTarget.Rendering += apresAgrandi;
+    }
+
     private void Soulever()
     {
         if (Sobre || Poignee == IntPtr.Zero || !Natif.GetWindowRect(Poignee, out var r)) return;

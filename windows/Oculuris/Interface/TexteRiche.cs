@@ -227,7 +227,7 @@ public static class TexteLibre
     {
         var p = new Paragraph { Margin = new Thickness(0) };
         p.Inlines.AddRange(morceaux);
-        return new System.Windows.Controls.RichTextBox(new FlowDocument(p) { PagePadding = new Thickness(0), FontFamily = police, FontSize = taille, Foreground = couleur })
+        return new System.Windows.Controls.RichTextBox(new FlowDocument(p) { PagePadding = new Thickness(0), FontFamily = police, FontSize = taille, Foreground = couleur, TextAlignment = TextAlignment.Left })
         {
             Template = Modele, IsReadOnly = true, IsUndoEnabled = false, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
             Padding = new Thickness(0), Margin = marge, FocusVisualStyle = null, CaretBrush = Brushes.Transparent,

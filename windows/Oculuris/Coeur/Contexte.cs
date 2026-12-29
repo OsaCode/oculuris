@@ -9,7 +9,8 @@ using System.Text.RegularExpressions;
 namespace Oculuris;
 
 /// <summary>Un arrêt possible pour une mention sans numéro de pourvoi.</summary>
-public sealed record Candidat(string Numero, string Publication, List<string> Themes, string Resume);
+/// <summary>`Titre` s'affiche à la place de « n° … ».</summary>
+public sealed record Candidat(string Numero, string Publication, List<string> Themes, string Resume, string? Titre = null);
 
 /// <summary>Classe les arrêts d'un même jour selon ce que disent les notes autour de la mention.</summary>
 public static class Contexte

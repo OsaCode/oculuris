@@ -30,7 +30,8 @@ public static class Dossiers
 public static class Preferences
 {
     private static readonly object verrou = new();
-    private static readonly string fichier = Path.Combine(Dossiers.Racine, "reglages.json");
+    /// <summary>OCULURIS_REGLAGES : un autre fichier, pour les essais qui ne doivent pas lire ni toucher les réglages de l'utilisateur.</summary>
+    private static readonly string fichier = Environment.GetEnvironmentVariable("OCULURIS_REGLAGES") ?? Path.Combine(Dossiers.Racine, "reglages.json");
     private static JsonObject? valeurs;
     private static Timer? ecriture;
 

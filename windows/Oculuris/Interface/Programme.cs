@@ -143,31 +143,39 @@ public sealed class Application
     private void ProposerSources()
     {
         if (gardien.Presentes.Count > 0 || gardien.EnCours) return;
-        Preferences.Ecrire("sourcesProposees", true);
+        foreach (var k in new[] { "sourcesProposees", "europePropose" }) Preferences.Ecrire(k, true);
         var r = Dialogue.Choisir("Télécharger les textes officiels ?",
-            "Oculuris peut garder les codes, les lois et les arrêts publiés sur ce PC. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
-            + "Le téléchargement pèse environ 1,5 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps.",
+            "Oculuris peut garder les codes, les lois, les arrêts publiés et les arrêts européens sur ce PC. Les textes s'ouvrent alors aussitôt, même sans internet, et restent à jour tout seuls.\n\n"
+            + "Le téléchargement pèse environ 2,9 Go et se fait en arrière-plan : tu peux utiliser Oculuris pendant ce temps.",
             "Télécharger (recommandé)", "Choisir les textes…", "Plus tard");
         if (r == 0) gardien.Lancer(true);
         if (r is 0 or 1) MontrerReglages(Reglages.Onglet.Textes);
     }
 
-    /// <summary>Version 1.1.0 : une base installée avant ne connaît pas le plan des codes. Proposé une seule fois ; les réglages le rappellent ensuite.</summary>
+    /// <summary>Nouveautés qui demandent un téléchargement : base installée avant elles, ou source ajoutée depuis.
+    /// Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.</summary>
     private void ProposerPlans()
     {
-        // Proposé une seule fois par nouveauté ; les réglages le rappellent ensuite.
         var b = BaseLegi.Habituelle;
         var manques = b.Manques;
-        if (manques.Count == 0 || gardien.EnCours) return;
-        var cles = (b.SansPlans ? new[] { "plansProposes" } : Array.Empty<string>()).Concat(b.CodesAbsents.Select(c => "codePropose." + c)).ToList();
-        if (cles.All(c => Preferences.Booleen(c))) return;
-        foreach (var c in cles) Preferences.Ecrire(c, true);
-        var r = Dialogue.Choisir("Retélécharger les codes et les lois ?",
-            "Ta base date d'avant cette version. Le téléchargement pèse 1,2 Go. Oculuris reste utilisable pendant ce temps, avec la base actuelle. "
-            + "Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nLa retélécharger permettra de :",
-            Infos.Lignes(manques), "Télécharger", "Plus tard");
+        if (gardien.EnCours || gardien.Presentes.Count == 0) return;
+        bool europe = !BaseEurope.Cjue.Installee && !BaseEurope.Edh.Installee && !Preferences.Booleen("europePropose");
+        var cles = manques.Count == 0 ? new List<string>() : (b.SansPlans ? new[] { "plansProposes" } : Array.Empty<string>()).Concat(b.CodesAbsents.Select(c => "codePropose." + c)).ToList();
+        bool codes = cles.Any(c => !Preferences.Booleen(c));
+        if (!codes && !europe) return;
+        foreach (var c in cles.Append("europePropose")) Preferences.Ecrire(c, true);
+        var arrets = new List<(string texte, List<string> detail)>
+        {
+            ("consulter les arrêts de la CJUE", new() { "Cour de justice (CJCE, puis CJUE) et Tribunal de l'Union, depuis 1954 : environ 26 000 arrêts.", "Les textes en français sont gardés sur ce PC et s'ouvrent sans internet. Environ 1,2 Go à télécharger, 340 Mo sur le disque." }),
+            ("consulter les arrêts de la CourEDH", new() { "Cour européenne des droits de l'homme, depuis 1960 : environ 29 500 arrêts, dont 11 900 avec un texte français.", "Ces textes sont gardés sur ce PC et s'ouvrent sans internet. Environ 220 Mo à télécharger, 170 Mo sur le disque." }),
+        };
+        var r = Dialogue.Choisir(codes ? "Retélécharger les codes et les lois ?" : "Ajouter les arrêts européens ?",
+            (codes ? $"Ta base date d'avant cette version. Le téléchargement pèse {(europe ? "environ 2,6 Go" : "1,2 Go")}. " : "Le téléchargement pèse environ 1,4 Go et dure à peu près une heure. ")
+            + $"Oculuris reste utilisable pendant ce temps{(codes ? ", avec la base actuelle" : "")}. Tu pourras aussi le faire plus tard dans les réglages, onglet Textes et sources.\n\nCela permettra de :",
+            Infos.Lignes((codes ? manques : new()).Concat(europe ? arrets : new())), "Télécharger", "Plus tard");
         if (r != 0) return;
-        gardien.CompleterCodes();
+        if (codes) gardien.CompleterCodes();
+        if (europe) gardien.Ajouter(new[] { PartieLocale.Cjue, PartieLocale.CjueTextes, PartieLocale.Edh, PartieLocale.EdhTextes });
         MontrerReglages(Reglages.Onglet.Textes);
     }
 
@@ -406,6 +414,9 @@ public static class Programme
     {
         if (args.Length > 0 && args[0] == "--essai-ocr") { Essais.Ocr(args[1]); return; }
         if (args.Length > 0 && args[0] == "--essai-chercher") { EssaisRecherche.Chercher(args[1], args[2]); return; }
+        if (args.Length > 0 && args[0] == "--essai-captures") { EssaiCaptures.Lancer(args[1], args.Length > 2 ? args[2] : null); return; }
+        if (args.Length > 0 && args[0] == "--essai-liste-europe") { EssaisEurope.Liste(args[1], args[2], args[3], args[4]); return; }
+        if (args.Length > 0 && args[0] == "--essai-europe") { EssaisEurope.Texte(args[1], args[2], args[3]); return; }
         if (args.Length > 0 && args[0] == "--essai-tests-detecteur") { EssaisDetecteur.Lancer(args[1], args[2], args[3], args[4]); return; }
         if (args.Length > 0 && args[0] == "--essai-verre") { EssaiVerre.Montrer(); return; }
         if (args.Length > 0 && args[0] == "--essai-detecteur") { Essais.Detecteur(args[1], args[2]); return; }
