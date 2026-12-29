@@ -16,7 +16,7 @@ public static class Symboles
         "horloge" => "M8,1.5 A6.5,6.5 0 1 1 7.99,1.5 Z M8,4.2 V8 L10.6,9.6",
         "copier" => "M5.5,5.5 H13.5 V13.5 H5.5 Z M3,10.5 H2.5 V2.5 H10.5 V3",
         "coche" => "M3,8.5 L6.5,12 L13,4.5",
-        "epingle" => "M10,1.8 L14.2,6 M11.8,4.2 L8.6,7.4 M5,6.4 L9.6,11 M7.3,8.7 L2.5,13.5 M5,6.4 C6.4,5.6 8,5.8 8.6,7.4 M9.6,11 C10.4,9.6 10.2,8 8.6,7.4",
+        "epingle" => "M5,1.8 L11,1.8 M6.4,1.8 L6.4,6.4 M9.6,1.8 L9.6,6.4 M6.4,6.4 C5,7.2 4.2,8.4 4.2,9.8 L11.8,9.8 C11.8,8.4 11,7.2 9.6,6.4 M8,9.8 L8,14.6",
         "croix" => "M4,4 L12,12 M12,4 L4,12",
         "comparer" => "M2,3 H14 V13 H2 Z M8,3 V13",
         // Une reliure assez large pour se voir une fois les deux pages remplies.

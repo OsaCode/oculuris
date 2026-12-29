@@ -82,6 +82,14 @@ public static class Annulation
 }
 
 /// <summary>Accès au réseau, partagé par toute l'application.</summary>
+/// <summary>Compte chaque requête partie sur internet : les essais vérifient ainsi que rien ne part sans un clic.</summary>
+public sealed class Compteur : DelegatingHandler
+{
+    public static readonly System.Collections.Concurrent.ConcurrentQueue<string> Adresses = new();
+    protected override HttpResponseMessage Send(HttpRequestMessage q, CancellationToken j) { Adresses.Enqueue(q.RequestUri?.ToString() ?? ""); return base.Send(q, j); }
+    protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage q, CancellationToken j) { Adresses.Enqueue(q.RequestUri?.ToString() ?? ""); return base.SendAsync(q, j); }
+}
+
 public static class Reseau
 {
     /// <summary>Oculuris se présente sous son nom : les sites officiels sont ouverts à la réutilisation.</summary>
@@ -92,7 +100,7 @@ public static class Reseau
     private static HttpClient Creer()
     {
         var h = new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(30) };
-        var c = new HttpClient(h) { Timeout = Timeout.InfiniteTimeSpan };
+        var c = new HttpClient(new Compteur { InnerHandler = h }) { Timeout = Timeout.InfiniteTimeSpan };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("Oculuris/" + Version.Courante);
         return c;
     }

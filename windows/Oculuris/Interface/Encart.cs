@@ -365,9 +365,10 @@ public sealed class Encart
     private readonly StackPanel boutons = new() { Orientation = Orientation.Horizontal };
     private readonly Button copierReference = new() { Content = "Copier la référence", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(8, 2, 8, 2), Focusable = false };
     /// <summary>« De quel texte vient cet article ? », affiché quand la mention ne le dit pas.</summary>
-    private readonly ComboBox champSource = new() { IsEditable = true, Width = 250, FontFamily = Theme.Systeme, FontSize = 13, IsTextSearchEnabled = true };
+    private readonly ComboBox champSource = new() { IsEditable = true, MinWidth = 250, FontFamily = Theme.Systeme, FontSize = 13, IsTextSearchEnabled = true };
     private readonly Button boutonSource = new() { Content = "Chercher", FontFamily = Theme.Systeme, FontSize = 12, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(8, 0, 0, 0) };
-    private readonly StackPanel ligneSource = new() { Orientation = Orientation.Horizontal };
+    /// <summary>Champ et « Chercher » : étiré en largeur, le champ s'allonge et le bouton reste à droite, à sa taille.</summary>
+    private readonly DockPanel ligneSource = new() { LastChildFill = true };
     /// <summary>Recherche en ligne, quand la source locale aurait dû suffire : la référence à envoyer, modifiable, ce qui partira et ce qui reste sur le PC.</summary>
     private readonly TextBox champEnLigne = new() { FontFamily = Theme.Systeme, FontSize = 13, VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Corrige la référence avant de l'envoyer" };
     /// <summary>Le texte d'exemple du champ vide, comme sur Mac.</summary>
@@ -471,7 +472,7 @@ public sealed class Encart
         fenetre.SourceInitialized += (_, _) => HwndSource.FromHwnd(fenetre.Poignee)?.AddHook(Messages);
 
         titre.Foreground = Theme.Texte;
-        details.Foreground = periode.Foreground = rang.Foreground = Theme.Secondaire;
+        details.Foreground = periode.Foreground = rang.Foreground = Theme.Precision;
         avant.Click += (_, _) => ChangerVersion(-1);
         apres.Click += (_, _) => ChangerVersion(1);
         choixComparaison.Click += (_, _) => { if (choixComparaison.ContextMenu is { } m) { m.PlacementTarget = choixComparaison; m.Placement = PlacementMode.Bottom; m.IsOpen = true; } };
@@ -513,8 +514,9 @@ public sealed class Encart
         var grilleSource = new Grid();
         grilleSource.Children.Add(champSource);
         grilleSource.Children.Add(exempleSource);
-        ligneSource.Children.Add(grilleSource);
+        DockPanel.SetDock(boutonSource, Dock.Right);
         ligneSource.Children.Add(boutonSource);
+        ligneSource.Children.Add(grilleSource);
         ligneSource.Visibility = Visibility.Collapsed;
         champEnLigne.TextChanged += (_, _) => MontrerEnvoi();
         champEnLigne.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Reessayer(); } };
@@ -524,12 +526,13 @@ public sealed class Encart
         // Comme sur Mac : le champ seul, sur toute la largeur, blanc et arrondi ; les boutons sont dans la ligne du bas.
         var grille = new Grid();
         champEnLigne.Template = ChampPlat();
-        champEnLigne.Padding = new Thickness(6, 0, 6, 0);
+        champEnLigne.Padding = new Thickness(0, 0, 4, 0);
+        champEnLigne.Margin = new Thickness(2, 0, 0, 0);
         champEnLigne.MinHeight = 0;
         champEnLigne.VerticalAlignment = VerticalAlignment.Center;
         grille.Children.Add(champEnLigne);
         grille.Children.Add(exempleEnLigne);
-        exempleEnLigne.Margin = new Thickness(8, 0, 0, 0);
+        exempleEnLigne.Margin = new Thickness(5, 0, 0, 0);
         cadreChamp.Child = grille;
         champEnLigne.TextChanged += (_, _) => exempleEnLigne.Visibility = champEnLigne.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         cadreEnLigne.Children.Add(cadreChamp);
@@ -647,7 +650,7 @@ public sealed class Encart
                     enEtirement = false;
                     texte.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                     fenetre.UpdateLayout();
-                    if (ancienne == null) etiree = (fenetre.ActualWidth, (ancienne == null ? texte : (FrameworkElement)defilementColonnes).ActualHeight);
+                    if (ancienne == null) etiree = (fenetre.ActualWidth, enQuestion ? details.Margin.Top : texte.ActualHeight);
                     else
                     {
                         Preferences.Ecrire("largeurComparaison", fenetre.ActualWidth);
@@ -675,6 +678,16 @@ public sealed class Encart
         double interieur = largeur - 32;
         double autour = 28 + pile.Children.OfType<FrameworkElement>().Where(v => v != texte && v != defilementColonnes && v.Visibility == Visibility.Visible)
             .Sum(v => { v.Measure(new Size(interieur, double.PositiveInfinity)); return v.DesiredSize.Height + v.Margin.Bottom; }) + 8;
+        if (enQuestion)
+        {
+            // La question n'a pas de texte : le vide se place entre le titre et la question, le bas reste collé.
+            details.Margin = new Thickness(0, 0, 0, 8);
+            double plein = 28 + pile.Children.OfType<FrameworkElement>().Where(v => v.Visibility == Visibility.Visible)
+                .Sum(v => { v.Measure(new Size(v == titre ? titre.MaxWidth : interieur, double.PositiveInfinity)); return v.DesiredSize.Height; });
+            details.Margin = new Thickness(0, Math.Max(0, hauteur - plein), 0, 8);
+            titre.MaxWidth = interieur - ReserveTitre;
+            return;
+        }
         var zone = ancienne == null ? (FrameworkElement)texte : defilementColonnes;
         zone.Height = Math.Max(24, hauteur - autour);
         titre.MaxWidth = interieur - ReserveTitre;
@@ -1430,8 +1443,8 @@ public sealed class Encart
         colonnes.ColumnDefinitions.Add(new ColumnDefinition());
         void Case(UIElement v, int rangee, int colonne) { Grid.SetRow(v, rangee); Grid.SetColumn(v, colonne); colonnes.Children.Add(v); }
         colonnes.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Case(new TextBlock { Text = titres.Item1, FontFamily = Theme.Systeme, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Theme.Secondaire, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6) }, 0, 0);
-        Case(new TextBlock { Text = titres.Item2, FontFamily = Theme.Systeme, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Theme.Secondaire, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6) }, 0, 2);
+        Case(new TextBlock { Text = titres.Item1, FontFamily = Theme.Systeme, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Theme.Precision, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6) }, 0, 0);
+        Case(new TextBlock { Text = titres.Item2, FontFamily = Theme.Systeme, FontSize = 12, FontWeight = FontWeights.Bold, Foreground = Theme.Precision, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 0, 6) }, 0, 2);
         for (int i = 0; i < e.Lignes.Count; i++)
         {
             colonnes.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1492,6 +1505,8 @@ public sealed class Encart
             lignePeriode.Visibility = choixComparaison.Visibility == Visibility.Collapsed && avant.Visibility == Visibility.Collapsed ? Visibility.Collapsed : Visibility.Visible;
         }
         ligneSource.Visibility = enQuestion ? Visibility.Visible : Visibility.Collapsed;
+        // Dernière ligne de la question : la marge du bas de l'encart suffit, comme sous les boutons.
+        ligneSource.Margin = new Thickness(0);
         // Le cadre pour corriger la référence et chercher encore, dès que le texte exact manque :
         // introuvable, panne de réseau, plusieurs arrêts possibles, ou résultat local qu'internet pourrait préciser.
         // Comme sur Mac : un texte trouvé le cache, même avec d'autres arrêts possibles (le lien « Pas le bon arrêt ? » y mène).
@@ -1509,7 +1524,7 @@ public sealed class Encart
         // Date inconnue : signalée comme une date périmée, puisqu'on ne peut pas garantir le texte.
         var date = c.Fraicheur() ?? (r.EstArticle && c.Trouve && r.Ancien != true && r.Nature != "traite" ? ("(date inconnue)", true) : null);
         // Une date périmée ou inconnue se distingue sans couleur : plus foncée que la date à jour.
-        if (date is { } x) titre.Inlines.Add(new Run("  " + x.texte) { FontSize = 12, Foreground = x.perimee ? Theme.Texte : Theme.Secondaire });
+        if (date is { } x) titre.Inlines.Add(new Run("  " + x.texte) { FontSize = 12, Foreground = x.perimee ? Theme.Texte : Theme.Precision });
         titre.ToolTip = date?.perimee == true ? (c.HorsVigueur == true ? "Version consultée pour mémoire : les flèches ramènent à la version en vigueur."
             : "Ce texte date de plus de 15 jours, ou sa date est inconnue : vérifiez sur Légifrance.") : null;
         details.Text = string.Join("\n", d);
@@ -1535,7 +1550,8 @@ public sealed class Encart
             LierRenvois(t, c, r);
             texte.Document = t.Document(Cliquer);
             texteRiche = t;
-            texte.Visibility = Visibility.Visible;
+            // La question n'a pas de texte : pas de ligne vide sous le champ, comme sur Mac.
+            texte.Visibility = enQuestion ? Visibility.Collapsed : Visibility.Visible;
             defilementColonnes.Visibility = Visibility.Collapsed;
         }
         RemplirSommaire(c.Groupe ?? new(), r);
@@ -1584,7 +1600,8 @@ public sealed class Encart
             bool suite = cadreEnLigne.Visibility == Visibility.Visible || boutons.Visibility == Visibility.Visible;
             texte.Margin = new Thickness(-4, 0, -4, suite ? 8 : 0);
             defilementColonnes.Margin = new Thickness(0, 0, 0, suite ? 8 : 0);
-            // Somme des éléments autour du texte.
+            // Somme des éléments autour du texte. Le vide d'une question étirée se rajoute ensuite.
+            details.Margin = new Thickness(0, 0, 0, 8);
             double autour = 28;
             foreach (var v in pile.Children.OfType<FrameworkElement>())
             {
@@ -1597,21 +1614,33 @@ public sealed class Encart
             double hauteurTexte;
             if (ancienne != null)
             {
+                colonnes.Margin = new Thickness(0);
                 colonnes.Measure(new Size(interieur, double.PositiveInfinity));
                 hauteurTexte = Math.Min(hauteurChoisie, Math.Max(24, colonnes.DesiredSize.Height + 4));
+                // Comme sur Mac : un texte qui défile laisse libre la place de sa barre, à droite.
+                if (colonnes.DesiredSize.Height + 4 > hauteurChoisie) colonnes.Margin = new Thickness(0, 0, 16, 0);
                 defilementColonnes.Height = hauteurTexte;
+            }
+            else if (enQuestion)
+            {
+                // Sans étirement, la question reste compacte ; étirée, le vide passe au-dessus d'elle.
+                hauteurTexte = etiree?.hauteurTexte ?? 0;
+                details.Margin = new Thickness(0, hauteurTexte, 0, 8);
             }
             else
             {
                 double plafond = etiree?.hauteurTexte ?? Math.Max(TexteMinimum, ecran.Height * LimitesEncart.Hauteur - autour);
+                texte.Padding = new Thickness(0);
                 double besoin = Mesurer(interieur);
+                // Comme sur Mac : un texte qui défile laisse libre la place de sa barre, à droite.
+                if (besoin > plafond) texte.Padding = new Thickness(0, 0, 16, 0);
                 hauteurTexte = Math.Min(plafond, besoin);
                 texte.Height = hauteurTexte;
                 // Un texte qui tient en entier n'a pas de barre : sa place obligerait à passer à la ligne, donc à défiler.
                 texte.VerticalScrollBarVisibility = besoin > plafond ? ScrollBarVisibility.Auto : ScrollBarVisibility.Hidden;
             }
             // Un texte court garde un encart court, même après un long arrêt.
-            var taille = new Size(largeur, Math.Min(Math.Max(autour + hauteurTexte, enQuestion ? 120 : 96), ecran.Height - 16));
+            var taille = new Size(largeur, Math.Min(Math.Max(autour + hauteurTexte, enQuestion ? 0 : 96), ecran.Height - 16));
             // La place se calcule en unités de l'écran, avec l'axe vertical vers le bas.
             var a = new Rect(ancre.X / s, ancre.Y / s, ancre.Width / s, ancre.Height / s);
             double x = a.Left, y = a.Bottom + 22;

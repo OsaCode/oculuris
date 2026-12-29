@@ -21,7 +21,8 @@ public sealed class Erreur : Exception
 public static class Dossiers
 {
     /// <summary>%LOCALAPPDATA%\Oculuris : les bases officielles pèsent plusieurs gigaoctets, elles n'ont pas à suivre un profil itinérant.</summary>
-    public static string Racine { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Oculuris");
+    /// <summary>OCULURIS_DONNEES : un autre dossier, pour les essais qui partent d'un PC sans aucune source.</summary>
+    public static string Racine { get; } = Environment.GetEnvironmentVariable("OCULURIS_DONNEES") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Oculuris");
     public static string Programme { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Oculuris");
     public static string Caches => Path.Combine(Racine, "Caches");
 }

@@ -136,6 +136,8 @@ public sealed class TexteRiche
 
     private static Inline Element(string s, Allure a, Action<string, Hyperlink> clic)
     {
+        // Les guillemets français ne se séparent pas de leur texte en fin de ligne.
+        s = System.Text.RegularExpressions.Regex.Replace(s, "« ([^«»\\n]{1,40}) »", m => "«\u00A0" + m.Groups[1].Value.Replace(' ', '\u00A0') + "\u00A0»");
         var run = new Run(s) { FontFamily = a.Police, FontSize = a.Taille, FontWeight = a.Graisse };
         if (a.Couleur != null) run.Foreground = a.Couleur;
         if (a.Lien is not { } lien)

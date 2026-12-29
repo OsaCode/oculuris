@@ -77,10 +77,10 @@ public static class SiteEurope
     private static readonly (string, string)[] entetes = { ("Accept", "application/xhtml+xml, text/html"), ("Accept-Language", "fra") };
 
     /// <summary>Sans suivre les renvois : l'Office des publications renvoie les anciens arrêts vers une adresse http, que l'on reprend en https.</summary>
-    private static readonly System.Net.Http.HttpClient client = new(new System.Net.Http.SocketsHttpHandler
+    private static readonly System.Net.Http.HttpClient client = new(new Compteur { InnerHandler = new System.Net.Http.SocketsHttpHandler
     {
         AllowAutoRedirect = false, AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(5), ConnectTimeout = TimeSpan.FromSeconds(30),
-    }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+    } }) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 
     private static byte[] Lire(string url, int essais = 3)
     {
@@ -106,6 +106,13 @@ public static class SiteEurope
                         u = suite.Scheme == "http" ? "https" + suite.AbsoluteUri[4..] : suite.AbsoluteUri;
                         continue;
                     }
+                    // « 300 » : l'Office des publications propose plusieurs documents, sans renvoi. Texte les lit tous et garde l'arrêt.
+                    if (code == 300)
+                    {
+                        var liens = System.Text.RegularExpressions.Regex.Matches(r.Content.ReadAsStringAsync(cts.Token).Result, "href=\"https?://(publications\\.europa\\.eu/resource/cellar/[^\"]+/DOC_\\d+)\"")
+                            .Select(m => "https://" + m.Groups[1].Value).Distinct().Take(6).ToList();
+                        if (liens.Count > 0) throw new Exemplaires(liens);
+                    }
                     if (!r.IsSuccessStatusCode) throw new Erreur(Reseau.Statut(code));
                     using var flux = r.Content.ReadAsStream(cts.Token);
                     var m = new MemoryStream();
@@ -114,6 +121,7 @@ public static class SiteEurope
                 }
             }
             catch (OperationCanceledException) when (Annulation.Jeton.IsCancellationRequested) { throw; }
+            catch (Exemplaires) { throw; }
             catch (Exception e)
             {
                 derniere = e;
@@ -266,7 +274,28 @@ public static class SiteEurope
     public static string Adresse(ArretEurope a) => a.Juge == "CEDH" ? "https://hudoc.echr.coe.int/app/conversion/docx/html/body?library=ECHR&id=" + a.Id
         : "https://publications.europa.eu/resource/celex/" + a.Id.Replace("(", "%28").Replace(")", "%29");
 
-    public static string Texte(ArretEurope a) => MiseEnForme(Lire(Adresse(a)), a.Juge) ?? throw new Erreur("le site officiel n'a pas donné le texte de cet arrêt");
+    public static string Texte(ArretEurope a) => LireTexte(a, 3) ?? throw new Erreur("le site officiel n'a pas donné le texte de cet arrêt");
+
+    /// <summary>Plusieurs documents pour un même arrêt (réponse « 300 »).</summary>
+    private sealed class Exemplaires(List<string> liens) : Exception("plusieurs documents") { public List<string> Liens { get; } = liens; }
+
+    /// <summary>
+    /// Comme sur Mac : devant plusieurs documents, les lire tous (un seul qui manque, et c'est un échec),
+    /// garder ceux qui ont un dispositif (tous si aucun n'en a), puis le plus long. Le premier est parfois
+    /// le rapport d'audience ou la décision d'ouvrir un réexamen.
+    /// </summary>
+    private static string? LireTexte(ArretEurope a, int essais)
+    {
+        try { return MiseEnForme(Lire(Adresse(a), essais), a.Juge); }
+        catch (Exemplaires e)
+        {
+            var lus = e.Liens.Select(u => MiseEnForme(Lire(u, essais), a.Juge)).ToList();
+            var textes = lus.OfType<string>().ToList();
+            if (textes.Count == 0) return null;
+            var decides = textes.Where(t => Dispositif(t) != null).ToList();
+            return (decides.Count > 0 ? decides : textes).MaxBy(t => t.Length);
+        }
+    }
 
     /// <summary>Plusieurs textes à la fois, quatre en parallèle ; ceux qui manquent sont absents du résultat.</summary>
     public static Dictionary<string, string> Textes(List<ArretEurope> l)
@@ -276,7 +305,7 @@ public static class SiteEurope
         Parallel.For(0, l.Count, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = jeton }, i =>
         {
             Annulation.Jeton = jeton;
-            try { lus[i] = MiseEnForme(Lire(Adresse(l[i]), 2), l[i].Juge); } catch (OperationCanceledException) { throw; } catch { }
+            try { lus[i] = LireTexte(l[i], 2); } catch (OperationCanceledException) { throw; } catch { }
         });
         return l.Select((a, i) => (a.Id, t: lus[i])).Where(x => x.t != null).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().t!);
     }

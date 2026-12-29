@@ -82,6 +82,20 @@ public static class Essais
 /// <summary>Le texte d'un arrêt européen, lu sur le site officiel, ou l'erreur rencontrée.</summary>
 public static class EssaisEurope
 {
+    /// <summary>Compte, en lecture seule, les arrêts et les textes gardés d'une base européenne.</summary>
+    public static void Compter(string fichier, string sortie)
+    {
+        using var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={fichier};Mode=ReadOnly");
+        c.Open();
+        var w = new StringWriter();
+        foreach (var q in new[] { "SELECT count(*) FROM textes WHERE id LIKE '%(%'", "SELECT count(*) FROM echecs WHERE id LIKE '%(%'", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id NOT LIKE '%(%' ORDER BY random() LIMIT 25)", "SELECT group_concat(id, ' ') FROM (SELECT id FROM echecs WHERE id LIKE '%(%' LIMIT 10)", "SELECT group_concat(jour || ':' || n, ' ') FROM (SELECT jour, count(*) n FROM echecs GROUP BY jour)", "SELECT count(*) FROM arrets", "SELECT count(*) FROM arrets WHERE francais=1", "SELECT count(*) FROM textes", "SELECT count(*) FROM echecs", "SELECT coalesce(sum(length(texte)),0) FROM textes" })
+        {
+            using var k = c.CreateCommand(); k.CommandText = q;
+            w.WriteLine(q + " = " + k.ExecuteScalar());
+        }
+        File.WriteAllText(sortie, w.ToString());
+    }
+
     public static void Texte(string id, string juge, string sortie)
     {
         string r;
@@ -127,6 +141,8 @@ public static class EssaiCaptures
         ("loi", "art. 37 de la loi n° 91-647", ""),
         ("convention", "art. 8 CEDH", ""),
         ("question", "article 1240", ""),
+        // Hors de la liste du README : la même question, étirée comme à la souris.
+        ("question-etiree", "article 1240", "etirer"),
         ("cassation", "Ass. plén., 6 oct. 2006, n° 05-13.255", ""),
         ("etat", "CE, ass., 20 oct. 1989, Nicolo, n° 108243", ""),
         ("constit", "Cons. const., n° 71-44 DC", ""),
@@ -134,6 +150,8 @@ public static class EssaiCaptures
         ("introuvable", "art. 9999 C. civ.", ""),
         ("cjue", "CJUE, 13 mai 2014, Google Spain, C-131/12", ""),
         ("cedh", "CEDH, 9 oct. 1979, Airey c. Irlande, n° 6289/73", ""),
+        // Avec OCULURIS_DONNEES vers un dossier vide : le PC sans aucune source.
+        ("absente", "art. 1240 C. civ.", ""),
     };
 
     private static object? Champ(object o, string nom) => o.GetType().GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(o);
@@ -175,12 +193,21 @@ public static class EssaiCaptures
                 foreach (var (fichier, mention, geste) in liste)
                 {
                     if (seulement != null && !seulement.Split(',').Contains(fichier)) continue;
+                    // « absente » demande un dossier de données vide ; les autres, les sources installées.
+                    if ((fichier == "absente") != (Environment.GetEnvironmentVariable("OCULURIS_DONNEES") != null)) continue;
+                    if (fichier == "question-etiree" && seulement == null) continue;
                     var r = d.Detecter(mention, "").FirstOrDefault();
                     if (r == null) { journal.WriteLine($"{fichier} : « {mention} » non lu"); continue; }
                     encarts.Montrer(r, new System.Windows.Rect(zone.Left + 200, zone.Top + 120, 40, 40));
                     var e = (Encart)Champ(encarts, "courant")!;
                     await Attendre(e);
-                    if (geste.Length > 0 && Champ(e, geste) is System.Windows.Controls.Button b)
+                    if (geste == "etirer")
+                    {
+                        typeof(Encart).GetField("etiree", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(e, ((double, double)?)(560.0, 90.0));
+                        typeof(Encart).GetMethod("Placer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(e, new object[] { false });
+                        await Task.Delay(400);
+                    }
+                    else if (geste.Length > 0 && Champ(e, geste) is System.Windows.Controls.Button b)
                     {
                         b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                         await Task.Delay(400);
@@ -287,6 +314,7 @@ public static class EssaisRecherche
             }
         }
         catch (Exception e) { w.WriteLine("EXCEPTION " + e); }
+        w.WriteLine($"RESEAU {Oculuris.Compteur.Adresses.Count} requêtes" + string.Concat(Oculuris.Compteur.Adresses.Select(a => "\n  " + a)));
         File.WriteAllText(sortie, w.ToString());
     }
 }
